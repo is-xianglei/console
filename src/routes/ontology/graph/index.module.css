@@ -1,0 +1,64 @@
+.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg-deep);
+  color: var(--text-primary);
+}
+.main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.canvasSlot {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.center {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-lg);
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  max-width: 420px;
+  padding: var(--space-lg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+.cardTitle {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.cardText {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+.cardActions {
+  display: flex;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+}
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: min(560px, 100%);
+}
+.skeletonRow {
+  height: 44px;
+  border-radius: var(--radius-md);
+}

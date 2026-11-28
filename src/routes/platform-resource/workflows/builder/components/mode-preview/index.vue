@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
-import { MarkerType, Position, VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
+import { computed, markRaw, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
+import { MarkerType, Position, VueFlow, setupVueFlow, type Edge, type Node } from '@xyflow/vue'
 import { usePreferredReducedMotion, useResizeObserver } from '@vueuse/core'
 import GraphEdge from '@/components/workflow-graph/graph-edge.vue'
 import GraphNode from '@/components/workflow-graph/graph-node.vue'
@@ -49,11 +49,10 @@ const STATIC_VIEW = {
   nodesConnectable: false,
   nodesFocusable: false,
   edgesFocusable: false,
-  edgesUpdatable: false,
+  edgesReconnectable: false,
   elementsSelectable: false,
   selectNodesOnDrag: false,
   connectOnClick: false,
-  autoConnect: false,
   panOnDrag: false,
   panOnScroll: false,
   zoomOnScroll: false,
@@ -73,7 +72,7 @@ const edgeTypes = { wf: markRaw(GraphEdge) }
 
 /** 同页三张图各用一个独立的 store；useId 在组件实例间唯一，换掉 SSR 风格的冒号免得进 DOM id。 */
 const flowId = `wf-mode-preview-${useId().replace(/[^\w-]/g, '')}`
-const { findNode, findEdge, fitView } = useVueFlow(flowId)
+const { fitView } = setupVueFlow({ id: flowId })
 
 const canvasRef = ref<HTMLElement | null>(null)
 
@@ -94,8 +93,9 @@ const canvasHeight = computed(() => {
   return rows * NODE_SIZE + (rows - 1) * NODE_SEP + FIT_PADDING.top + FIT_PADDING.bottom
 })
 
-const flowNodes = shallowRef<Node<WfNodeData>[]>([])
-const flowEdges = shallowRef<Edge<WfEdgeData>[]>([])
+/** 单向 :nodes/:edges 是受控模式：xyflow 不再响应原地修改，动画帧通过重建数组写回。 */
+const flowNodes = shallowRef<Node<WfNodeData, 'wf'>[]>([])
+const flowEdges = shallowRef<Edge<WfEdgeData, 'wf'>[]>([])
 
 watch(
   layouted,
@@ -154,16 +154,15 @@ const current = computed<PreviewFrame>(() =>
 )
 
 function applyFrame(next: PreviewFrame) {
-  for (const [id, status] of Object.entries(next.nodes)) {
-    const node = findNode<WfNodeData>(id)
-    if (node && node.data.status !== status) node.data = { ...node.data, status }
-  }
-  for (const [id, state] of Object.entries(next.edges)) {
-    const edge = findEdge<WfEdgeData>(id)
-    if (!edge) continue
-    if (edge.data?.active !== state.active) edge.data = { ...(edge.data as WfEdgeData), active: state.active }
-    edge.animated = state.animated
-  }
+  flowNodes.value = flowNodes.value.map((node) => {
+    const status = next.nodes[node.id]
+    return status && node.data.status !== status ? { ...node, data: { ...node.data, status } } : node
+  })
+  flowEdges.value = flowEdges.value.map((edge) => {
+    const state = next.edges[edge.id]
+    if (!state || (edge.data?.active === state.active && edge.animated === state.animated)) return edge
+    return { ...edge, data: { ...edge.data!, active: state.active }, animated: state.animated }
+  })
 }
 
 watch(current, applyFrame, { flush: 'post' })
@@ -182,9 +181,9 @@ function onNodesInitialized() {
   syncViewport()
 }
 
-// 换成员后 Vue Flow 重建节点，补一次状态与视口
+// 换成员后节点数组已重建，补一次状态与视口
 watch(layouted, () => {
-  void nextTick(() => applyFrame(current.value))
+  applyFrame(current.value)
   syncViewport()
 }, { flush: 'post' })
 

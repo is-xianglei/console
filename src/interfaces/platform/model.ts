@@ -1,4 +1,4 @@
-export type PlatformModuleKey = 'build' | 'governance' | 'organization'
+export type PlatformModuleKey = 'build' | 'governance' | 'organization' | 'ontology'
 export type ResourceStatus = 'nominal' | 'warning' | 'error' | 'idle'
 
 export interface PlatformNavItem {

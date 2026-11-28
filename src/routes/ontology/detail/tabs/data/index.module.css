@@ -1,0 +1,221 @@
+.root {
+  display: flex;
+  container: instance-data / inline-size;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.state {
+  margin-top: 12vh;
+}
+
+.skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.skeletonKpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.skeletonKpi {
+  height: 52px;
+  border-radius: var(--radius-lg);
+}
+
+.skeletonCharts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.skeletonChart {
+  height: 232px;
+  border-radius: var(--radius-lg);
+}
+
+.skeletonBrowser {
+  display: grid;
+  grid-template-columns: minmax(200px, 248px) minmax(0, 1fr);
+  gap: var(--space-md);
+}
+
+.skeletonCatalog {
+  height: 420px;
+  border-radius: var(--radius-lg);
+}
+
+.skeletonTable {
+  height: 420px;
+  border-radius: var(--radius-lg);
+}
+
+/* 目录在左，表格在右；两者头部同一行，分组标题在卡片外 */
+.browser {
+  display: grid;
+  grid-template-columns: minmax(200px, 248px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-md);
+}
+
+.catalogGroup,
+.tableGroup {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+/* 锚定到表格头部时给外壳吸顶条留出空间 */
+.tableGroup {
+  scroll-margin-top: 96px;
+}
+
+.groupHeader {
+  display: flex;
+  min-height: 32px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.groupTitle {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.release {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.typeTitle {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.code {
+  padding: 2px var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.searchInput {
+  width: 260px;
+}
+
+.catalogCard {
+  /* 类型多时目录内部滚动，不把表格推下去 */
+  max-height: 560px;
+  overflow-y: auto;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--border);
+}
+
+.inlineAlert {
+  margin: var(--space-sm) var(--space-md);
+}
+
+/* 翻页、过滤时保留旧行，只降透明度，避免整块表格闪成空 */
+.refreshing {
+  opacity: 0.55;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.tableSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+
+.rowSkeleton {
+  height: 36px;
+  border-radius: var(--radius-control);
+}
+
+.tableEmpty {
+  padding: var(--space-xl) var(--space-md);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--border);
+}
+
+.range {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.pageSize {
+  width: 110px;
+}
+
+/* 外壳左侧有活动栏和模块栏，按内容区宽度而不是视口收敛 */
+@container instance-data (max-width: 900px) {
+  .browser,
+  .skeletonBrowser {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .catalogCard {
+    max-height: 280px;
+  }
+
+  .searchInput {
+    width: 100%;
+  }
+
+  .search {
+    width: 100%;
+  }
+}
+
+@container instance-data (max-width: 640px) {
+  .skeletonKpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .skeletonCharts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

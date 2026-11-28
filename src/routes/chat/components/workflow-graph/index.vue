@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, markRaw, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { MarkerType, VueFlow, useVueFlow, type Edge, type Node, type NodeMouseEvent } from '@vue-flow/core'
-import { Background } from '@vue-flow/background'
+import { Background, MarkerType, VueFlow, setupVueFlow, type Edge, type Node, type NodeMouseEvent } from '@xyflow/vue'
 import { WORKFLOW_MODE_LABEL } from '@/constants/workflow'
 import type { WorkflowResponse } from '@/interfaces/workflow/api'
 import { useConsoleStore } from '@/stores/console'
@@ -35,7 +34,7 @@ const READONLY = {
   nodesConnectable: false,
   nodesFocusable: true,
   edgesFocusable: false,
-  edgesUpdatable: false,
+  edgesReconnectable: false,
   elementsSelectable: false,
   selectionKeyCode: null,
   panOnDrag: false,
@@ -44,7 +43,6 @@ const READONLY = {
   zoomOnPinch: false,
   zoomOnDoubleClick: false,
   preventScrolling: false,
-  autoConnect: false,
 } as const
 
 const nodeTypes = { wf: markRaw(GraphNode) }
@@ -55,7 +53,8 @@ const loading = ref(false)
 const loadError = ref<string | null>(null)
 const canvasRef = ref<HTMLElement | null>(null)
 
-const { findNode, findEdge, setViewport } = useVueFlow()
+/** 本组件渲染 <VueFlow>，用 setupVueFlow 在这里建 store，才能在同一个 setup 里调视口方法。 */
+const { setViewport } = setupVueFlow()
 
 /** 静态布局。依赖里只有 workflow，没有 workflowProgress —— 这是全组件最关键的一行：
  *  Vue 的依赖追踪由此保证 SSE 事件涌进来时 dagre 一次都不会重跑。
@@ -64,9 +63,10 @@ const layouted = computed(() =>
   workflow.value ? layoutTopology(buildWorkflowTopology(workflow.value)) : null,
 )
 
-/** 灌给 Vue Flow 的初始节点/边。用 shallowRef 存，避免深层响应式在打补丁时反复触发。 */
-const flowNodes = shallowRef<Node<WfNodeData>[]>([])
-const flowEdges = shallowRef<Edge<WfEdgeData>[]>([])
+/** 灌给 Vue Flow 的节点/边。用 shallowRef 存，避免深层响应式在打补丁时反复触发。
+ *  单向 :nodes/:edges 是受控模式：xyflow 不再响应原地修改，运行时补丁通过重建数组写回。 */
+const flowNodes = shallowRef<Node<WfNodeData, 'wf'>[]>([])
+const flowEdges = shallowRef<Edge<WfEdgeData, 'wf'>[]>([])
 
 watch(
   layouted,
@@ -109,25 +109,21 @@ const runtimePatch = computed(() => {
 
 function applyPatch(patch: NonNullable<typeof runtimePatch.value> | null) {
   if (!patch) return
-  for (const node of patch.nodes) {
+  flowNodes.value = flowNodes.value.map((node) => {
     const runtime = patch.runtime[node.id]
-    if (!runtime) continue
-    const target = findNode<WfNodeData>(node.id)
-    if (!target) continue
-    target.data = { ...target.data, status: runtime.status, runId: runtime.runId }
-  }
-  for (const edge of patch.edges) {
-    const target = findEdge<WfEdgeData>(edge.id)
-    if (!target) continue
-    const isActive = patch.active[edge.id] ?? false
-    target.data = { ...target.data, active: isActive }
+    if (!runtime) return node
+    return { ...node, data: { ...node.data, status: runtime.status, runId: runtime.runId } }
+  })
+  flowEdges.value = flowEdges.value.map((edge) => ({
+    ...edge,
+    data: { ...edge.data!, active: patch.active[edge.id] ?? false },
     // 目标节点正在执行时让虚线流动起来
-    target.animated = patch.runtime[edge.target]?.status === 'running'
-  }
+    animated: patch.runtime[edge.target]?.status === 'running',
+  }))
 }
 
 watch(runtimePatch, applyPatch)
-// 换 Workflow 时 layouted 重建，要等 Vue Flow 吃进新节点后再补一次状态
+// 换 Workflow 时 layouted 重建了节点数组，补一次运行时状态
 watch(layouted, () => applyPatch(runtimePatch.value), { flush: 'post' })
 
 // ===== 头部角标与底部状态条 =====
@@ -263,7 +259,7 @@ watch(
         :class="$style['graph-flow']"
         @node-click="onNodeClick"
       >
-        <Background :gap="16" :size="1" pattern-color="var(--ui-border-accented)" />
+        <Background :gap="16" :size="1" color="var(--ui-border-accented)" />
         <template #node-wf="nodeProps">
           <GraphNode v-bind="nodeProps" @focus-node="onFocusNode" />
         </template>

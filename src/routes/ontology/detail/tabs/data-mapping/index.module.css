@@ -1,0 +1,282 @@
+/* 数据映射标签：顶部一行就绪状态与指标，下方清单或全景。 */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+/* ===== 顶部汇总 ===== */
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md) var(--space-lg);
+}
+
+.readiness {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+  cursor: default;
+}
+
+.readiness b {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.readinessIcon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--text-dim);
+}
+
+.readiness[data-tone='success'] .readinessIcon { color: var(--status-success); }
+.readiness[data-tone='warning'] .readinessIcon { color: var(--status-warning); }
+
+.kpis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-md) var(--space-lg);
+  margin: 0;
+}
+
+.kpi {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.kpi dt {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.kpi dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-data);
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
+
+.kpiSub {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.viewTabs {
+  margin-left: auto;
+}
+
+/* ===== 筛选与搜索 ===== */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.search {
+  width: 260px;
+}
+
+/* ===== 清单表格 ===== */
+
+.tableCard {
+  overflow: hidden;
+}
+
+.col-element { width: 24%; min-width: 150px; }
+.col-source { width: 26%; min-width: 160px; }
+.col-fields { width: 20%; min-width: 128px; }
+.col-instances { width: 14%; min-width: 88px; }
+.col-status { width: 16%; min-width: 120px; }
+
+.row-active {
+  background: color-mix(in srgb, var(--ui-primary) 8%, transparent);
+}
+
+.element {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.elementIcon {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--text-muted);
+}
+
+.elementName {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-base);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.sourceName {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review {
+  flex-shrink: 0;
+  color: var(--status-warning);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.fields {
+  display: flex;
+  max-width: 140px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fieldCount {
+  color: var(--text-muted);
+  font-family: var(--font-data);
+  font-size: var(--fs-sm);
+}
+
+.fieldCount b {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.instanceLink {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--text-primary);
+  font-family: var(--font-data);
+  font-size: var(--fs-base);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.instanceLink:hover {
+  color: var(--ui-primary);
+  text-decoration-color: currentcolor;
+}
+
+.instance {
+  color: var(--text-primary);
+  font-family: var(--font-data);
+  font-size: var(--fs-base);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.dot[data-tone='success'] { background: var(--status-success); }
+.dot[data-tone='info'] { background: var(--status-info); }
+.dot[data-tone='warning'] { background: var(--status-warning); }
+.dot[data-tone='error'] { background: var(--status-error); }
+
+.tableEmpty {
+  padding: var(--space-xl) var(--space-md);
+}
+
+/* ===== 加载与空态 ===== */
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.loadingText {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-base);
+}
+
+.spinner {
+  width: 15px;
+  height: 15px;
+  animation: spin 1s linear infinite;
+}
+
+.skeletonLine {
+  width: 320px;
+  max-width: 100%;
+  height: 26px;
+}
+
+.skeletonBlock {
+  height: 320px;
+  border-radius: var(--radius-lg);
+}
+
+.empty {
+  margin-top: 8vh;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 760px) {
+  .viewTabs {
+    margin-left: 0;
+  }
+
+  .search {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

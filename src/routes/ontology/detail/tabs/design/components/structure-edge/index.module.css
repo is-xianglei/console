@@ -1,0 +1,77 @@
+/* .vue-flow__edge-path 自带 stroke，CSS Modules 类优先级更高，直接覆盖。 */
+.edge {
+  fill: none;
+  transition: opacity var(--dur-fast) ease, stroke var(--dur-fast) ease;
+}
+
+.relation {
+  stroke: var(--text-dim);
+  stroke-width: 1.8;
+  opacity: 0.9;
+}
+
+.property {
+  stroke: var(--status-think);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 5;
+  opacity: 0.5;
+}
+
+.action {
+  stroke: var(--status-warning);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 5;
+  opacity: 0.5;
+}
+
+.selected {
+  stroke: var(--ui-primary);
+  stroke-width: 2.6;
+  opacity: 1;
+}
+
+.search {
+  stroke: var(--status-warning);
+  stroke-width: 3;
+  opacity: 1;
+}
+
+.dependency {
+  stroke: var(--status-think);
+  stroke-width: 3;
+  opacity: 1;
+}
+
+.dimmed {
+  opacity: 0.12;
+}
+
+/* 标签浮在边中点上，不拦截指针：点边由下方 26px 宽的透明交互路径接管 */
+.label {
+  position: absolute;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.label-search {
+  border-color: var(--status-warning);
+  color: var(--status-warning);
+}
+
+.label-dependency {
+  border-color: var(--status-think);
+  color: var(--status-think);
+}
+
+.label-selected {
+  border-color: var(--ui-primary);
+  color: var(--ui-primary);
+}

@@ -1,0 +1,75 @@
+.form { display: grid; gap: 13px; }
+.form :global([data-slot='label']) { color: var(--text-muted); font-size: var(--fs-sm); }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.field { width: 100%; }
+
+.counter {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+/* 16 个候选一行 8 个排两行；弹窗变窄时按可用宽度自动换行。 */
+.iconGrid {
+  display: grid;
+  max-width: calc(8 * 40px + 7 * var(--space-sm));
+  grid-template-columns: repeat(auto-fill, 40px);
+  gap: var(--space-sm);
+}
+
+.iconItem {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color var(--dur-fast), background var(--dur-fast), color var(--dur-fast);
+}
+
+.iconItem:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.iconItem:has([role='radio'][data-state='checked']) {
+  border-color: var(--accent-agent);
+  background: var(--accent-agent-dim);
+  color: var(--accent-agent);
+}
+
+/* 真正的 radio 是 sr-only，焦点环画在整个格子上。 */
+.iconItem:has(:focus-visible) {
+  box-shadow: 0 0 0 2px var(--accent-agent-dim), 0 0 12px var(--accent-agent-glow);
+}
+
+.iconWrapper {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.iconLabel {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  cursor: pointer;
+}
+
+.iconGlyph {
+  display: inline-flex;
+  font-size: 18px;
+}
+
+/* 表单只在弹窗（约 640px）里使用：窄屏 ≤520px 时两列改单列。 */
+@media (max-width: 520px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}

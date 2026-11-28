@@ -1,0 +1,48 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-width: 0;
+  padding-bottom: var(--space-lg);
+}
+
+/* 同步条：一条细窄的状态行，不套卡片，和下面的分组拉开距离。 */
+.sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 32px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.syncText b {
+  color: var(--text-primary);
+  font-family: var(--font-data);
+  font-weight: 600;
+}
+
+.syncState {
+  color: var(--text-secondary);
+}
+
+.syncDivider {
+  width: 1px;
+  height: 12px;
+  background: var(--border-visible);
+}
+
+.syncButton {
+  margin-left: auto;
+}
+
+@media (max-width: 760px) {
+  .sync {
+    gap: 6px;
+  }
+
+  .syncButton {
+    margin-left: 0;
+  }
+}

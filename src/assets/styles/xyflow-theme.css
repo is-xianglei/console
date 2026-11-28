@@ -1,0 +1,44 @@
+/* xyflow 默认主题的颜色映射到 console 主题令牌。
+ * 它的默认值用 light-dark()，并在 .vue-flow 上声明 color-scheme: light dark，
+ * 只认系统偏好和 .dark 类；console 浅色主题下系统若是深色，画布会变成深底。
+ * 这里显式按 data-theme 定 color-scheme，再把各个 --xy-* 变量指到项目令牌上。
+ * xyflow 的样式都在 @layer xyflow 里，这里不分层，优先级天然更高。 */
+[data-theme='light'] .vue-flow {
+  color-scheme: light;
+}
+
+.vue-flow {
+  --xy-background-color: transparent;
+  --xy-background-pattern-dots-color: var(--ui-border);
+  --xy-background-pattern-lines-color: var(--ui-border-muted);
+
+  --xy-edge-stroke: var(--ui-border-accented);
+  --xy-edge-stroke-selected: var(--ui-primary);
+  --xy-edge-label-background-color: var(--bg-panel);
+  --xy-edge-label-color: var(--ui-text-muted);
+  --xy-connectionline-stroke: var(--ui-primary);
+
+  --xy-node-color: var(--ui-text);
+  --xy-node-background-color: var(--bg-panel);
+  --xy-node-border: 1px solid var(--border);
+  --xy-node-border-radius: 8px;
+  --xy-node-boxshadow-selected: 0 0 0 1px var(--ui-primary);
+
+  --xy-handle-background-color: var(--ui-border-accented);
+  --xy-handle-border-color: var(--bg-panel);
+
+  --xy-selection-background-color: color-mix(in srgb, var(--ui-primary) 8%, transparent);
+  --xy-selection-border: 1px dashed var(--ui-primary);
+
+  --xy-minimap-background-color: var(--bg-panel);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--ui-bg-accented) 55%, transparent);
+  --xy-minimap-mask-stroke-color: var(--ui-border-accented);
+  --xy-minimap-node-background-color: var(--ui-bg-accented);
+
+  --xy-controls-button-background-color: var(--bg-panel);
+  --xy-controls-button-background-color-hover: var(--ui-bg-muted);
+  --xy-controls-button-color: var(--ui-text-muted);
+  --xy-controls-button-color-hover: var(--ui-text);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: none;
+}

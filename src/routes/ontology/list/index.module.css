@@ -1,0 +1,414 @@
+.page {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: var(--space-lg) var(--page-gutter) 0;
+  background: var(--bg-deep);
+}
+
+/* 至少撑满一屏，卡片少时分页条也落在页面最底部 */
+.inner {
+  display: flex;
+  width: 100%;
+  max-width: var(--page-content-max);
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin: 0 auto;
+  padding-bottom: var(--space-lg);
+  container: ontology-list / inline-size;
+}
+
+.filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+}
+
+.search {
+  width: 300px;
+  max-width: 100%;
+}
+
+.domain {
+  width: 180px;
+}
+
+.count {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 每页第一格是新建卡，页大小 11 / 23 / 47 加上它正好排满 3 或 4 列 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--space-md);
+}
+
+.createCard {
+  display: flex;
+  min-height: 268px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border: 1px dashed color-mix(in srgb, var(--ui-primary) 40%, var(--border));
+  border-radius: var(--radius-lg);
+  background:
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--ui-primary) 9%, var(--bg-panel)),
+      var(--bg-panel) 55%,
+      color-mix(in srgb, var(--ui-primary) 6%, var(--bg-panel)));
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.createCard:hover {
+  border-color: var(--ui-primary);
+}
+
+.createIcon {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ui-primary);
+  color: var(--ui-text-inverted);
+}
+
+.createIcon :global(svg),
+.createIcon :global([class*='i-']) {
+  width: 26px;
+  height: 26px;
+}
+
+.createTitle {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.createActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-sm);
+}
+
+.skeleton {
+  min-height: 268px;
+  border-radius: var(--radius-lg);
+}
+
+.emptyCell {
+  display: flex;
+  min-height: 268px;
+  grid-column: 2 / -1;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+
+.card {
+  display: flex;
+  min-width: 0;
+  min-height: 268px;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  container-type: inline-size;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), translate var(--dur-fast) var(--ease-out);
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--border));
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--text-primary) 8%, transparent);
+  translate: 0 -2px;
+}
+
+/* ?highlight= 命中卡片：与其他资源卡片同一套 2s 淡出 */
+.card.highlighted {
+  border-color: var(--accent-agent);
+  animation: highlight-fade 2s var(--ease-out) forwards;
+}
+
+@keyframes highlight-fade {
+  from { background: var(--accent-agent-dim); }
+  to { background: var(--bg-panel); }
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-md) var(--space-sm);
+}
+
+.cardHead {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.avatar {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--ui-primary) 9%, var(--bg-panel));
+  color: var(--ui-primary);
+}
+
+.avatar :global(svg),
+.avatar :global([class*='i-']) {
+  width: 22px;
+  height: 22px;
+}
+
+.cardTitle {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cardName {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cardName:hover {
+  color: var(--ui-primary);
+}
+
+.cardName:focus-visible {
+  border-radius: var(--radius-control);
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+.badges {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.domainBadge,
+.versionBadge,
+.unreleasedBadge {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  overflow: hidden;
+  padding: 1px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.domainBadge {
+  min-width: 0;
+  border-color: color-mix(in srgb, var(--ui-primary) 28%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--bg-panel));
+  color: var(--ui-primary);
+}
+
+/* 版本号用图表调色板的紫色槽（亮 #6a4ce2 / 暗 #9887ef），和领域的主色区分开 */
+.versionBadge {
+  --version-tint: #6a4ce2;
+
+  flex-shrink: 0;
+  border-color: color-mix(in srgb, var(--version-tint) 22%, transparent);
+  background: color-mix(in srgb, var(--version-tint) 9%, var(--bg-panel));
+  color: var(--version-tint);
+  font-family: var(--font-data);
+}
+
+:global([data-theme='dark']) .versionBadge {
+  --version-tint: #9887ef;
+}
+
+.unreleasedBadge {
+  flex-shrink: 0;
+  border-color: var(--border);
+  background: var(--ui-bg-muted);
+  color: var(--text-muted);
+}
+
+.cardDesc {
+  display: -webkit-box;
+  min-height: 44px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--fs-base);
+  line-height: 22px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cardDesc:hover {
+  color: var(--text-primary);
+}
+
+.placeholder {
+  color: var(--text-dim);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.metrics > div {
+  min-width: 0;
+  padding: 10px 2px;
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg-muted);
+  text-align: center;
+}
+
+.metrics dt {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metrics dd {
+  margin: 2px 0 0;
+  color: var(--text-primary);
+  font-family: var(--font-data);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardFoot {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: auto;
+  padding: var(--space-xs) var(--space-md);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* 亮色主题下 Nuxt UI 的 elevated 底色就是白色，soft 按钮会和卡片融在一起，这里换成 muted 底 */
+.footButton {
+  background: var(--ui-bg-muted);
+}
+
+.footButton:hover {
+  background: color-mix(in srgb, var(--ui-primary) 10%, var(--bg-panel));
+  color: var(--ui-primary);
+}
+
+.time {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.delete {
+  flex-shrink: 0;
+}
+
+.delete:hover {
+  color: var(--status-error);
+}
+
+/* 卡片太窄时让出时间，保住操作按钮 */
+@container (max-width: 330px) {
+  .time {
+    display: none;
+  }
+
+  .delete {
+    margin-left: auto;
+  }
+}
+
+.pagination.pagination {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+  padding: var(--space-md) 0;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-deep);
+}
+
+.importErrors {
+  margin: 0;
+  padding-left: 1.2em;
+  list-style: disc;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+/* 网格只剩一列时（auto-fill 320px 起），空态占满整行；计数让给按钮 */
+@container ontology-list (max-width: 655px) {
+  .count {
+    display: none;
+  }
+
+  .filterBar > :last-child {
+    margin-left: auto;
+  }
+
+  .emptyCell {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .createCard {
+    transition: none;
+  }
+
+  .card:hover {
+    translate: none;
+  }
+}

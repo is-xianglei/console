@@ -1,0 +1,57 @@
+/* 外壳给的是撑满剩余高度的 flex 容器，标签根元素吃掉它、内部自己滚动 */
+.root {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.skeleton {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.skeletonToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.skeletonLevel {
+  width: 176px;
+  height: 28px;
+  border-radius: var(--radius-control);
+}
+
+.skeletonSearch {
+  width: 240px;
+  height: 28px;
+  border-radius: var(--radius-control);
+}
+
+.skeletonPicker {
+  width: 180px;
+  height: 28px;
+  border-radius: var(--radius-control);
+}
+
+.skeletonCanvas {
+  flex: 1;
+  min-height: 320px;
+  border-radius: var(--radius-lg);
+}
+
+.empty {
+  flex: 1;
+  justify-content: center;
+}
+
+@media (max-width: 760px) {
+  .skeletonSearch,
+  .skeletonPicker {
+    width: 100%;
+  }
+}

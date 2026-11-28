@@ -1,0 +1,135 @@
+/* 节点尺寸由组件按 chain-model 的常量写死，布局算法与渲染用同一组数。 */
+.node {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  transition: opacity var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.node:hover {
+  border-color: var(--border-strong);
+}
+
+.node[data-kind='instanceHub'] {
+  background: var(--bg-surface);
+}
+
+/* 待审批是链路上唯一可直接处置的节点，用告警色描边点出来，不做脉冲。 */
+.node[data-kind='pending'] {
+  border-color: color-mix(in srgb, var(--status-warning) 55%, var(--border));
+}
+
+.actionable {
+  cursor: pointer;
+}
+
+.highlighted {
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 1px var(--ui-primary);
+}
+
+.dimmed {
+  opacity: 0.3;
+}
+
+.icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.node[data-kind='sentinel'] .icon,
+.node[data-kind='instance'] .icon {
+  color: var(--status-error);
+}
+
+.node[data-kind='pending'] .icon {
+  color: var(--status-warning);
+}
+
+.node[data-kind='action'] .icon {
+  color: var(--ui-primary);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title,
+.sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  font-size: var(--fs-base);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.sub {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+}
+
+.meta {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.count {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-bg-accented);
+  color: var(--text-secondary);
+  font-family: var(--font-data);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+
+.dot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.dot[data-tone='ok'] {
+  background: var(--status-success);
+}
+
+.dot[data-tone='warn'] {
+  background: var(--status-warning);
+}
+
+.dot[data-tone='danger'] {
+  background: var(--status-error);
+}
+
+/* 只读链路不需要可见的连接点，保留 Handle 只为让连线有锚点。 */
+.handle {
+  width: 1px;
+  min-width: 0;
+  height: 1px;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+}

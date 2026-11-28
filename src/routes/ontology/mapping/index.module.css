@@ -1,0 +1,209 @@
+/* 全屏画布页：不套外壳，自己占满视口 */
+.page {
+  display: flex;
+  height: 100dvh;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-deep);
+  color: var(--text-primary);
+}
+
+.header {
+  display: flex;
+  min-height: 52px;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search {
+  width: clamp(160px, 22vw, 320px);
+  margin-left: auto;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.readonly i {
+  font-size: 14px;
+}
+
+.panelToggle {
+  display: none;
+}
+
+.banners {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md) 0;
+}
+
+.issues {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.issue b {
+  margin-right: 6px;
+  font-weight: 600;
+}
+
+.issue:not(:disabled):hover {
+  text-decoration: underline;
+}
+
+.issue:disabled {
+  cursor: default;
+}
+
+.state {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-xl);
+}
+
+.skeleton {
+  width: min(720px, 100%);
+  height: 60vh;
+}
+
+.workbench {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+  grid-template-columns: 300px minmax(0, 1fr) 300px;
+}
+
+.asset,
+.ontology {
+  min-height: 0;
+}
+
+.canvasArea {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.canvas {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+.canvasEmpty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-xl);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  pointer-events: none;
+  text-align: center;
+}
+
+.canvasEmpty p {
+  margin: 0;
+  max-width: 320px;
+}
+
+@media (max-width: 1280px) {
+  .workbench {
+    grid-template-columns: 260px minmax(0, 1fr) 260px;
+  }
+}
+
+/* 窄屏：两侧栏变成覆盖层，由头部按钮唤出 */
+@media (max-width: 900px) {
+  .workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panelToggle {
+    display: inline-flex;
+  }
+
+  .asset,
+  .ontology {
+    position: absolute;
+    z-index: 20;
+    top: 0;
+    bottom: 0;
+    width: min(300px, 86vw);
+    transition: transform var(--dur-med) var(--ease-out);
+  }
+
+  .asset {
+    left: 0;
+    transform: translateX(-102%);
+  }
+
+  .ontology {
+    right: 0;
+    transform: translateX(102%);
+  }
+
+  .open {
+    transform: none;
+  }
+
+  .search {
+    width: 100%;
+    order: 5;
+    margin-left: 0;
+  }
+}

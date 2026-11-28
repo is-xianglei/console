@@ -1,0 +1,222 @@
+.header {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+  /* 右上角的关闭按钮是绝对定位的，给它让出位置 */
+  padding-right: 40px;
+}
+
+.title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.headerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.currentRelease {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.currentRelease b {
+  color: var(--ui-primary);
+  font-weight: 600;
+}
+
+/* 三段流转示意：只给状态色，不加说明段落 */
+.flow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flowStep {
+  font-size: var(--fs-sm);
+}
+
+.flowStep[data-tone='draft'] {
+  color: var(--status-info);
+}
+
+.flowStep[data-tone='trial'] {
+  color: var(--status-warning);
+}
+
+.flowStep[data-tone='release'] {
+  color: var(--ui-primary);
+}
+
+.flowArrow {
+  width: 12px;
+  height: 12px;
+  color: var(--text-dim);
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.skeleton {
+  height: 48px;
+  border-radius: var(--radius-md);
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xl) 0;
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.tree {
+  --indent: 24px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 8px var(--space-sm) 8px calc(var(--space-sm) + var(--depth) * var(--indent));
+  border-radius: var(--radius-md);
+}
+
+.row:hover {
+  background: color-mix(in srgb, var(--bg-hover) 35%, transparent);
+}
+
+.rowCurrent {
+  background: color-mix(in srgb, var(--ui-primary) 7%, transparent);
+}
+
+/* 与上方版本图联动的选中行 */
+.rowSelected {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-primary) 45%, transparent);
+}
+
+.graph {
+  flex: none;
+  height: 200px;
+}
+
+/* 缩进层级线：每层一根竖线 + 当前行的横向分支线，层级靠位置表达，不用文字标注来源 */
+.guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+}
+
+/* 最后一个子节点：竖线只画到中线，配上 .elbow 就是 └ */
+.guideLast {
+  bottom: auto;
+  height: 50%;
+}
+
+.elbow {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 1px;
+  background: var(--border);
+}
+
+.identity {
+  cursor: pointer;
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.dotCurrent {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 25%, transparent);
+}
+
+.number {
+  color: var(--text-primary);
+  font-family: var(--font-code);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.stage {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.tag {
+  padding: 1px 6px;
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.description {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+@media (max-width: 760px) {
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .description {
+    flex-basis: 100%;
+    white-space: normal;
+  }
+}

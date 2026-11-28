@@ -7,8 +7,9 @@ export type WfStatus = 'pending' | 'running' | 'completed' | 'suspended' | 'fail
 /** 节点直径。dagre 用它算间距，CSS 用它定尺寸，两边必须是同一个数。 */
 export const NODE_SIZE = 44
 
-/** 挂在 Vue Flow 节点上的业务数据。布局阶段只填静态字段，运行时字段由补丁回写。 */
-export interface WfNodeData {
+/** 挂在 Vue Flow 节点上的业务数据。布局阶段只填静态字段，运行时字段由补丁回写。
+ *  xyflow 要求节点/边数据满足 Record<string, unknown>，interface 没有隐式索引签名，所以用 type 别名。 */
+export type WfNodeData = {
   kind: WfNodeKind
   /** 成员显示名；结构节点用固定文案（如"智能路由"） */
   label: string
@@ -23,7 +24,7 @@ export interface WfNodeData {
 }
 
 /** 挂在 Vue Flow 边上的业务数据。 */
-export interface WfEdgeData {
+export type WfEdgeData = {
   /** 这条边已经走通，实线显示 */
   active: boolean
 }

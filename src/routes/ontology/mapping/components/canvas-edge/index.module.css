@@ -1,0 +1,69 @@
+.edge {
+  --edge-color: var(--status-info);
+
+  fill: none;
+  stroke: var(--edge-color);
+  stroke-width: 1.6;
+  opacity: 0.75;
+  transition: opacity var(--dur-fast) var(--ease-out), stroke-width var(--dur-fast) var(--ease-out);
+}
+
+.object {
+  --edge-color: var(--status-info);
+}
+
+.relation {
+  --edge-color: var(--status-warning);
+}
+
+.invalid {
+  --edge-color: var(--status-error);
+
+  stroke-dasharray: 5 4;
+  opacity: 0.9;
+}
+
+/* 覆盖 xyflow 选中态的全局描边色，保持按映射类型着色 */
+:global(.vue-flow__edge.selected) .edge,
+.selected {
+  stroke: var(--edge-color);
+  stroke-width: 2.6;
+  opacity: 1;
+}
+
+.active {
+  stroke-width: 2.6;
+  opacity: 1;
+}
+
+.dimmed {
+  opacity: 0.1;
+}
+
+.label {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  max-width: 260px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.labelInvalid {
+  border-color: var(--status-error);
+}
+
+.labelIssue {
+  color: var(--status-error);
+  font-family: var(--font-sans);
+  white-space: normal;
+}

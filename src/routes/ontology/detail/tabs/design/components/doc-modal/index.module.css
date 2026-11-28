@@ -1,0 +1,134 @@
+.content {
+  width: calc(100vw - 2rem);
+  max-width: 1040px;
+  height: min(78vh, 820px);
+}
+
+.header {
+  gap: var(--space-sm);
+}
+
+.wrapper {
+  min-width: 0;
+  flex: 1;
+}
+
+.close {
+  position: static;
+}
+
+.body {
+  display: flex;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.titleText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* DialogTitle 默认是块级，标题文字和版本徽章排在一行 */
+.header h2 {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.layout {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.toc {
+  display: flex;
+  width: 240px;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-sm);
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.tocItem {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-base);
+  line-height: 18px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tocItem:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.tocActive {
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--ui-primary);
+}
+
+.doc {
+  min-width: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-md) var(--space-lg) var(--space-lg);
+}
+
+.docInner {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.section + .section {
+  margin-top: 12px;
+}
+
+.state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding: var(--space-lg);
+}
+
+.skeletonLine {
+  height: 16px;
+}
+
+.skeletonLine:nth-child(3n + 1) {
+  width: 40%;
+  height: 20px;
+}
+
+.empty {
+  flex: 1;
+  justify-content: center;
+}
+
+@media (max-width: 760px) {
+  .toc {
+    display: none;
+  }
+
+  .doc {
+    padding: var(--space-md);
+  }
+}

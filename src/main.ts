@@ -10,9 +10,10 @@ import './assets/fonts/misans/MiSans-Bold.min.css'
 import './assets/fonts/jetbrains-mono/JetBrainsMono.min.css'
 // 使用本地构建依赖，兼容现有的 `icon icon-*` 类名。
 import 'lucide-static/font/lucide.css'
-// Vue Flow 基础样式必须排在项目样式之前，否则组件里的 CSS Modules 覆盖不掉它的默认值。
-import '@vue-flow/core/dist/style.css'
+// xyflow 默认主题（全部在 @layer xyflow 里，项目样式天然优先），颜色映射见 xyflow-theme.css。
+import '@xyflow/vue/style.css'
 import './assets/styles/index.css'
+import './assets/styles/xyflow-theme.css'
 import App from './App.vue'
 
 const app = createApp(App)

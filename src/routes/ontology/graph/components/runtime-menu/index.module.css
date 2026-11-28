@@ -1,0 +1,20 @@
+.fab {
+  position: absolute;
+  right: var(--space-md);
+  bottom: var(--space-md);
+  z-index: 7;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 12%);
+  font-size: 16px;
+}
+.fab:hover {
+  border-color: var(--ui-primary);
+  color: var(--ui-primary);
+}

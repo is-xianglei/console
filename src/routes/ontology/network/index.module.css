@@ -1,0 +1,48 @@
+.page {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  padding: var(--space-md) var(--page-gutter) var(--space-md);
+  background: var(--bg-deep);
+}
+
+.split {
+  height: 100%;
+  min-height: 0;
+}
+
+/* 分栏手柄只有一条 1px 线，指针热区来自 USplitter 的 handle 宽度。 */
+.handle {
+  display: block;
+  margin: auto;
+  width: 1px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  background: var(--border-visible);
+}
+
+.ops {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 2px 0 var(--space-md);
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding: var(--space-sm) var(--space-sm) var(--space-sm);
+  }
+
+  .handle {
+    width: 40px;
+    height: 1px;
+  }
+
+  .ops {
+    /* 上下排列时两侧留白交给页面，手柄自己撑开间距。 */
+    padding: var(--space-md) 2px 0;
+  }
+}

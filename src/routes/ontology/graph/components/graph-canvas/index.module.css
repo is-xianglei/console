@@ -1,0 +1,51 @@
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+.flow {
+  width: 100%;
+  height: 100%;
+}
+.empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.emptyCard {
+  padding: var(--space-lg) var(--space-xl);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  border: 1px dashed var(--border-visible);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+  pointer-events: auto;
+  text-align: center;
+}
+.emptyIcon {
+  color: var(--text-dim);
+  font-size: 22px;
+}
+.emptyText {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.minimap {
+  margin: 0 16px 56px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.controls {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.canvasInner {
+  position: absolute;
+  inset: 0;
+}

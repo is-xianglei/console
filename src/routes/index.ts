@@ -11,6 +11,11 @@ import MemoriesLoader from './memories/Loader.vue'
 import MemoryCreateLoader from './memories/create/Loader.vue'
 import MemoryDetailLoader from './memories/detail/Loader.vue'
 import MemoryEditLoader from './memories/edit/Loader.vue'
+import OntologyDetailLoader from './ontology/detail/Loader.vue'
+import OntologyGraphLoader from './ontology/graph/Loader.vue'
+import OntologyListLoader from './ontology/list/Loader.vue'
+import OntologyMappingLoader from './ontology/mapping/Loader.vue'
+import OntologyNetworkLoader from './ontology/network/Loader.vue'
 import PlatformResourceLoader from './platform-resource/Loader.vue'
 import AgentCreateLoader from './platform-resource/agents/create/Loader.vue'
 import AgentDetailLoader from './platform-resource/agents/detail/Loader.vue'
@@ -49,6 +54,19 @@ const router = createRouter({
       name: 'register',
       component: RegisterLoader,
       meta: { requiresAuth: false },
+    },
+    {
+      // 本体图谱编辑器与映射工作台是全屏画布页，不套外壳（没有活动栏和模块栏）
+      path: '/ontology/ontologies/:id/graph',
+      name: 'ontology-graph',
+      component: OntologyGraphLoader,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/ontology/ontologies/:id/mapping',
+      name: 'ontology-mapping',
+      component: OntologyMappingLoader,
+      meta: { requiresAuth: true },
     },
     {
       path: '/',
@@ -225,6 +243,29 @@ const router = createRouter({
           name: 'person-detail',
           component: PersonDetailLoader,
           meta: { requiresAuth: true, platform: true, module: 'organization' },
+        },
+        {
+          path: 'ontology',
+          redirect: '/ontology/ontologies',
+        },
+        {
+          path: 'ontology/ontologies',
+          name: 'ontology-list',
+          component: OntologyListLoader,
+          meta: { requiresAuth: true, platform: true, module: 'ontology' },
+        },
+        {
+          // ?tab= overview（缺省）| design | data-mapping | data | governance；?tab=versions 打开历史版本弹窗
+          path: 'ontology/ontologies/:id',
+          name: 'ontology-detail',
+          component: OntologyDetailLoader,
+          meta: { requiresAuth: true, platform: true, module: 'ontology' },
+        },
+        {
+          path: 'ontology/network',
+          name: 'ontology-network',
+          component: OntologyNetworkLoader,
+          meta: { requiresAuth: true, platform: true, module: 'ontology' },
         },
         {
           // 缺省、未知或当前角色不可见的模块由下方守卫统一重定向到个人信息

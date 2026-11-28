@@ -1,0 +1,337 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.skeleton {
+  height: 120px;
+  border-radius: var(--radius-md);
+}
+
+.failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xl) 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.banner {
+  display: flex;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.banner[data-tone='error'] {
+  border-color: color-mix(in srgb, var(--status-error) 35%, transparent);
+}
+
+.banner[data-tone='success'] {
+  border-color: color-mix(in srgb, var(--status-success) 35%, transparent);
+}
+
+.bannerIcon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.banner[data-tone='error'] .bannerIcon {
+  color: var(--status-error);
+}
+
+.banner[data-tone='success'] .bannerIcon {
+  color: var(--status-success);
+}
+
+.bannerTitle {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+
+.bannerText {
+  margin: var(--space-xs) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.bannerHint {
+  margin: var(--space-xs) 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.sectionCount {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.conflicts {
+  display: flex;
+  max-height: 300px;
+  flex-direction: column;
+  gap: var(--space-sm);
+  overflow-y: auto;
+}
+
+.conflict {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.conflictHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.conflictTitle {
+  color: var(--text-primary);
+  font-family: var(--font-code);
+  font-size: var(--fs-sm);
+}
+
+.conflictSource {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.compareCell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-sm);
+  border-radius: var(--radius-control);
+  background: var(--bg-deep);
+}
+
+.compareCellCandidate {
+  border: 1px solid color-mix(in srgb, var(--status-error) 35%, transparent);
+}
+
+.compareLabel {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.compareValue {
+  color: var(--text-secondary);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+.compareArrow {
+  width: 14px;
+  height: 14px;
+  color: var(--status-error);
+}
+
+.issueIcon {
+  width: 15px;
+  height: 15px;
+  color: var(--status-error);
+}
+
+.issueCount {
+  padding-right: var(--space-sm);
+  color: var(--status-error);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.issueBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.issueSub,
+.issueMessage {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.issueMessage {
+  color: var(--text-secondary);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.field {
+  padding: 1px 6px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+  color: var(--status-error);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+}
+
+.impact {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+
+.impactCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+}
+
+.impactCell b {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.impactCell span {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.added {
+  color: var(--status-success);
+}
+
+.modified {
+  color: var(--status-warning);
+}
+
+.deleted {
+  color: var(--status-error);
+}
+
+.breaking {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.breaking li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+  color: var(--status-warning);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.breaking li :global(svg) {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.worldModel {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid color-mix(in srgb, var(--status-error) 35%, transparent);
+  border-radius: var(--radius-md);
+}
+
+.worldModelTitle {
+  margin: 0;
+  color: var(--status-error);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.worldModelText {
+  margin: var(--space-xs) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
+.note {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.error {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid color-mix(in srgb, var(--status-error) 35%, transparent);
+  border-radius: var(--radius-md);
+  color: var(--status-error);
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 760px) {
+  .compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .compareArrow {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+}

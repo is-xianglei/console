@@ -1,0 +1,148 @@
+/* 运行时面板（实例、历史、自治、动作、函数测试）共用。 */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.table {
+  display: flex;
+  flex-direction: column;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--fs-sm);
+}
+.rowMain {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.rowTitle {
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rowSub {
+  overflow: hidden;
+  color: var(--text-dim);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cell {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.cellWide {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: 50%;
+}
+.dotSuccess {
+  background: var(--status-success);
+}
+.dotWarning {
+  background: var(--status-warning);
+}
+.dotError {
+  background: var(--status-error);
+}
+.dotInfo {
+  background: var(--status-info);
+}
+.dotIdle {
+  background: var(--text-dim);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.empty {
+  margin: 0;
+  padding: var(--space-lg) 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+.error {
+  margin: 0 0 var(--space-sm);
+  color: var(--status-error);
+  font-size: var(--fs-sm);
+}
+.muted {
+  margin: 0 0 var(--space-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.result {
+  margin-top: var(--space-md);
+  padding: var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.params {
+  display: grid;
+  gap: var(--space-sm);
+}
+.hint {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

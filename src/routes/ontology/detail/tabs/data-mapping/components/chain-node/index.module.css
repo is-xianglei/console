@@ -1,0 +1,99 @@
+/* 链路全景节点卡：宽度固定，两列对齐由布局算法给出的绝对坐标保证。 */
+.card {
+  display: flex;
+  width: 220px;
+  min-height: 62px;
+  align-items: center;
+  gap: var(--space-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  padding: var(--space-sm) 10px;
+  transition: border-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+  --node-tone: var(--text-dim);
+}
+
+.hot {
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 1px var(--ui-primary);
+}
+
+.dimmed {
+  opacity: 0.28;
+}
+
+.icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--node-tone) 12%, transparent);
+  color: var(--node-tone);
+  font-size: var(--fs-sm);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.text b {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-base);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.text small {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--node-tone);
+}
+
+/* 连接点只作边的锚，不显示 */
+.handle {
+  width: 6px;
+  height: 6px;
+  opacity: 0;
+}
+
+.card[data-tone='success'] { --node-tone: var(--status-success); }
+.card[data-tone='info'] { --node-tone: var(--status-info); }
+.card[data-tone='warning'] { --node-tone: var(--status-warning); }
+.card[data-tone='error'] { --node-tone: var(--status-error); }

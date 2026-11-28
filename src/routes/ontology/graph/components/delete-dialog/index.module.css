@@ -1,0 +1,43 @@
+.target {
+  margin: 0 0 var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-sm) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.groupHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  padding-bottom: 2px;
+}
+.groupLabel {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.groupCount {
+  color: var(--text-dim);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.itemRemoved {
+  color: var(--status-error);
+}
+.groupAffected .groupLabel {
+  color: var(--status-warning);
+}

@@ -1,0 +1,85 @@
+.table {
+  width: 100%;
+}
+
+.table :global([data-slot='th']) {
+  height: var(--table-head-height);
+  padding: 0 var(--table-cell-pad-x);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.table :global([data-slot='td']) {
+  height: var(--table-row-height);
+  padding: var(--table-row-pad-y) var(--table-cell-pad-x);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+}
+
+/* 固定列：主题默认是 75% 透明底，横向滚动时会透出后面的列，改成面板实色并加分隔线 */
+.table :global([data-pinned='left']) {
+  background: var(--bg-panel);
+  box-shadow: inset -1px 0 0 var(--border);
+}
+
+.table :global(tbody tr:hover [data-pinned='left']) {
+  background: color-mix(in srgb, var(--bg-hover) 50%, var(--bg-panel));
+}
+
+.valueCell {
+  min-width: 140px;
+}
+
+.sourceCell {
+  min-width: 96px;
+}
+
+.timeCell {
+  min-width: 112px;
+}
+
+.endpointCell {
+  min-width: 180px;
+}
+
+.header {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.marker {
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+}
+
+.required {
+  color: var(--status-error);
+}
+
+.endpointType {
+  margin-left: var(--space-xs);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.endpoint {
+  max-width: 260px;
+  padding-inline: 0;
+}
+
+.endpoint :global([data-slot='label']) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.secondary {
+  color: var(--text-secondary);
+}
+
+.muted {
+  color: var(--text-dim);
+}

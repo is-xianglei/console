@@ -1,0 +1,258 @@
+.overview {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+/* 左栏概况跨两行；右栏上面关键指标、下面运行汇总。窄屏改单列 */
+.grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(360px, 34%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-md);
+}
+
+.profile {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  min-width: 0;
+}
+
+.kpi {
+  grid-row: 1;
+  grid-column: 2;
+  min-width: 0;
+}
+
+.runtime {
+  grid-row: 2;
+  grid-column: 2;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.panelTitle {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.mark {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 22%, var(--border));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--bg-panel));
+  color: var(--ui-primary);
+}
+
+.mark :global(svg),
+.mark :global([class*='i-']) {
+  width: 30px;
+  height: 30px;
+}
+
+.identityText {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+
+.name {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.description {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--fs-base);
+  line-height: 1.7;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.placeholder {
+  color: var(--text-dim);
+}
+
+/* 当前发布 | 更新时间：两格并排，上下细线把概况和版本演化隔开 */
+.meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  padding: var(--space-sm) 0;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.meta div {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-sm);
+}
+
+.meta div + div {
+  padding-left: var(--space-md);
+  border-left: 1px solid var(--border-subtle);
+}
+
+.meta dt {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.meta dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-data);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 待处理提示：一行一条，行间用细线分隔 */
+.health {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.health li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.healthRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-lg);
+  color: inherit;
+  font-size: var(--fs-sm);
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+a.healthRow:hover {
+  background: color-mix(in srgb, var(--bg-hover) 40%, transparent);
+}
+
+a.healthRow:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: -2px;
+}
+
+.healthIcon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.health li[data-level='action'] .healthIcon {
+  color: var(--status-warning);
+}
+
+.health li[data-level='warn'] .healthIcon {
+  color: var(--status-info);
+}
+
+.healthMessage {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.healthGo {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-muted);
+}
+
+.healthGo :global([class^='icon-']),
+.healthGo svg {
+  width: 12px;
+  height: 12px;
+}
+
+.healthMore {
+  padding: var(--space-xs) var(--space-lg) var(--space-sm);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.empty {
+  padding: var(--space-xl) var(--space-md);
+}
+
+.skeletonProfile {
+  min-height: 600px;
+  border-radius: var(--radius-lg);
+}
+
+.skeletonKpi {
+  height: 176px;
+  border-radius: var(--radius-lg);
+}
+
+.skeletonRuntime {
+  height: 408px;
+  border-radius: var(--radius-lg);
+}
+
+@media (max-width: 1250px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .profile,
+  .kpi,
+  .runtime {
+    grid-row: auto;
+    grid-column: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .healthMessage {
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .healthRow {
+    transition: none;
+  }
+}

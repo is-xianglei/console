@@ -1,0 +1,465 @@
+import { describe, expect, it } from 'vitest'
+import type {
+  DynamicSentinel,
+  LinkType,
+  ObjectType,
+  OntologyAction,
+  OntologyFunction,
+  OntologyProperty,
+  Sentinel,
+} from '@/interfaces/ontology/model'
+import {
+  NODE_SIZE,
+  actionNodeId,
+  buildSearchIndex,
+  buildStructureGraph,
+  decorateStructure,
+  emptyHighlight,
+  filterSearch,
+  functionUsage,
+  l2WritebackDivisor,
+  mergeSentinels,
+  nodeSelection,
+  objectDisplayName,
+  objectFunctions,
+  objectSentinels,
+  propertyNodeId,
+  relationEdgeId,
+  routeStructureEdges,
+  selectionElementId,
+  sentinelUsage,
+  SEARCH_LIMIT,
+  scaleAnchorsAboutCentroid,
+  type StructureNode,
+  type StructureSentinel,
+} from './structure-graph'
+
+const at = '2026-01-01T00:00:00.000Z'
+
+function property(name: string, extra: Partial<OntologyProperty> = {}): OntologyProperty {
+  return { id: `prop-${name}`, name, displayName: name.toUpperCase(), type: 'string', required: false, ...extra }
+}
+
+function objectType(id: string, properties: OntologyProperty[] = []): ObjectType {
+  return {
+    id,
+    name: id,
+    displayName: `${id} 名称`,
+    primaryKey: 'code',
+    properties,
+    createdAt: at,
+    updatedAt: at,
+  }
+}
+
+function link(id: string, source: string, target: string, extra: Partial<LinkType> = {}): LinkType {
+  return {
+    id,
+    name: id,
+    displayName: `${id} 关系`,
+    sourceObjectTypeId: source,
+    targetObjectTypeId: target,
+    cardinality: 'one-to-many',
+    createdAt: at,
+    updatedAt: at,
+    ...extra,
+  }
+}
+
+function action(id: string, objectTypeId: string, extra: Partial<OntologyAction> = {}): OntologyAction {
+  return {
+    id,
+    name: id,
+    displayName: `${id} 动作`,
+    objectTypeId,
+    parameters: [],
+    rules: [],
+    requiresApproval: false,
+    createdAt: at,
+    updatedAt: at,
+    ...extra,
+  }
+}
+
+function fn(id: string, extra: Partial<OntologyFunction> = {}): OntologyFunction {
+  return {
+    id,
+    name: id,
+    displayName: `${id} 函数`,
+    functionType: 'object',
+    language: 'expression',
+    parameters: [],
+    returnType: 'number',
+    body: '1 + 1',
+    enabled: true,
+    createdAt: at,
+    updatedAt: at,
+    ...extra,
+  }
+}
+
+function sentinel(id: string, bindings: Sentinel['bindings'], extra: Partial<Sentinel> = {}): Sentinel {
+  return {
+    id,
+    ontologyId: 'ont',
+    name: id,
+    displayName: `${id} 哨兵`,
+    bindings,
+    links: [],
+    actionIds: [],
+    onChange: true,
+    onSchedule: false,
+    scanIntervalSeconds: 300,
+    triggerMode: 'on_enter',
+    muted: false,
+    enabled: true,
+    status: 'online',
+    origin: 'release_builtin',
+    ...extra,
+  }
+}
+
+const DEVICE = objectType('device', [property('code'), property('name'), property('health', { source: 'computed', functionId: 'fn-health' })])
+const LINE = objectType('line', [property('code')])
+const WORK_ORDER = objectType('work-order', [property('code')])
+
+const LINKS = [link('lt-device-line', 'device', 'line'), link('lt-device-wo', 'device', 'work-order')]
+
+function workspace(overrides: Record<string, unknown> = {}) {
+  return {
+    version: 'v3',
+    versionId: 'ver-3',
+    objectTypes: [DEVICE, LINE, WORK_ORDER],
+    linkTypes: LINKS,
+    actions: [action('act-stop', 'device', { requiresApproval: true })],
+    functions: [fn('fn-health', { targetObjectTypeId: 'device' })],
+    sentinels: [],
+    canvasLayout: {},
+    ...overrides,
+  }
+}
+
+describe('buildStructureGraph L1', () => {
+  it('只出对象节点与关系边，关系边带标签', () => {
+    const graph = buildStructureGraph(workspace(), 1)
+    expect(graph.nodes).toHaveLength(3)
+    expect(graph.nodes.every((node) => node.data?.kind === 'object')).toBe(true)
+    expect(graph.edges.map((edge) => edge.id).sort()).toEqual(['link:lt-device-line', 'link:lt-device-wo'])
+    expect(graph.edges[0].data?.label).toContain('关系')
+  })
+
+  it('对象节点带技术名与主键，布局坐标互不重叠', () => {
+    const graph = buildStructureGraph(workspace(), 1)
+    const device = graph.nodes.find((node) => node.id === 'device')!
+    expect(device.data?.technicalName).toBe('device')
+    expect(device.data?.primaryKey).toBe('code')
+    const boxes = graph.nodes.map((node) => ({ x: node.position.x, y: node.position.y }))
+    expect(new Set(boxes.map((box) => `${box.x}:${box.y}`)).size).toBe(boxes.length)
+  })
+
+  it('已保存的 l1 坐标优先于生成布局', () => {
+    const graph = buildStructureGraph(workspace({ canvasLayout: { 'l1:device': { x: 10, y: 20 } } }), 1)
+    expect(graph.nodes.find((node) => node.id === 'device')?.position).toEqual({ x: 10, y: 20 })
+  })
+
+  it('坐标非有限值时回落到生成布局', () => {
+    const graph = buildStructureGraph(workspace({ canvasLayout: { 'l1:device': { x: Number.NaN, y: 0 } } }), 1)
+    const position = graph.nodes.find((node) => node.id === 'device')?.position
+    expect(Number.isFinite(position?.x)).toBe(true)
+    expect(position?.x).not.toBe(0)
+  })
+
+  it('自环与指向未知对象的关系不影响连通分量拆分', () => {
+    const withLoop = workspace({ linkTypes: [...LINKS, link('lt-self', 'device', 'device'), link('lt-ghost', 'device', 'ghost')] })
+    const graph = buildStructureGraph(withLoop, 1)
+    expect(graph.nodes).toHaveLength(3)
+    expect(graph.edges).toHaveLength(4)
+  })
+})
+
+describe('buildStructureGraph L2', () => {
+  it('展开属性与动作节点，各配一条虚线归属边', () => {
+    const graph = buildStructureGraph(workspace(), 2)
+    const properties = graph.nodes.filter((node) => node.data?.kind === 'property')
+    const actions = graph.nodes.filter((node) => node.data?.kind === 'action')
+    expect(properties).toHaveLength(5)
+    expect(actions).toHaveLength(1)
+    expect(graph.edges.filter((edge) => edge.data?.kind === 'property')).toHaveLength(5)
+    expect(graph.edges.filter((edge) => edge.data?.kind === 'action')).toHaveLength(1)
+  })
+
+  it('子节点 ID 组合了对象 id 与属性 id', () => {
+    const graph = buildStructureGraph(workspace(), 2)
+    expect(graph.nodes.some((node) => node.id === propertyNodeId('device', DEVICE.properties[0]))).toBe(true)
+    expect(graph.nodes.some((node) => node.id === actionNodeId('act-stop'))).toBe(true)
+  })
+
+  it('L2 展开以全部锚点的质心为中心等比放大', () => {
+    const anchors = new Map([
+      ['a', { x: 0, y: 0 }],
+      ['b', { x: 1000, y: 200 }],
+    ])
+    const scaled = scaleAnchorsAboutCentroid(anchors)
+    expect(scaled.get('a')).toEqual({ x: -300, y: -60 })
+    expect(scaled.get('b')).toEqual({ x: 1300, y: 260 })
+  })
+
+  it('锚点重合时按 scale 拉不开，交给碰撞消除', () => {
+    const scaled = scaleAnchorsAboutCentroid(new Map([['a', { x: 10, y: 10 }], ['b', { x: 10, y: 10 }]]))
+    expect(scaled.get('a')).toEqual({ x: 10, y: 10 })
+  })
+
+  it('L2 的对象坐标仍来自共享锚点，不是 l1 原样', () => {
+    const layout = { 'l1:device': { x: 0, y: 0 }, 'l1:line': { x: 900, y: 0 }, 'l1:work-order': { x: 1800, y: 0 } }
+    const one = buildStructureGraph(workspace({ canvasLayout: layout }), 1)
+    const two = buildStructureGraph(workspace({ canvasLayout: layout }), 2)
+    // 居中的 line 是质心本身，放大后不动；两端的对象各向外推
+    expect(two.nodes.find((node) => node.id === 'line')!.position.x).toBeCloseTo(900, 0)
+    expect(two.nodes.find((node) => node.id === 'device')!.position.x).toBeLessThan(one.nodes.find((node) => node.id === 'device')!.position.x)
+    expect(two.nodes.find((node) => node.id === 'work-order')!.position.x).toBeGreaterThan(one.nodes.find((node) => node.id === 'work-order')!.position.x)
+  })
+
+  it('l2 属性坐标覆盖生效，对象坐标忽略 l2 键', () => {
+    const graph = buildStructureGraph(workspace({
+      canvasLayout: {
+        'l2:device': { x: 999, y: 999 },
+        [`l2:property:device:prop-name`]: { x: 5, y: 6 },
+      },
+    }), 2)
+    const device = graph.nodes.find((node) => node.id === 'device')!
+    expect(device.position).not.toEqual({ x: 999, y: 999 })
+    expect(graph.nodes.find((node) => node.id === 'property:device:prop-name')?.position).toEqual({ x: 5, y: 6 })
+  })
+
+  it('ignoreSaved 时完全走生成布局', () => {
+    const graph = buildStructureGraph(workspace({ canvasLayout: { 'l1:device': { x: 10, y: 20 } } }), 1, { ignoreSaved: true })
+    expect(graph.nodes.find((node) => node.id === 'device')?.position).not.toEqual({ x: 10, y: 20 })
+  })
+
+  it('同一对象对的多条关系按 offset 错开，单条关系 offset 为 0', () => {
+    const graph = buildStructureGraph(workspace({
+      linkTypes: [link('lt-a', 'device', 'line'), link('lt-b', 'device', 'line')],
+    }), 1)
+    const offsets = graph.edges.map((edge) => edge.data?.offset).sort((left, right) => (left ?? 0) - (right ?? 0))
+    expect(offsets).toEqual([-17, 17])
+  })
+
+  it('关系边的连接点按两端相对位置挑选', () => {
+    const nodes: StructureNode[] = [
+      { id: 'a', type: 'structure', position: { x: 0, y: 0 }, data: { kind: 'object', entityId: 'a', label: 'a', technicalName: 'a', subtitle: '' } },
+      { id: 'b', type: 'structure', position: { x: 600, y: 0 }, data: { kind: 'object', entityId: 'b', label: 'b', technicalName: 'b', subtitle: '' } },
+    ]
+    const [edge] = routeStructureEdges([
+      { id: 'e', source: 'a', target: 'b', type: 'structure', data: { kind: 'relation', offset: 0 } },
+    ], nodes)
+    expect(edge.sourceHandle).toBe('source-right')
+    expect(edge.targetHandle).toBe('target-left')
+  })
+
+  it('节点尺寸常量与渲染卡片一致', () => {
+    expect(NODE_SIZE.object).toEqual({ width: 224, height: 80 })
+    expect(NODE_SIZE.property.width).toBe(188)
+    expect(NODE_SIZE.action.width).toBe(196)
+  })
+})
+
+describe('l2WritebackDivisor', () => {
+  it('对象越多，位移折回的除数越接近放大倍数', () => {
+    expect(l2WritebackDivisor(1)).toBeCloseTo(1)
+    expect(l2WritebackDivisor(2)).toBeCloseTo(1.3)
+    expect(l2WritebackDivisor(1000)).toBeCloseTo(1.6, 2)
+  })
+
+  it('对象数为 0 时按 1 处理，不产生除零', () => {
+    expect(Number.isFinite(l2WritebackDivisor(0))).toBe(true)
+  })
+})
+
+describe('functionUsage', () => {
+  it('命中目标对象、派生属性与动作', () => {
+    const data = workspace({
+      actions: [action('act-check', 'device', { validationFunctionId: 'fn-health' })],
+    })
+    const usage = functionUsage(data, 'fn-health')
+    expect(usage.nodes.has('device')).toBe(true)
+    expect(usage.nodes.has('property:device:prop-health')).toBe(true)
+    expect(usage.nodes.has('action:act-check')).toBe(true)
+    expect(usage.contextNodes.has('device')).toBe(true)
+    expect(usage.edges.has('owns:property:device:prop-health')).toBe(true)
+    expect(usage.summary).toContain('1 个对象')
+  })
+
+  it('规则里引用函数 id 也算使用', () => {
+    const data = workspace({
+      actions: [action('act-x', 'line', {
+        rules: [{
+          id: 'rule-1',
+          type: 'function',
+          name: '调用',
+          enabled: true,
+          order: 1,
+          config: { type: 'function', functionId: 'fn-health', parameterMappings: [] },
+        }],
+      })],
+    })
+    expect(functionUsage(data, 'fn-health').nodes.has('action:act-x')).toBe(true)
+  })
+
+  it('函数不存在时返回空高亮', () => {
+    const usage = functionUsage(workspace(), 'missing')
+    expect(usage.nodes.size).toBe(0)
+    expect(usage.summary).toBe('')
+  })
+})
+
+describe('sentinelUsage', () => {
+  const CONDITION_SENTINEL = sentinel('sen-1', [
+    { alias: 'd', objectTypeId: 'device' },
+    { alias: 'l', objectTypeId: 'line' },
+  ], {
+    links: [{ from: 'd', linkTypeId: 'lt-device-line', to: 'l' }],
+    primaryAlias: 'd',
+    condition: 'd.code > 10 && d.health < 60',
+    conditionRows: [{ leftAlias: 'd', leftProp: 'code', op: '>', rightKind: 'value', rightValue: 10 }],
+    actionIds: ['act-stop'],
+    actionParameters: { 'act-stop': { reason: '{{d.name}}' } },
+  })
+
+  it('绑定对象、连接关系、条件属性与动作都进高亮', () => {
+    const usage = sentinelUsage(workspace({ sentinels: [CONDITION_SENTINEL] }), 'sen-1')
+    expect(usage.nodes.has('device')).toBe(true)
+    expect(usage.nodes.has('line')).toBe(true)
+    expect(usage.primaryNodes.has('device')).toBe(true)
+    expect(usage.primaryNodes.has('line')).toBe(false)
+    expect(usage.edges.has('link:lt-device-line')).toBe(true)
+    expect(usage.nodes.has('property:device:prop-code')).toBe(true)
+    expect(usage.nodes.has('property:device:prop-health')).toBe(true)
+    expect(usage.nodes.has('action:act-stop')).toBe(true)
+    expect(usage.summary).toContain('2 个对象')
+  })
+
+  it('条件行里的属性也算条件属性', () => {
+    const onlyRow = sentinel('sen-2', [{ alias: 'd', objectTypeId: 'device' }], {
+      conditionRows: [{ leftAlias: 'd', leftProp: 'name', op: 'contains', rightKind: 'value', rightValue: '泵' }],
+    })
+    expect(sentinelUsage(workspace({ sentinels: [onlyRow] }), 'sen-2').nodes.has('property:device:prop-name')).toBe(true)
+  })
+
+  it('未知哨兵返回空高亮', () => {
+    expect(sentinelUsage(workspace(), 'nope').nodes.size).toBe(0)
+  })
+})
+
+describe('decorateStructure', () => {
+  const edgeList = [
+    { id: 'link:a', source: 'device', target: 'line' },
+    { id: 'link:b', source: 'line', target: 'work-order' },
+  ]
+
+  it('无高亮时不压暗任何元素', () => {
+    const decor = decorateStructure(null, null, edgeList)
+    expect(decor.active).toBe(false)
+    expect(decor.nodes.size).toBe(0)
+  })
+
+  it('依赖高亮里未命中节点被压暗（由 active 标记）', () => {
+    const dependency = emptyHighlight()
+    dependency.nodes.add('device')
+    dependency.contextNodes.add('line')
+    const decor = decorateStructure(dependency, null, edgeList)
+    expect(decor.active).toBe(true)
+    expect(decor.nodes.get('device')).toBe('dependency')
+    expect(decor.nodes.get('line')).toBe('context')
+    expect(decor.nodes.has('work-order')).toBe(false)
+  })
+
+  it('搜索对象时相连关系不被压暗', () => {
+    const decor = decorateStructure(null, { type: 'node', id: 'device', context: [] }, edgeList)
+    expect(decor.nodes.get('device')).toBe('search')
+    expect(decor.keepEdges.has('link:a')).toBe(true)
+    expect(decor.keepEdges.has('link:b')).toBe(false)
+  })
+
+  it('搜索边时只强调该边', () => {
+    const decor = decorateStructure(null, { type: 'edge', id: 'link:b', context: ['line', 'work-order'] }, edgeList)
+    expect(decor.edges.get('link:b')).toBe('search')
+    expect(decor.nodes.get('line')).toBe('context')
+  })
+})
+
+describe('mergeSentinels', () => {
+  it('发布哨兵在前，动态哨兵在后，同 id 以发布为准', () => {
+    const release = [sentinel('sen-a', []), sentinel('sen-b', [])]
+    const dynamic = [{ ...sentinel('sen-b', []), origin: 'assistant_dynamic' as const, boundReleaseId: 'ver-3', definitionRevision: 1, trialCurrent: true, canEnable: true } as DynamicSentinel, {
+      ...sentinel('sen-c', []), origin: 'assistant_dynamic' as const, boundReleaseId: 'ver-3', definitionRevision: 1, trialCurrent: true, canEnable: true,
+    } as DynamicSentinel]
+    const merged = mergeSentinels(release, dynamic)
+    expect(merged.map((item) => item.id)).toEqual(['sen-a', 'sen-b', 'sen-c'])
+    expect(merged[0].origin).toBe('release_builtin')
+    expect(merged[2].origin).toBe('assistant_dynamic')
+  })
+})
+
+describe('搜索索引', () => {
+  it('L1 只索引对象与关系', () => {
+    const index = buildSearchIndex(workspace(), 1)
+    expect(index.some((item) => item.kind === 'property')).toBe(false)
+    expect(index.filter((item) => item.kind === 'relation')).toHaveLength(2)
+  })
+
+  it('L2 追加属性与动作，关系候选带两端对象', () => {
+    const index = buildSearchIndex(workspace(), 2)
+    expect(index.some((item) => item.kind === 'property')).toBe(true)
+    expect(index.some((item) => item.kind === 'action')).toBe(true)
+    expect(index.find((item) => item.kind === 'relation')?.context).toBe('device 名称 → line 名称')
+  })
+
+  it('空查询返回空列表', () => {
+    expect(filterSearch(buildSearchIndex(workspace(), 2), '   ')).toEqual([])
+  })
+
+  it('匹配显示名、技术名与上下文，最多 8 条', () => {
+    const many = Array.from({ length: 12 }, (_, index) => objectType(`obj-${index}`))
+    const index = buildSearchIndex(workspace({ objectTypes: many }), 1)
+    expect(filterSearch(index, 'obj-')).toHaveLength(SEARCH_LIMIT)
+    expect(filterSearch(index, '名称')).toHaveLength(SEARCH_LIMIT)
+    expect(filterSearch(buildSearchIndex(workspace(), 1), 'DEVICE 名称')[0].id).toBe('device')
+  })
+})
+
+describe('对象依赖', () => {
+  it('objectFunctions 覆盖派生、校验与目标动作', () => {
+    const data = workspace({ actions: [action('act-check', 'device', { validationFunctionId: 'fn-check' })], functions: [fn('fn-health', { targetObjectTypeId: 'device' }), fn('fn-check')] })
+    expect(objectFunctions(data, 'device').map((item) => item.id).sort()).toEqual(['fn-check', 'fn-health'])
+  })
+
+  it('objectSentinels 只取绑定该对象的哨兵', () => {
+    const data = workspace({
+      sentinels: [
+        sentinel('sen-a', [{ alias: 'd', objectTypeId: 'device' }]),
+        sentinel('sen-b', [{ alias: 'l', objectTypeId: 'line' }]),
+      ] as StructureSentinel[],
+    })
+    expect(objectSentinels(data, 'device').map((item) => item.id)).toEqual(['sen-a'])
+  })
+})
+
+describe('选择映射', () => {
+  it('节点数据转详情选择，属性保留父对象', () => {
+    expect(nodeSelection({ kind: 'object', entityId: 'device' })).toEqual({ kind: 'object', id: 'device' })
+    expect(nodeSelection({ kind: 'property', entityId: 'prop-name', parentObjectId: 'device' }))
+      .toEqual({ kind: 'property', id: 'prop-name', parentObjectId: 'device' })
+  })
+
+  it('关系选择对应边 id，属性选择对应节点 id', () => {
+    expect(selectionElementId({ kind: 'relation', id: 'lt-device-line' })).toEqual({ nodeId: null, edgeId: relationEdgeId('lt-device-line') })
+    expect(selectionElementId({ kind: 'property', id: 'prop-name', parentObjectId: 'device' })).toEqual({ nodeId: 'property:device:prop-name', edgeId: null })
+    expect(selectionElementId({ kind: 'action', id: 'act-stop' })).toEqual({ nodeId: 'action:act-stop', edgeId: null })
+    expect(selectionElementId(null)).toEqual({ nodeId: null, edgeId: null })
+  })
+
+  it('objectDisplayName 缺省回落到技术名或 id', () => {
+    expect(objectDisplayName(workspace(), 'device')).toBe('device 名称')
+    expect(objectDisplayName(workspace(), 'ghost')).toBe('ghost')
+  })
+})

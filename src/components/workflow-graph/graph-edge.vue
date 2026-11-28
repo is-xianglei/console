@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { BaseEdge, getBezierPath, type EdgeProps } from '@vue-flow/core'
+import { BaseEdge, getBezierPath, type Edge, type EdgeProps } from '@xyflow/vue'
 import type { WfEdgeData } from './types'
 
 defineOptions({ name: 'WorkflowGraphEdge', inheritAttrs: false })
 
-const props = defineProps<EdgeProps<WfEdgeData>>()
+const props = defineProps<EdgeProps<Edge<WfEdgeData, 'wf'>>>()
 
 const path = computed(() => getBezierPath({ ...props, curvature: 0.25 }))
 

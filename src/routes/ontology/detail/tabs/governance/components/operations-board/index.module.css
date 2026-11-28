@@ -1,0 +1,276 @@
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.groupHeader {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.groupTitle {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md) 0;
+}
+
+.skeleton {
+  height: 56px;
+  border-radius: var(--radius-control);
+}
+
+.table {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.head,
+.row {
+  display: grid;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.head {
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.row {
+  padding: var(--space-md) 0;
+}
+
+.row + .row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* 有待审批的行：左侧告警色竖线提示先处理，不加背景块。 */
+.rowPending {
+  box-shadow: inset 2px 0 0 var(--status-warning);
+  padding-left: var(--space-md);
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cellLabel {
+  display: none;
+}
+
+.cellBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.actionName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actionIcon {
+  flex-shrink: 0;
+  color: var(--ui-primary);
+  font-size: 13px;
+}
+
+.meta,
+.muted {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.levelStep {
+  width: 18px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-bg-accented);
+}
+
+/* 当前级加高加宽，三段指示里一眼看出所处档位。 */
+.levelCurrent {
+  width: 24px;
+  height: 6px;
+}
+
+.levelText {
+  margin-left: 2px;
+  color: var(--text-secondary);
+  font-family: var(--font-data);
+  font-size: var(--fs-sm);
+}
+
+.promote {
+  align-self: flex-start;
+  justify-content: flex-start;
+  padding-left: 0;
+}
+
+.sentinel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+
+.sentinelDot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.sentinelDot[data-tone='success'] {
+  background: var(--status-success);
+}
+
+.sentinelDot[data-tone='warning'] {
+  background: var(--status-warning);
+}
+
+.sentinelName {
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hits {
+  flex-shrink: 0;
+  color: var(--status-error);
+  font-family: var(--font-data);
+  font-size: var(--fs-xs);
+}
+
+.pending {
+  max-width: 100%;
+}
+
+.pending :global([data-slot='label']) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.rateTrack {
+  position: relative;
+  flex: 1;
+  min-width: 48px;
+}
+
+/* 晋升线：进度条上的竖线，读作「达到这里就够晋升」。 */
+.rateMark {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--text-secondary);
+  pointer-events: none;
+}
+
+.rateText {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-data);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.dot {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+@media (max-width: 1180px) {
+  .head {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: var(--space-md);
+    padding: var(--space-md) 0;
+  }
+
+  .rowPending {
+    padding-left: var(--space-sm);
+  }
+
+  .cell {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-sm);
+  }
+
+  .cellLabel {
+    display: block;
+    padding-top: 1px;
+    color: var(--text-muted);
+    font-size: var(--fs-sm);
+  }
+
+  /* 窄屏宽度充裕，说明文字换行而不是截断 */
+  .meta {
+    overflow: visible;
+    white-space: normal;
+  }
+}

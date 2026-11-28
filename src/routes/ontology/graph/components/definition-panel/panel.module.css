@@ -1,0 +1,237 @@
+/* 定义面板内所有表单共用的排布：标签在上、控件铺满，行距紧凑。 */
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  flex: none;
+  height: 100%;
+  border-left: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border-bottom: 1px solid var(--border-subtle);
+  flex: none;
+}
+.panelKind {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.panelTitle {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.iconButton {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.iconButton:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.sectionTitle {
+  flex: 1;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border-top: 1px solid var(--border-subtle);
+  flex: none;
+}
+.spacer {
+  flex: 1;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fieldLabel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.required {
+  color: var(--status-error);
+}
+.row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-sm);
+}
+.mono :global(input),
+.mono :global(textarea) {
+  font-family: var(--font-code);
+  font-size: var(--fs-sm);
+}
+.code {
+  font-family: var(--font-code);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+/* 属性表 */
+.propList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.prop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.propPrimary {
+  border-color: color-mix(in srgb, var(--status-warning) 45%, var(--border-subtle));
+}
+.propRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.propRow > * {
+  min-width: 0;
+}
+.grow {
+  flex: 1;
+}
+.keyButton {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.keyButton:hover:not(:disabled) {
+  color: var(--status-warning);
+}
+.keyActive {
+  border-color: color-mix(in srgb, var(--status-warning) 40%, transparent);
+  color: var(--status-warning);
+}
+.miniSelect {
+  width: 88px;
+  flex: none;
+}
+.checks {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.emptyInline {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+.linked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.linkChip {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  line-height: 1.7;
+}
+.linkChip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.rule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.ruleHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.ruleType {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.readonlyGrid {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 6px var(--space-sm);
+  font-size: var(--fs-sm);
+}
+.readonlyLabel {
+  color: var(--text-muted);
+}
+.readonlyValue {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    width: min(420px, 100vw);
+    box-shadow: -8px 0 24px rgb(0 0 0 / 14%);
+  }
+}

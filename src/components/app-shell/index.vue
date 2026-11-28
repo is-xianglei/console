@@ -33,6 +33,8 @@ const commandItems = [
   { label: 'Models', meta: 'BUILD RESOURCE', icon: 'cpu', to: '/platform/build/models' },
   { label: 'Skills', meta: 'BUILD RESOURCE', icon: 'wrench', to: '/skills' },
   { label: 'MCP Servers', meta: 'BUILD RESOURCE', icon: 'server-cog', to: '/platform/build/mcp' },
+  { label: '本体管理', meta: 'ONTOLOGY', icon: 'network', to: '/ontology/ontologies' },
+  { label: '本体网络', meta: 'ONTOLOGY', icon: 'share-2', to: '/ontology/network' },
   { label: '策略与护栏', meta: 'GOVERNANCE', icon: 'shield', to: '/platform/governance/policies' },
   { label: '运行追踪', meta: 'OBSERVABILITY', icon: 'route', to: '/platform/governance/traces' },
   { label: '审计日志', meta: 'OBSERVABILITY', icon: 'scroll-text', to: '/platform/governance/audits' },
@@ -60,7 +62,7 @@ const moduleContext = computed<PlatformModuleKey | null>(() => {
   if (route.path.startsWith('/skills')) return 'build'
   if (route.meta.platform === true) {
     const module = String(route.meta.module ?? route.params.module ?? '')
-    return module === 'build' || module === 'governance' || module === 'organization' ? module : null
+    return module === 'build' || module === 'governance' || module === 'organization' || module === 'ontology' ? module : null
   }
   if (route.name !== 'platform-resource') return null
   const module = String(route.params.module)

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Handle, Position, type NodeProps } from '@vue-flow/core'
+import { Handle, Position, type Node, type NodeProps } from '@xyflow/vue'
 import { STATUS_LABEL } from './runtime'
 import type { WfNodeData } from './types'
 
 defineOptions({ name: 'WorkflowGraphNode', inheritAttrs: false })
 
-const props = defineProps<NodeProps<WfNodeData> & {
+const props = defineProps<NodeProps<Node<WfNodeData, 'wf'>> & {
   /** Builder 模式预览：名字常驻节点下方（画布不可交互，悬停浮标出不来），
    *  路由/汇总节点也跟随状态着色，用来演示流转。聊天页不传，行为不变。 */
   preview?: boolean

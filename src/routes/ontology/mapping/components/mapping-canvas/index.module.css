@@ -1,0 +1,37 @@
+.wrap {
+  width: 100%;
+  height: 100%;
+}
+
+.flow {
+  width: 100%;
+  height: 100%;
+}
+
+.minimap {
+  width: 180px;
+  height: 120px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.stats {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  margin: 0 6px;
+}
+
+@media (max-width: 760px) {
+  .minimap {
+    display: none;
+  }
+}

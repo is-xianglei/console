@@ -1,0 +1,159 @@
+.page {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: var(--space-lg) var(--page-gutter);
+  background: var(--bg-deep);
+}
+
+.inner {
+  display: flex;
+  width: 100%;
+  max-width: var(--page-content-max);
+  flex: 1 0 auto;
+  flex-direction: column;
+  margin: 0 auto;
+}
+
+/* 结构标签是画布：页面本身不滚动，内容区吃掉剩余高度 */
+.fill {
+  overflow: hidden;
+  padding-bottom: var(--space-md);
+}
+
+.fill .inner {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.fill .content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.header {
+  flex-shrink: 0;
+}
+
+.headerInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+}
+
+.nav {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.name {
+  max-width: 240px;
+  flex-shrink: 1;
+  overflow: hidden;
+  padding: 2px var(--space-xs);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.name:hover {
+  color: var(--ui-primary);
+}
+
+.name:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+.divider {
+  width: 1px;
+  height: 24px;
+  flex-shrink: 0;
+  background: var(--border);
+}
+
+.tabs {
+  min-width: 0;
+}
+
+/* 标签栏在窄屏横向滚动，不换行 */
+.tabs :global([role='tablist']) {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.version {
+  display: inline-flex;
+  height: 40px;
+  align-items: center;
+  padding: 0 var(--space-md);
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 30%, var(--border));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--bg-panel));
+  color: var(--ui-primary);
+  font-family: var(--font-data);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.unreleased {
+  border-color: var(--border);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+}
+
+.content {
+  padding-top: var(--space-md);
+}
+
+.skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.skeletonTitle {
+  height: 74px;
+  border-radius: var(--radius-lg);
+}
+
+.skeletonBody {
+  height: 600px;
+  border-radius: var(--radius-lg);
+}
+
+.tabSkeleton {
+  flex: 1;
+  min-height: 320px;
+  border-radius: var(--radius-lg);
+}
+
+.empty {
+  margin-top: 15vh;
+}

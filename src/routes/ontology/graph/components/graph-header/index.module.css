@@ -1,0 +1,109 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  height: 52px;
+  padding: 0 var(--space-md) 0 var(--space-sm);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-deep);
+  flex: none;
+}
+.back {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+.back:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.title {
+  max-width: 260px;
+  overflow: hidden;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.version {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-success);
+}
+.dotDraft {
+  background: var(--status-info);
+}
+.dotReadonly {
+  background: var(--text-dim);
+}
+.stats {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: var(--space-sm);
+}
+.stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+.stat:hover {
+  background: var(--bg-hover);
+}
+.statCount {
+  color: var(--text-primary);
+  font-family: var(--font-code);
+  font-size: var(--fs-sm);
+}
+.spacer {
+  flex: 1;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.saveMeta {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.saveMetaError {
+  color: var(--status-error);
+}
+.saveMetaConflict {
+  color: var(--status-warning);
+}
+@media (max-width: 900px) {
+  .stats {
+    display: none;
+  }
+  .title {
+    max-width: 130px;
+  }
+}
