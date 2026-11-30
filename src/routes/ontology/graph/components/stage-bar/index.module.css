@@ -11,8 +11,9 @@
   transform: translateX(-50%);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  background: var(--bg-panel);
-  box-shadow: 0 2px 12px rgb(0 0 0 / 10%);
+  background: var(--surface-frost);
+  -webkit-backdrop-filter: var(--frost-filter);
+  backdrop-filter: var(--frost-filter);
   color: var(--text-secondary);
   font-size: var(--fs-xs);
   white-space: nowrap;

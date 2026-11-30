@@ -7,10 +7,9 @@
   width: min(280px, calc(100% - 2 * var(--space-sm)));
   max-height: calc(100% - 2 * var(--space-sm));
   flex-direction: column;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-visible);
   border-radius: var(--radius-lg);
   background: var(--bg-panel);
-  box-shadow: 0 6px 20px -12px rgb(0 0 0 / 0.35);
 }
 
 .head {

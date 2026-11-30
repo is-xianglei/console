@@ -235,7 +235,7 @@ async function onImportFile(value: unknown) {
     <div :class="$style.inner">
       <UCard variant="outline" :ui="{ body: 'p-0 sm:p-0' }">
         <section :class="$style.filterBar" aria-label="本体筛选">
-          <UInput v-model="state.keyword" :class="$style.search" size="lg" icon="i-lucide-search" placeholder="搜索本体名称或描述" aria-label="按本体名称或描述筛选">
+          <UInput v-model="state.keyword" :class="$style.search" :ui="{ base: 'rounded-full' }" size="lg" icon="i-lucide-search" placeholder="搜索本体名称或描述" aria-label="按本体名称或描述筛选">
             <template v-if="state.keyword" #trailing>
               <UButton icon="i-lucide-x" color="neutral" variant="link" size="xs" aria-label="清除搜索" @click="state.keyword = ''" />
             </template>

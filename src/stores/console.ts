@@ -63,6 +63,7 @@ import { getSessionSubAgentRuns } from '../http/session-runtime'
 import { ApiError } from '../http/index'
 import { mapSubAgentRuns, mergeSubAgentRuns } from '../utils/session-runtime'
 import { parseTeamInbox } from '../utils/team-runtime'
+import { applyTheme, readThemePreference, saveThemePreference } from '../utils/theme-preference'
 import { usePermissionsStore } from './permissions'
 import { useSkillsStore } from './skills'
 import { useMemoriesStore } from './memories'
@@ -527,7 +528,7 @@ export const useConsoleStore = defineStore('console', () => {
     activeTurnSessionId: null,
     openTurn: null,
     recovering: false,
-    theme: 'dark',
+    theme: readThemePreference(),
   })
 
   // ===== 侧栏收缩 =====
@@ -1494,8 +1495,8 @@ export const useConsoleStore = defineStore('console', () => {
   // ===== 主题 =====
   function toggleTheme() {
     state.theme = state.theme === 'dark' ? 'light' : 'dark'
-    document.documentElement.setAttribute('data-theme', state.theme)
-    document.documentElement.classList.toggle('dark', state.theme === 'dark')
+    applyTheme(state.theme)
+    saveThemePreference(state.theme)
   }
 
   // ===== 编排引擎(真实 SSE) =====

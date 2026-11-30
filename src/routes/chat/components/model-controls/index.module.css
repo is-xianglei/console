@@ -38,11 +38,10 @@
   width: min(260px, calc(100vw - 24px));
   max-height: var(--reka-popover-content-available-height);
   overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  border: 1px solid var(--border-visible);
+  border-radius: var(--radius-lg);
   background: var(--bg-surface);
   color: var(--text-primary);
-  box-shadow: 0 12px 36px color-mix(in srgb, var(--bg-deep) 45%, transparent);
 }
 
 /* 强度视图：档位居中、模型入口、滑杆 */
@@ -96,7 +95,8 @@
   width: var(--thumb-size);
   height: var(--thumb-size);
   background: #fff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 28%), 0 0 0 1px rgb(0 0 0 / 6%);
+  /* 白色滑块在两种模式下都一样，用细描边和轨道区分，不投影 */
+  box-shadow: 0 0 0 1px var(--border-visible);
   cursor: grab;
 }
 

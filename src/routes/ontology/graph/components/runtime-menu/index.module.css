@@ -9,9 +9,10 @@
   height: 36px;
   border: 1px solid var(--border);
   border-radius: 50%;
-  background: var(--bg-panel);
+  background: var(--surface-frost);
+  -webkit-backdrop-filter: var(--frost-filter);
+  backdrop-filter: var(--frost-filter);
   color: var(--text-secondary);
-  box-shadow: 0 2px 12px rgb(0 0 0 / 12%);
   font-size: 16px;
 }
 .fab:hover {

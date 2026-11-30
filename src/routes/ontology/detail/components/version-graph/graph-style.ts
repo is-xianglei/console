@@ -16,14 +16,14 @@ export interface VersionGraphPalette {
 }
 
 const FALLBACK: VersionGraphPalette = {
-  primary: '#0f766e',
-  info: '#2563eb',
-  warning: '#d97706',
-  dim: '#5f6870',
+  primary: '#0066cc',
+  info: '#5856d6',
+  warning: '#b25000',
+  dim: '#6e6e73',
   surface: '#ffffff',
-  text: '#111315',
-  muted: '#626970',
-  line: '#aeb4b9',
+  text: '#1d1d1f',
+  muted: '#636366',
+  line: '#c7c7cc',
   font: 'sans-serif',
 }
 

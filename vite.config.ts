@@ -49,9 +49,38 @@ export default defineConfig({
       },
       ui: {
         colors: {
-          primary: 'hyper',
-          secondary: 'hyper',
+          primary: 'action',
+          secondary: 'action',
           neutral: 'zinc',
+        },
+        // DESIGN.md 的两种按钮语法：主色（实心 / 描边）是胶囊形，其余是 8px 左右的紧凑矩形。
+        // 主色实心按钮在深色模式下也用 Action Blue 底 + 白字（--action-fill），文字链接才换成更亮的 #2997ff。
+        // 按下统一轻微缩小。
+        button: {
+          slots: {
+            base: 'transition-[color,background-color,box-shadow,transform] active:not-disabled:not-aria-disabled:scale-[0.97] motion-reduce:active:scale-100',
+          },
+          compoundVariants: [
+            {
+              color: 'primary',
+              variant: 'solid',
+              class: 'rounded-full text-white bg-action-fill hover:bg-action-fill/85 active:bg-action-fill/85 disabled:bg-action-fill aria-disabled:bg-action-fill',
+            },
+            { color: 'primary', variant: 'outline', class: 'rounded-full' },
+          ],
+        },
+        // 胶囊标签的选中态与主色实心按钮同一种蓝底白字。
+        tabs: {
+          compoundVariants: [
+            {
+              color: 'primary',
+              variant: 'pill',
+              class: {
+                indicator: 'bg-action-fill',
+                trigger: 'data-[state=active]:text-white in-[[data-slot=list]:not(:has([data-slot=indicator]))]:data-[state=active]:before:bg-action-fill',
+              },
+            },
+          ],
         },
         // Nuxt UI badge 的 size.xs 是 text-[8px]/3，sm 是 text-[10px]/3——两档都低于
         // 「承载中文 ≥11px」的下限（见 index.css 字号 token 注释：状态徽章属于
@@ -65,12 +94,21 @@ export default defineConfig({
             },
           },
         },
-        // UCard 默认是页面底色 + ring 描边；全站卡片统一成面板底色 + 1px 边框 + 8px 圆角，
+        // UCard 默认是页面底色 + ring 描边；全站卡片统一成面板底色 + 1px 细边框 + 18px 圆角（DESIGN.md 的 utility card），
         // header/body/footer 之间的分隔线用同一边框色。各处只按需调内边距。
         card: {
+          slots: { root: 'rounded-(--radius-card)' },
           variants: {
             variant: {
               outline: { root: 'bg-(--bg-panel) ring-0 border border-(--border) divide-(--border)' },
+            },
+          },
+        },
+        // 弹窗与卡片同一档圆角；阴影已在 index.css 里全局清零，靠细边框和遮罩区分层级。
+        modal: {
+          variants: {
+            fullscreen: {
+              false: { content: 'rounded-(--radius-card) ring-(--border-visible)' },
             },
           },
         },

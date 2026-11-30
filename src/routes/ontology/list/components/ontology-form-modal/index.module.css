@@ -43,7 +43,8 @@
 
 /* 真正的 radio 是 sr-only，焦点环画在整个格子上。 */
 .iconItem:has(:focus-visible) {
-  box-shadow: 0 0 0 2px var(--accent-agent-dim), 0 0 12px var(--accent-agent-glow);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .iconWrapper {

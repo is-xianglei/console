@@ -2,95 +2,130 @@
 @import "@nuxt/ui";
 
 @theme static {
-  --font-sans: 'MiSans', sans-serif;
-  /* Tailwind 的 font-mono 工具类走这里。原先指向 MiSans（比例字体），
-     导致 font-mono 名不副实；换成自托管的 JetBrains Mono。 */
-  --font-mono: 'JetBrains Mono Variable', 'MiSans', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'MiSans',
+    'Helvetica Neue', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  /* Tailwind 的 font-mono 工具类走这里：自托管 JetBrains Mono，中文回退到苹方 / MiSans。 */
+  --font-mono: 'JetBrains Mono Variable', 'PingFang SC', 'MiSans', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-hyper-50: #ecfefb;
-  --color-hyper-100: #ccfbf1;
-  --color-hyper-200: #99f6e4;
-  --color-hyper-300: #5eead4;
-  --color-hyper-400: #2dd4bf;
-  --color-hyper-500: #14b8a6;
-  --color-hyper-600: #0d9488;
-  --color-hyper-700: #0f766e;
-  --color-hyper-800: #115e59;
-  --color-hyper-900: #134e4a;
-  --color-hyper-950: #042f2e;
+  /* 主色色阶：以 Apple Action Blue #0066cc 为 600、Focus Blue #0071e3 为 500、
+     深色底上的 Sky Link Blue #2997ff 为 400。Nuxt UI 的 primary / secondary 都指向它，全站只有这一个强调色。 */
+  --color-action-50: #f0f7ff;
+  --color-action-100: #dcecff;
+  --color-action-200: #bad9ff;
+  --color-action-300: #84bcff;
+  --color-action-400: #2997ff;
+  --color-action-500: #0071e3;
+  --color-action-600: #0066cc;
+  --color-action-700: #0056ad;
+  --color-action-800: #00468c;
+  --color-action-900: #003a73;
+  --color-action-950: #00244a;
 }
 
-/* ===== Hyperreal Agent Console · 全局 Token 系统 ===== */
+/* 主色实心按钮的底色：深色模式下文字链接用 #2997ff，实心按钮仍是 #0071e3 配白字（见 vite.config.ts 的 button 覆盖）。 */
+@theme inline {
+  --color-action-fill: var(--action-fill);
+}
+
+/* 不用装饰阴影：卡片、按钮、浮层都靠细边框和底色层级区分，Nuxt UI 组件里的 shadow-* 一并清零。 */
+@theme {
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: 0 0 #0000;
+  --shadow-lg: 0 0 #0000;
+  --shadow-xl: 0 0 #0000;
+  --shadow-2xl: 0 0 #0000;
+}
+
+/* ===== Console 全局 Token 系统（Apple 风格，见 DESIGN.md）=====
+ * :root 是深色模式，[data-theme='light'] 覆盖为浅色模式。
+ * 浅色：羊皮纸灰 #f5f5f7 页面底 + 纯白卡片 + 近黑 #1d1d1f 文字 + Action Blue #0066cc。
+ * 深色：纯黑页面底 + #1d1d1f 卡片 + 近黑色阶 #252527 / #2a2a2c + Sky Link Blue #2997ff。
+ * 文字色对各层底色的对比度都按 WCAG AA（≥4.5:1）挑过。 */
 
 :root {
-  /* UI 与正文统一使用本地 MiSans，系统字体用于缺字和加载失败回退。 */
-  --font-sans: 'MiSans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif;
+  /* 系统字体优先：macOS / iOS 上是 SF Pro + 苹方，其他平台回退到本地 MiSans。 */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'MiSans',
+    'Helvetica Neue', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif;
   --font-ui: var(--font-sans);
   --font-body: var(--font-sans);
   --font-data: var(--font-sans);
-  /* 代码等宽场景专用。JetBrains Mono 不含 CJK 字形，中文由 MiSans 回退接管；
+  /* 代码等宽场景专用。JetBrains Mono 不含 CJK 字形，中文由苹方 / MiSans 回退接管；
      再兜底到系统等宽，保证任何环境下 `iiii` 与 `WWWW` 同宽。 */
-  --font-code: 'JetBrains Mono Variable', 'MiSans', ui-monospace, SFMono-Regular, Menlo,
+  --font-code: 'JetBrains Mono Variable', 'PingFang SC', 'MiSans', ui-monospace, SFMono-Regular, Menlo,
     Consolas, 'Liberation Mono', monospace;
 
-  /* Nuxt UI 语义变量映射到 Hyperreal 暖灰层级。 */
-  --ui-primary: #2dd4bf;
-  --ui-secondary: #2dd4bf;
-  --ui-text-dimmed: #918b86;
-  --ui-text-muted: #aaa49f;
-  --ui-text-toned: #c5c0ba;
-  --ui-text: #eeece8;
-  --ui-text-highlighted: #eeece8;
-  --ui-text-inverted: #101010;
-  --ui-bg: #101010;
-  --ui-bg-muted: #1c1c1c;
-  --ui-bg-elevated: #232323;
-  --ui-bg-accented: #2a2a2a;
-  --ui-bg-inverted: #eeece8;
-  --ui-border: #363636;
-  --ui-border-muted: #2a2a2a;
-  --ui-border-accented: #3d3d3d;
-  --ui-border-inverted: #eeece8;
-  --ui-radius: 0.25rem;
+  /* Nuxt UI 语义变量 */
+  --ui-primary: #2997ff;
+  --ui-secondary: #2997ff;
+  --ui-success: var(--status-success);
+  --ui-info: var(--status-info);
+  --ui-warning: var(--status-warning);
+  --ui-error: var(--status-error);
+  --ui-text-dimmed: #98989d;
+  --ui-text-muted: #a1a1a6;
+  --ui-text-toned: #d2d2d7;
+  --ui-text: #f5f5f7;
+  --ui-text-highlighted: #f5f5f7;
+  --ui-text-inverted: #1d1d1f;
+  --ui-bg: #1d1d1f;
+  --ui-bg-muted: #252527;
+  --ui-bg-elevated: #2a2a2c;
+  --ui-bg-accented: #363638;
+  --ui-bg-inverted: #f5f5f7;
+  --ui-border: #38383a;
+  --ui-border-muted: #2c2c2e;
+  --ui-border-accented: #48484a;
+  --ui-border-inverted: #f5f5f7;
+  /* Nuxt UI 圆角基数：rounded-md 9px（按钮、输入框）、rounded-lg 12px、rounded-xl 18px（卡片、弹窗） */
+  --ui-radius: 0.375rem;
 
-  --bg-deep: #101010;
-  --bg-panel: #1c1c1c;
-  --bg-surface: #232323;
-  --bg-elevated: #2a2a2a;
-  --bg-card: #2f2f2f;
-  --bg-hover: #363636;
-  --bg-active: #3d3d3d;
+  --action-fill: #0071e3;
+  --focus-ring: #2997ff;
+  /* 浮在内容上的条（画布工具条、吸底保存条）：80% 面板底 + 背景模糊，DESIGN.md 的 frosted 层级，替代投影。 */
+  --surface-frost: color-mix(in srgb, var(--bg-panel) 80%, transparent);
+  --frost-filter: saturate(180%) blur(20px);
 
-  --border: #363636;
-  --border-subtle: #2a2a2a;
-  --border-dim: #272727;
-  --border-visible: #3d3d3d;
-  --border-strong: #4a4a4a;
+  --bg-deep: #000000;
+  --bg-panel: #1d1d1f;
+  --bg-surface: #252527;
+  --bg-elevated: #2a2a2c;
+  --bg-card: #2f2f31;
+  --bg-hover: #363638;
+  --bg-active: #3d3d3f;
 
-  --text-primary: #eeece8;
-  --text-secondary: #c5c0ba;
-  --text-muted: #aaa49f;
-  --text-dim: #918b86;
+  --border: #38383a;
+  --border-subtle: #2c2c2e;
+  --border-dim: #2a2a2c;
+  --border-visible: #48484a;
+  --border-strong: #636366;
 
-  --accent-agent: #2dd4bf;
-  --accent-agent-hover: #5eead4;
-  --accent-agent-dim: rgba(45, 212, 191, 0.12);
-  --accent-agent-glow: rgba(45, 212, 191, 0.35);
-  --overlay-scrim: rgba(0, 0, 0, 0.62);
+  --text-primary: #f5f5f7;
+  --text-secondary: #d2d2d7;
+  --text-muted: #a1a1a6;
+  --text-dim: #98989d;
 
-  --status-success: #34d399;
-  --status-warning: #fbbf24;
-  --status-error: #f87171;
-  --status-info: #60a5fa;
-  --status-think: #a78bfa;
-  --status-signal: #fb923c;
+  --accent-agent: #2997ff;
+  --accent-agent-hover: #5cb0ff;
+  --accent-agent-dim: rgba(41, 151, 255, 0.16);
+  --accent-agent-glow: rgba(41, 151, 255, 0.36);
+  --overlay-scrim: rgba(0, 0, 0, 0.6);
 
-  --radius-sm: 2px;
-  --radius-control: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-feature: 8px;
+  --status-success: #30d158;
+  --status-warning: #ffd60a;
+  --status-error: #ff453a;
+  --status-info: #7d7aff;
+  --status-think: #bf5af2;
+  --status-signal: #ff9f0a;
+
+  /* 圆角语法：5px 小标签、8px 紧凑控件、12px 面板内分区、18px 卡片、胶囊形只给主操作 */
+  --radius-sm: 5px;
+  --radius-control: 8px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-card: 18px;
+  --radius-feature: var(--radius-card);
   --radius-pill: 999px;
 
   --space-xs: 4px;
@@ -191,50 +226,52 @@
 }
 
 [data-theme='light'] {
-  --ui-primary: #0f766e;
-  --ui-secondary: #0f766e;
-  --ui-text-dimmed: #5f6870;
-  --ui-text-muted: #626970;
-  --ui-text-toned: #4d5358;
-  --ui-text: #111315;
-  --ui-text-highlighted: #111315;
+  --ui-primary: #0066cc;
+  --ui-secondary: #0066cc;
+  --ui-text-dimmed: #6e6e73;
+  --ui-text-muted: #636366;
+  --ui-text-toned: #424245;
+  --ui-text: #1d1d1f;
+  --ui-text-highlighted: #1d1d1f;
   --ui-text-inverted: #ffffff;
-  --ui-bg: #f5f6f7;
-  --ui-bg-muted: #eff1f2;
-  --ui-bg-elevated: #ffffff;
-  --ui-bg-accented: #e7e9eb;
-  --ui-bg-inverted: #111315;
-  --ui-border: #cdd1d4;
-  --ui-border-muted: #e1e4e6;
-  --ui-border-accented: #aeb4b9;
-  --ui-border-inverted: #111315;
-  --bg-deep: #f5f6f7;
+  --ui-bg: #ffffff;
+  --ui-bg-muted: #f5f5f7;
+  --ui-bg-elevated: #efeff2;
+  --ui-bg-accented: #e3e3e8;
+  --ui-bg-inverted: #1d1d1f;
+  --ui-border: #e0e0e0;
+  --ui-border-muted: #f0f0f0;
+  --ui-border-accented: #c7c7cc;
+  --ui-border-inverted: #1d1d1f;
+  --action-fill: #0066cc;
+  --focus-ring: #0071e3;
+  --bg-deep: #f5f5f7;
   --bg-panel: #ffffff;
-  --bg-surface: #eff1f2;
-  --bg-elevated: #e7e9eb;
+  --bg-surface: #efeff2;
+  --bg-elevated: #e8e8ed;
   --bg-card: #ffffff;
-  --bg-hover: #e3e6e8;
-  --bg-active: #d9dde0;
-  --border: #cdd1d4;
-  --border-subtle: #e1e4e6;
-  --border-dim: #d8dcdf;
-  --border-visible: #aeb4b9;
-  --border-strong: #858d94;
-  --text-primary: #111315;
-  --text-secondary: #4d5358;
-  --text-muted: #626970;
-  --text-dim: #5f6870;
-  --accent-agent: #0f766e;
-  --accent-agent-hover: #115e59;
-  --accent-agent-dim: rgba(13, 148, 136, 0.1);
-  --accent-agent-glow: rgba(13, 148, 136, 0.25);
-  --overlay-scrim: rgba(17, 19, 21, 0.42);
-  --status-success: #059669;
-  --status-warning: #d97706;
-  --status-error: #dc2626;
-  --status-info: #2563eb;
-  --status-think: #7c3aed;
-  --status-signal: #ea580c;
+  --bg-hover: #e3e3e8;
+  --bg-active: #d8d8dd;
+  --border: #e0e0e0;
+  --border-subtle: #f0f0f0;
+  --border-dim: #e8e8e8;
+  --border-visible: #c7c7cc;
+  --border-strong: #8e8e93;
+  --text-primary: #1d1d1f;
+  --text-secondary: #424245;
+  --text-muted: #636366;
+  --text-dim: #6e6e73;
+  --accent-agent: #0066cc;
+  --accent-agent-hover: #0056ad;
+  --accent-agent-dim: rgba(0, 102, 204, 0.1);
+  --accent-agent-glow: rgba(0, 102, 204, 0.28);
+  --overlay-scrim: rgba(29, 29, 31, 0.4);
+  --status-success: #1b7a32;
+  --status-warning: #b25000;
+  --status-error: #d70015;
+  --status-info: #5856d6;
+  --status-think: #8944ab;
+  --status-signal: #c93400;
 }
 
 * {
@@ -285,9 +322,19 @@ samp {
   font-family: var(--font-code);
 }
 :focus-visible {
+  /* DESIGN.md：键盘焦点是 2px 实线 Focus Blue 描边，不用光晕，也不改元素自身的圆角（胶囊按钮保持胶囊）。 */
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* 输入类控件由 Nuxt UI 自带的内描边 ring-primary 表示焦点，这里不再叠一圈外描边。 */
+:where(input, textarea, select, [contenteditable='true']):focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--accent-agent-dim), 0 0 12px var(--accent-agent-glow);
-  border-radius: var(--radius-control);
+}
+/* 「Apple tight」标题：负字距只用在 14px 以上的标题上，模块里显式写了 letter-spacing 的照旧。 */
+h1,
+h2,
+h3 {
+  letter-spacing: -0.01em;
 }
 
 ::-webkit-scrollbar {
@@ -334,11 +381,11 @@ samp {
    原先写在 agents/shared/index.module.css 的 :global 里，只在加载过 agent 页面后才生效；
    agent 页面改版删除该文件后移到这里。 */
 .ag-confirm-modal {
-  font-family: 'MiSans', sans-serif;
+  font-family: var(--font-sans);
 }
 .ag-confirm-modal [data-slot='content'] {
   border: 1px solid var(--border-visible);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-card);
   background: var(--bg-elevated);
   box-shadow: none;
 }
@@ -358,7 +405,7 @@ samp {
 .icon-x-circle::before {
   content: '\e088';
 }
-/* 状态圆点：挂在 UChip 的 base 上，颜色、光晕和呼吸动画沿用项目状态色。 */
+/* 状态圆点：挂在 UChip 的 base 上，颜色和呼吸动画沿用项目状态色，不加光晕。 */
 .dot {
   width: 6px;
   height: 6px;
@@ -369,16 +416,13 @@ samp {
 }
 .dot.nominal {
   background: var(--status-success);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--status-success) 40%, transparent);
 }
 .dot.warning {
   background: var(--status-warning);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--status-warning) 40%, transparent);
   animation: pulse-dot 2s infinite;
 }
 .dot.error {
   background: var(--status-error);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--status-error) 40%, transparent);
   animation: pulse-dot 1s infinite;
 }
 .dot.idle {
@@ -386,7 +430,6 @@ samp {
 }
 .dot.think {
   background: var(--status-think);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--status-think) 40%, transparent);
   animation: pulse-dot 1.4s infinite;
 }
 .grid-bg {
@@ -431,7 +474,7 @@ samp {
   }
 }
 
-/* ===== Markdown 渲染样式(.md,由 markdown-it 输出,完全自定义 Hyperreal 调性) ===== */
+/* ===== Markdown 渲染样式(.md,由 markdown-it 输出) ===== */
 .md {
   font-family: var(--font-body);
   font-size: var(--fs-base);
@@ -513,7 +556,7 @@ samp {
   padding: 1px 5px;
   color: var(--accent-agent);
 }
-/* 代码块:暖灰底 + Hyperreal 圆角边框,顶部一条语言色带 */
+/* 代码块:面板底 + 细边框 */
 .md pre {
   margin: 0 0 12px;
   background: var(--bg-panel);
@@ -531,7 +574,7 @@ samp {
   padding: 0;
   border: none;
 }
-/* highlight.js 只负责解析，颜色统一使用 Hyperreal 暖灰与青色语义。 */
+/* highlight.js 只负责解析，颜色统一使用文字色阶与主色。 */
 .md pre code.hljs {
   display: block;
   overflow-x: auto;
@@ -574,7 +617,7 @@ samp {
   color: var(--status-error);
   background: transparent;
 }
-/* 引用块:青色左边框 + 暖灰底 */
+/* 引用块:主色左边框 + 浅底 */
 .md blockquote {
   margin: 0 0 12px;
   padding: 8px 14px;
@@ -586,7 +629,7 @@ samp {
 .md blockquote > :last-child {
   margin-bottom: 0;
 }
-/* 表格:暖灰表头 + 青色表头文字 + Hyperreal 圆角边框 */
+/* 表格:浅底表头 + 细边框 */
 .md table {
   width: 100%;
   margin: 0 0 12px;
@@ -606,7 +649,7 @@ samp {
   text-align: left;
   font-weight: 600;
   letter-spacing: 0;
-  color: var(--accent-agent);
+  color: var(--text-primary);
   border-bottom: 1px solid var(--border);
 }
 .md td {

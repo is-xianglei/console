@@ -6,7 +6,7 @@
  * - 悬停用原生 emphasis.focus='adjacency'；路径 / 推演高亮时让位给数据侧压暗。
  */
 import type { EChartsOption } from 'echarts'
-import type { ChartTheme } from '@/components'
+import { CHART_FONT, type ChartTheme } from '@/components/chart/theme'
 import type { NetworkGraphEdge, NetworkGraphNode, NetworkOntologySection } from '@/interfaces/ontology/model'
 import {
   declutterLabels,
@@ -272,14 +272,14 @@ export function buildNetworkGraphOption(input: BuildNetworkGraphOptionInput): EC
   })
 
   const option = {
-    textStyle: { fontFamily: 'MiSans, sans-serif', color: theme.muted, fontSize: 12 },
+    textStyle: { fontFamily: CHART_FONT, color: theme.muted, fontSize: 12 },
     tooltip: {
       backgroundColor: theme.tooltipBg,
       borderColor: theme.tooltipBorder,
       borderWidth: 1,
       padding: [6, 10],
       textStyle: { color: theme.text, fontSize: 12 },
-      extraCssText: 'box-shadow:none;border-radius:6px;',
+      extraCssText: 'box-shadow:none;border-radius:8px;',
       formatter: (params: { dataType?: string; data?: Record<string, unknown> }) => {
         const data = params.data ?? {}
         if (isNetworkViewPin(typeof data.id === 'string' ? data.id : null)) return ''

@@ -1,7 +1,38 @@
 .shell { height: 100dvh; min-width: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--bg-deep); }
 .command-bar { height: var(--topbar-height); flex: 0 0 var(--topbar-height); padding: 0 10px; border-bottom: 1px solid var(--border); background: var(--bg-panel); display: flex; align-items: center; gap: 8px; position: relative; z-index: 20; }
+/* DESIGN.md 的 global-nav：顶栏在明暗两种模式下都是纯黑。栏内控件读的是令牌，这里就地换成深色一套，
+   亮色模式下也照常可读；弹出的菜单渲染在 body 上，不受影响。 */
+.command-bar {
+  color-scheme: dark;
+  --bg-panel: #000000;
+  --bg-surface: #1d1d1f;
+  --bg-elevated: #2a2a2c;
+  --bg-hover: #2a2a2c;
+  --border: #2c2c2e;
+  --border-visible: #48484a;
+  --text-primary: #f5f5f7;
+  --text-secondary: #d2d2d7;
+  --text-muted: #a1a1a6;
+  --text-dim: #98989d;
+  --accent-agent: #2997ff;
+  --accent-agent-dim: rgba(41, 151, 255, 0.18);
+  --focus-ring: #2997ff;
+  --ui-primary: #2997ff;
+  --ui-text: #f5f5f7;
+  --ui-text-highlighted: #f5f5f7;
+  --ui-text-muted: #a1a1a6;
+  --ui-text-dimmed: #98989d;
+  --ui-text-toned: #d2d2d7;
+  --ui-bg: #1d1d1f;
+  --ui-bg-muted: #1d1d1f;
+  --ui-bg-elevated: #2a2a2c;
+  --ui-bg-accented: #363638;
+  --ui-border: #2c2c2e;
+  --ui-border-accented: #48484a;
+  color: var(--text-primary);
+}
 .cmd-brand { padding: 0 8px 0 4px; display: flex; align-items: center; gap: 8px; }.cmd-hex { width: 17px; height: 19px; color: var(--accent-agent); }.cmd-title { font-family: var(--font-ui); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0; text-transform: uppercase; }.brand-env { padding-left: 8px; border-left: 1px solid var(--border); color: var(--accent-agent); font-size: var(--fs-micro); font-weight: 600; letter-spacing: 0; text-transform: uppercase; }
-.command-search { width: clamp(190px, 25vw, 360px); height: 30px; margin-left: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg-surface); color: var(--text-dim); display: flex; align-items: center; gap: 7px; cursor: pointer; }.command-search > i { font-size: 12px; }.command-search > span { flex: 1; text-align: left; font-size: var(--fs-xs); }.command-search > .kbds { flex: none; display: inline-flex; gap: 2px; }
+.command-search { width: clamp(190px, 25vw, 360px); height: 30px; margin-left: 6px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--bg-surface); color: var(--text-dim); display: flex; align-items: center; gap: 7px; cursor: pointer; }.command-search > i { font-size: 12px; }.command-search > span { flex: 1; text-align: left; font-size: var(--fs-xs); }.command-search > .kbds { flex: none; display: inline-flex; gap: 2px; }
 .cmd-spacer { flex: 1; }.cmd-stat { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: 0; white-space: nowrap; }.cmd-btn { width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-muted); display: grid; place-items: center; cursor: pointer; transition: all var(--dur-fast); }.cmd-btn:hover { background: var(--bg-surface); color: var(--text-secondary); }.cmd-btn.active { color: var(--accent-agent); }.cmd-btn:active { transform: scale(.95); }.cmd-btn i { font-size: 14px; }.cmd-user { height: 30px; padding: 0 7px 0 4px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg-surface); color: var(--text-secondary); display: flex; align-items: center; gap: 6px; cursor: pointer; }.user-avatar { width: 21px; height: 21px; border-radius: var(--radius-sm); background: var(--accent-agent-dim); color: var(--accent-agent); display: grid; place-items: center; font-family: var(--font-data); font-size: var(--fs-xs); }.cmd-user-name { max-width: 84px; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); }
 .workspace-shell { flex: 1; min-height: 0; display: flex; position: relative; }
 .context-sidebar-shell { width: var(--left-bar-w); height: 100%; flex: 0 0 var(--left-bar-w); min-width: 0; overflow: hidden; position: relative; border-right: 1px solid var(--border); background: var(--bg-surface); }

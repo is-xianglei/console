@@ -92,11 +92,12 @@
   padding: 5px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--bg-panel);
+  background: var(--surface-frost);
+  -webkit-backdrop-filter: var(--frost-filter);
+  backdrop-filter: var(--frost-filter);
   color: var(--text-muted);
   font-size: var(--fs-xs);
   line-height: 16px;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--overlay-scrim) 30%, transparent);
 }
 
 .statusScope {
@@ -178,8 +179,9 @@
   padding: 4px 4px 4px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--bg-panel);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--overlay-scrim) 36%, transparent);
+  background: var(--surface-frost);
+  -webkit-backdrop-filter: var(--frost-filter);
+  backdrop-filter: var(--frost-filter);
   transform: translateX(-50%);
 }
 
@@ -228,7 +230,7 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--overlay-scrim) 30%, transparent);
+  box-shadow: none;
 }
 
 .canvas :global(.vue-flow__controls-button) {

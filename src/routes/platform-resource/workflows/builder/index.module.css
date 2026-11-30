@@ -235,13 +235,10 @@
   box-shadow: 0 0 0 1px var(--accent-agent-glow);
 }
 
-/* 键盘焦点环画在整张卡上，与全局 :focus-visible 同款光晕。 */
+/* 键盘焦点环画在整张卡上，与全局 :focus-visible 同款描边。 */
 .wf-mode-card:has(:focus-visible) {
-  box-shadow: 0 0 0 2px var(--accent-agent-dim), 0 0 12px var(--accent-agent-glow);
-}
-
-.wf-mode-card:has([role='radio'][data-state='checked']):has(:focus-visible) {
-  box-shadow: 0 0 0 1px var(--accent-agent-glow), 0 0 12px var(--accent-agent-glow);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* indicator="hidden" 默认把内容居中排成一列，这里改回左对齐。 */

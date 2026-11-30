@@ -32,8 +32,9 @@
   padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-lg);
   border: 1px solid var(--border-visible);
   border-radius: var(--radius-lg);
-  background: var(--bg-elevated);
-  box-shadow: 0 var(--space-sm) var(--space-lg) color-mix(in srgb, var(--overlay-scrim) 60%, transparent);
+  background: var(--surface-frost);
+  -webkit-backdrop-filter: var(--frost-filter);
+  backdrop-filter: var(--frost-filter);
 }
 
 .saveBarEnter {

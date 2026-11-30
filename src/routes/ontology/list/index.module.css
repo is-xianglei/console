@@ -64,11 +64,7 @@
   padding: var(--space-lg);
   border: 1px dashed color-mix(in srgb, var(--ui-primary) 40%, var(--border));
   border-radius: var(--radius-lg);
-  background:
-    linear-gradient(135deg,
-      color-mix(in srgb, var(--ui-primary) 9%, var(--bg-panel)),
-      var(--bg-panel) 55%,
-      color-mix(in srgb, var(--ui-primary) 6%, var(--bg-panel)));
+  background: var(--bg-panel);
   transition: border-color var(--dur-fast) var(--ease-out);
 }
 
@@ -82,8 +78,8 @@
   height: 56px;
   place-items: center;
   border-radius: 50%;
-  background: var(--ui-primary);
-  color: var(--ui-text-inverted);
+  background: var(--action-fill);
+  color: #fff;
 }
 
 .createIcon :global(svg),
@@ -137,8 +133,6 @@
 
 .card:hover {
   border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--border));
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--text-primary) 8%, transparent);
-  translate: 0 -2px;
 }
 
 /* ?highlight= 命中卡片：与其他资源卡片同一套 2s 淡出 */
@@ -244,19 +238,14 @@
   color: var(--ui-primary);
 }
 
-/* 版本号用图表调色板的紫色槽（亮 #6a4ce2 / 暗 #9887ef），和领域的主色区分开 */
+/* 版本号是信息不是操作：中性小标签，主色只留给可点击的东西 */
 .versionBadge {
-  --version-tint: #6a4ce2;
-
   flex-shrink: 0;
-  border-color: color-mix(in srgb, var(--version-tint) 22%, transparent);
-  background: color-mix(in srgb, var(--version-tint) 9%, var(--bg-panel));
-  color: var(--version-tint);
+  border-color: var(--border);
+  background: var(--ui-bg-muted);
+  color: var(--text-primary);
   font-family: var(--font-data);
-}
-
-:global([data-theme='dark']) .versionBadge {
-  --version-tint: #9887ef;
+  font-variant-numeric: tabular-nums;
 }
 
 .unreleasedBadge {

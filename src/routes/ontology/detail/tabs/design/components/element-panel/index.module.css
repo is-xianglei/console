@@ -10,10 +10,9 @@
   max-width: calc(100% - 24px);
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-visible);
   border-radius: var(--radius-lg);
   background: var(--bg-panel);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--overlay-scrim) 42%, transparent);
 }
 
 .head {

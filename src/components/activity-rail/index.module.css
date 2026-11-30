@@ -45,7 +45,6 @@
   height: 16px;
   border-radius: 0 2px 2px 0;
   background: var(--accent-agent);
-  box-shadow: 0 0 8px var(--accent-agent-glow);
   pointer-events: none;
   will-change: transform;
 }

@@ -74,7 +74,6 @@
 .split-resizer:focus-visible::before,
 .split-resizer.resizing::before {
   background: var(--accent-agent);
-  box-shadow: 0 0 10px var(--accent-agent-glow);
 }
 .split-resizer:focus-visible { box-shadow: none; }
 :global(.workbench-pane-enter-active),

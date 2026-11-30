@@ -9,7 +9,7 @@
 .primary-action,
 .secondary-action { min-height: 36px; border-radius: var(--radius-control); padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-family: var(--font-ui); font-size: 12px; font-weight: 650; letter-spacing: 0; cursor: pointer; transition: all var(--dur-fast) var(--ease-out); }
 .primary-action { border: 1px solid color-mix(in srgb, var(--accent-agent) 30%, transparent); background: var(--accent-agent-dim); color: var(--accent-agent); }
-.primary-action:hover { background: color-mix(in srgb, var(--accent-agent) 18%, transparent); box-shadow: 0 0 20px var(--accent-agent-glow); }
+.primary-action:hover { background: color-mix(in srgb, var(--accent-agent) 18%, transparent); }
 .primary-action:active,
 .secondary-action:active { transform: scale(.97); }
 .primary-action:disabled,

@@ -278,7 +278,7 @@ onBeforeUnmount(() => {
     </section>
 
     <div :class="$style['resource-toolbar']">
-      <UInput v-model="search" icon="i-lucide-search" :class="$style['toolbar-search']" :placeholder="`搜索 ${page.title}…`">
+      <UInput v-model="search" icon="i-lucide-search" :class="$style['toolbar-search']" :ui="{ base: 'rounded-full' }" :placeholder="`搜索 ${page.title}…`">
         <template v-if="search" #trailing><UButton icon="i-lucide-x" color="neutral" variant="ghost" square size="xs" aria-label="清空搜索" @click="search = ''" /></template>
       </UInput>
       <UTabs v-model="statusFilter" :items="statusFilterItems" :content="false" size="sm" aria-label="状态筛选" />
