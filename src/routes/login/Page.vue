@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import type { FormError } from '@nuxt/ui'
-import { nextTick, reactive, ref, useTemplateRef, type Ref } from 'vue'
+import type { AuthFormField, FormError, FormSubmitEvent } from '@nuxt/ui'
+import { nextTick, ref, useTemplateRef, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { AuthLayout } from '@/components'
 import { ApiError, authErrorMessage } from '@/http'
 import { useAuthStore } from '@/stores/auth'
 import { safeRedirect } from '@/routes'
@@ -9,19 +10,47 @@ import { focusFirstError } from '@/hooks'
 
 defineOptions({ name: 'LoginPage' })
 
+interface LoginForm {
+  email: string
+  password: string
+}
+
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
-const form = reactive({
-  email: '',
-  password: '',
-})
+
+const fields: AuthFormField[] = [
+  {
+    name: 'email',
+    type: 'text',
+    label: '邮箱',
+    placeholder: 'your@email.com',
+    autocomplete: 'email',
+    size: 'lg',
+    required: true,
+    defaultValue: '',
+  },
+  {
+    name: 'password',
+    type: 'password',
+    label: '密码',
+    placeholder: '请输入密码',
+    autocomplete: 'current-password',
+    size: 'lg',
+    required: true,
+    defaultValue: '',
+  },
+]
+
 const error = ref('')
 const loading = ref(false)
-// UForm 实例类型由 Nuxt UI 全局组件推导；此处仅用其 setErrors，故收窄为最小接口。
-const formRef = useTemplateRef('formRef') as Ref<{ setErrors: (errors: FormError[], name?: string) => void } | null>
+// UAuthForm 是泛型组件，实例类型推导不出来；这里只用到内部表单的 setErrors，收窄为最小接口。
+const authFormRef = useTemplateRef('authForm') as Ref<{
+  formRef: { setErrors: (errors: FormError[], name?: string) => void } | null
+} | null>
 const formRoot = ref<HTMLElement | null>(null)
-function validate(values: Partial<typeof form>): FormError[] {
+
+function validate(values: Partial<LoginForm>): FormError[] {
   const errors: FormError[] = []
   if (!values.email) errors.push({ name: 'email', message: '请输入邮箱' })
   else if (!/^\S+@\S+\.\S+$/.test(values.email)) {
@@ -35,19 +64,18 @@ function resolveAuthTarget(): string {
   return safeRedirect(route.query.redirect) ?? '/chat'
 }
 
-async function onLogin() {
+async function onLogin(event: FormSubmitEvent<LoginForm>) {
   loading.value = true
   error.value = ''
 
   try {
-    await authStore.login(form.email, form.password)
+    await authStore.login(event.data.email, event.data.password)
     await router.replace(resolveAuthTarget())
   } catch (cause) {
     const message = authErrorMessage(cause, '登录失败，请检查邮箱和密码')
     if (cause instanceof ApiError && cause.status === 401) {
       // 401 落到密码字段并聚焦，用户无需在全局提示里猜错在哪个字段。
-      error.value = ''
-      formRef.value?.setErrors([{ name: 'password', message: '邮箱或密码错误' }])
+      authFormRef.value?.formRef?.setErrors([{ name: 'password', message: '邮箱或密码错误' }])
       await nextTick()
       if (formRoot.value) focusFirstError(formRoot.value)
       return
@@ -57,64 +85,33 @@ async function onLogin() {
     loading.value = false
   }
 }
-
-function onRegister() {
-  void router.push({ name: 'register', query: route.query })
-}
 </script>
 
 <template>
-  <div ref="formRoot" :class="$style.authContainer">
-    <div :class="$style.authCard">
-      <div :class="$style.authHeader">
-        <svg :class="$style.authHex" viewBox="0 0 20 22" fill="none">
-          <path d="M10 0L19.66 5.5V16.5L10 22L0.34 16.5V5.5L10 0Z" fill="currentColor" />
-        </svg>
-        <h1 :class="$style.authTitle">登录到 Hyperreal</h1>
-        <p :class="$style.authSubtitle">Agent Console</p>
-      </div>
-
-      <UForm
-        ref="formRef"
-        :class="$style.authForm"
-        :state="form"
+  <AuthLayout>
+    <div ref="formRoot">
+      <UAuthForm
+        ref="authForm"
+        title="登录"
+        :fields="fields"
         :validate="validate"
         :validate-on="['blur']"
         :disabled="loading"
+        :loading="loading"
+        :submit="{ label: '登录', size: 'lg' }"
+        :ui="{ header: $style.header, title: $style.title }"
         @submit="onLogin"
       >
-        <UFormField :class="$style.authField" label="邮箱" name="email" required>
-          <UInput
-            v-model="form.email"
-            :class="$style.authInput"
-            size="lg"
-            placeholder="your@email.com"
-            autocomplete="email"
-          />
-        </UFormField>
+        <template #validation>
+          <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="error" />
+        </template>
 
-        <UFormField :class="$style.authField" label="密码" name="password" required>
-          <UInput
-            v-model="form.password"
-            :class="$style.authInput"
-            type="password"
-            size="lg"
-            placeholder="请输入密码"
-            autocomplete="current-password"
-          />
-        </UFormField>
-
-        <UAlert v-if="error" :class="$style.authAlert" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="error" />
-
-        <UButton type="submit" size="lg" block :loading="loading" label="登录" />
-
-        <div :class="$style.formFooter">
-          <span :class="$style.formFooterText">还没有账号？</span>
-          <UButton color="primary" variant="link" size="sm" label="注册" @click="onRegister" />
-        </div>
-      </UForm>
+        <template #footer>
+          还没有账号？<ULink raw :to="{ name: 'register', query: route.query }" :class="$style.link">注册</ULink>
+        </template>
+      </UAuthForm>
     </div>
-  </div>
+  </AuthLayout>
 </template>
 
 <style module src="./index.module.css"></style>

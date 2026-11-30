@@ -1,26 +1,83 @@
 <script setup lang="ts">
-import type { FormError } from '@nuxt/ui'
-import { reactive, ref } from 'vue'
+import type { AuthFormField, FormError, FormSubmitEvent } from '@nuxt/ui'
+import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { AuthLayout } from '@/components'
 import { authErrorMessage } from '@/http'
 import { useAuthStore } from '@/stores/auth'
 import { safeRedirect } from '@/routes'
 
 defineOptions({ name: 'RegisterPage' })
 
+interface RegisterForm {
+  email: string
+  username: string
+  password: string
+  confirmPassword: string
+  fullName: string
+}
+
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
-const form = reactive({
-  email: '',
-  username: '',
-  password: '',
-  confirmPassword: '',
-  fullName: '',
-})
+
+const fields: AuthFormField[] = [
+  {
+    name: 'email',
+    type: 'text',
+    label: '邮箱',
+    placeholder: 'your@email.com',
+    autocomplete: 'email',
+    size: 'lg',
+    required: true,
+    defaultValue: '',
+  },
+  {
+    name: 'username',
+    type: 'text',
+    label: '用户名',
+    placeholder: '至少 3 个字符',
+    autocomplete: 'username',
+    size: 'lg',
+    required: true,
+    defaultValue: '',
+  },
+  {
+    name: 'password',
+    type: 'password',
+    label: '密码',
+    placeholder: '至少 8 位，含字母和数字',
+    autocomplete: 'new-password',
+    size: 'lg',
+    required: true,
+    defaultValue: '',
+  },
+  {
+    name: 'confirmPassword',
+    type: 'password',
+    label: '确认密码',
+    placeholder: '再次输入密码',
+    autocomplete: 'new-password',
+    size: 'lg',
+    required: true,
+    defaultValue: '',
+  },
+  {
+    name: 'fullName',
+    type: 'text',
+    label: '全名',
+    hint: '可选',
+    placeholder: '您的真实姓名',
+    autocomplete: 'name',
+    size: 'lg',
+    defaultValue: '',
+  },
+]
+
 const error = ref('')
 const loading = ref(false)
-function validate(values: Partial<typeof form>): FormError[] {
+
+function validate(values: Partial<RegisterForm>): FormError[] {
   const errors: FormError[] = []
   if (!values.email) errors.push({ name: 'email', message: '请输入邮箱' })
   else if (!/^\S+@\S+\.\S+$/.test(values.email)) {
@@ -45,16 +102,16 @@ function resolveAuthTarget(): string {
   return safeRedirect(route.query.redirect) ?? '/chat'
 }
 
-async function onRegister() {
+async function onRegister(event: FormSubmitEvent<RegisterForm>) {
   loading.value = true
   error.value = ''
 
   try {
     await authStore.register({
-      email: form.email,
-      username: form.username,
-      password: form.password,
-      full_name: form.fullName || undefined,
+      email: event.data.email,
+      username: event.data.username,
+      password: event.data.password,
+      full_name: event.data.fullName || undefined,
     })
     await router.replace(resolveAuthTarget())
   } catch (cause) {
@@ -63,94 +120,30 @@ async function onRegister() {
     loading.value = false
   }
 }
-
-function onLogin() {
-  void router.push({ name: 'login', query: route.query })
-}
 </script>
 
 <template>
-  <div :class="$style.authContainer">
-    <div :class="$style.authCard">
-      <div :class="$style.authHeader">
-        <svg :class="$style.authHex" viewBox="0 0 20 22" fill="none">
-          <path d="M10 0L19.66 5.5V16.5L10 22L0.34 16.5V5.5L10 0Z" fill="currentColor" />
-        </svg>
-        <h1 :class="$style.authTitle">注册 Hyperreal</h1>
-        <p :class="$style.authSubtitle">Agent Console</p>
-      </div>
+  <AuthLayout>
+    <UAuthForm
+      title="注册"
+      :fields="fields"
+      :validate="validate"
+      :validate-on="['blur']"
+      :disabled="loading"
+      :loading="loading"
+      :submit="{ label: '注册', size: 'lg' }"
+      :ui="{ header: $style.header, title: $style.title }"
+      @submit="onRegister"
+    >
+      <template #validation>
+        <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="error" />
+      </template>
 
-      <UForm
-        :class="$style.authForm"
-        :state="form"
-        :validate="validate"
-        :validate-on="['blur']"
-        :disabled="loading"
-        @submit="onRegister"
-      >
-        <UFormField :class="$style.authField" label="邮箱" name="email" required>
-          <UInput
-            v-model="form.email"
-            :class="$style.authInput"
-            size="lg"
-            placeholder="your@email.com"
-            autocomplete="email"
-          />
-        </UFormField>
-
-        <UFormField :class="$style.authField" label="用户名" name="username" required>
-          <UInput
-            v-model="form.username"
-            :class="$style.authInput"
-            size="lg"
-            placeholder="至少 3 个字符"
-            autocomplete="username"
-          />
-        </UFormField>
-
-        <UFormField :class="$style.authField" label="密码" name="password" required>
-          <UInput
-            v-model="form.password"
-            :class="$style.authInput"
-            type="password"
-            size="lg"
-            placeholder="至少 8 位，含字母和数字"
-            autocomplete="new-password"
-          />
-        </UFormField>
-
-        <UFormField :class="$style.authField" label="确认密码" name="confirmPassword" required>
-          <UInput
-            v-model="form.confirmPassword"
-            :class="$style.authInput"
-            type="password"
-            size="lg"
-            placeholder="再次输入密码"
-            autocomplete="new-password"
-          />
-        </UFormField>
-
-        <UFormField :class="$style.authField" label="全名" hint="可选" name="fullName">
-          <UInput
-            v-model="form.fullName"
-            :class="$style.authInput"
-            size="lg"
-            placeholder="您的真实姓名"
-            autocomplete="name"
-          />
-        </UFormField>
-
-        <UAlert v-if="error" :class="$style.authAlert" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="error" />
-
-        <UButton type="submit" size="lg" block :loading="loading" label="注册" />
-
-        <div :class="$style.formFooter">
-          <span :class="$style.formFooterText">已有账号？</span>
-          <UButton color="primary" variant="link" size="sm" label="登录" @click="onLogin" />
-        </div>
-      </UForm>
-    </div>
-  </div>
+      <template #footer>
+        已有账号？<ULink raw :to="{ name: 'login', query: route.query }" :class="$style.link">登录</ULink>
+      </template>
+    </UAuthForm>
+  </AuthLayout>
 </template>
 
 <style module src="./index.module.css"></style>

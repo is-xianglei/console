@@ -1,0 +1,92 @@
+.root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 40%);
+  width: 100%;
+  height: 100dvh;
+  background: var(--bg-deep);
+}
+
+/* 品牌栏在亮暗两种主题下都是黑底，文字颜色就地写死，不跟主题令牌走。 */
+.brandPane {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+  color: #eeece8;
+}
+
+.vortex {
+  position: absolute;
+  inset: 0;
+}
+
+.brand,
+.compactBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+/* 品牌和标语都放左上角：底部是龙卷风底盘最亮的区域，文字压在上面读不清。 */
+.brandBlock {
+  position: absolute;
+  top: 32px;
+  left: 40px;
+}
+
+.hex {
+  width: 20px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.brand .hex {
+  color: var(--color-hyper-400);
+}
+
+.tagline {
+  margin-top: 6px;
+  padding-left: 30px;
+  color: #aaa49f;
+  font-size: var(--fs-sm);
+}
+
+.formPane {
+  display: flex;
+  min-height: 0;
+  overflow-y: auto;
+  padding: max(32px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom));
+}
+
+/* margin: auto 居中；内容超过一屏时退化为顶部对齐，不会被裁掉。 */
+.formInner {
+  width: 100%;
+  max-width: 360px;
+  margin: auto;
+}
+
+.compactBrand {
+  display: none;
+  margin-bottom: 32px;
+  color: var(--text-primary);
+}
+
+.compactBrand .hex {
+  color: var(--accent-agent);
+}
+
+@media (max-width: 1023.98px) {
+  .root {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .brandPane {
+    display: none;
+  }
+
+  .compactBrand {
+    display: flex;
+  }
+}
