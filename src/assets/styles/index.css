@@ -22,7 +22,9 @@
 
 /* ===== Hyperreal Agent Console · 全局 Token 系统 ===== */
 
-:root {
+/* 深色令牌同时挂在 [data-theme='dark'] 上：局部元素写 data-theme="dark" 即可固定深色（如登录页），不受全局主题影响。 */
+:root,
+[data-theme='dark'] {
   /* UI 与正文统一使用本地 MiSans，系统字体用于缺字和加载失败回退。 */
   --font-sans: 'MiSans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif;

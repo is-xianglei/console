@@ -1,26 +1,26 @@
 .root {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(420px, 40%);
   width: 100%;
   height: 100dvh;
-  background: var(--bg-deep);
-}
-
-/* 品牌栏在亮暗两种主题下都是黑底，文字颜色就地写死，不跟主题令牌走。 */
-.brandPane {
-  position: relative;
   overflow: hidden;
   background: #000;
-  color: #eeece8;
+  color: var(--text-primary);
+  color-scheme: dark;
 }
 
-.vortex {
+/* 画布垫在两栏下面；两栏都设了 position，按文档顺序盖在画布上。 */
+.backdrop {
   position: absolute;
   inset: 0;
 }
 
-.brand,
-.compactBrand {
+.brandPane {
+  position: relative;
+}
+
+.brand {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -40,24 +40,31 @@
   width: 20px;
   height: 22px;
   flex-shrink: 0;
-}
-
-.brand .hex {
   color: var(--color-hyper-400);
 }
 
 .tagline {
   margin-top: 6px;
   padding-left: 30px;
-  color: #aaa49f;
+  color: var(--text-muted);
   font-size: var(--fs-sm);
 }
 
+/* 磨砂玻璃：模糊半径不能太大，否则后面的线条糊成一片灰，看不出是透过来的。
+   输入框默认是实心深色底，在玻璃上像挖了个洞，这里把它的底色令牌换成半透明白。 */
 .formPane {
+  --ui-bg: rgb(255 255 255 / 0.04);
+
+  position: relative;
   display: flex;
   min-height: 0;
   overflow-y: auto;
   padding: max(32px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom));
+  border-left: 1px solid;
+  /* 玻璃边缘的反光：上下亮、中间暗，像光从龙卷风两端打过来。 */
+  border-image: linear-gradient(180deg, rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.08) 45%, rgb(255 255 255 / 0.3)) 1;
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.01) 45%, rgb(255 255 255 / 0.03));
+  backdrop-filter: blur(4px) brightness(1.8) saturate(180%);
 }
 
 /* margin: auto 居中；内容超过一屏时退化为顶部对齐，不会被裁掉。 */
@@ -70,13 +77,9 @@
 .compactBrand {
   display: none;
   margin-bottom: 32px;
-  color: var(--text-primary);
 }
 
-.compactBrand .hex {
-  color: var(--accent-agent);
-}
-
+/* 窄屏没有龙卷风，玻璃后面只有黑底，去掉玻璃效果。 */
 @media (max-width: 1023.98px) {
   .root {
     grid-template-columns: minmax(0, 1fr);
@@ -84,6 +87,12 @@
 
   .brandPane {
     display: none;
+  }
+
+  .formPane {
+    border-left: 0;
+    background: none;
+    backdrop-filter: none;
   }
 
   .compactBrand {

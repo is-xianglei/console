@@ -67,6 +67,10 @@ const props = withDefaults(
     /** 总共旋转的圈数。 */
     twist?: number
     zoom?: number
+    /** 镜头横向平移，占画面宽度的百分比，正值往右。 */
+    offsetX?: number
+    /** 镜头纵向平移，占画面高度的百分比，正值往下。 */
+    offsetY?: number
     speed?: number
     direction?: 'right' | 'left'
     lineOptions?: Partial<LineOptions>
@@ -85,6 +89,8 @@ const props = withDefaults(
     bottomRadius: 1150,
     twist: 3,
     zoom: 75,
+    offsetX: 0,
+    offsetY: 0,
     speed: 10,
     direction: 'right',
     lineOptions: () => ({}),
@@ -116,6 +122,8 @@ const config = computed<VortexConfig>(() => {
     waistAt: 1 - props.waistPosition / 100,
     twist: props.twist,
     zoom: props.zoom,
+    shiftX: props.offsetX / 100,
+    shiftY: props.offsetY / 100,
     flowDir,
     flowSpeed: (props.speed / 100) * flowDir,
     lineCount: line.count,

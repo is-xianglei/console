@@ -45,6 +45,9 @@ export interface VortexConfig {
   waistAt: number
   twist: number
   zoom: number
+  /** 镜头平移，占画面宽 / 高的比例：正值把形体往右 / 往下移。只平移取景，透视不变。 */
+  shiftX: number
+  shiftY: number
   /** 旋转方向：1 向右，-1 向左。 */
   flowDir: 1 | -1
   flowSpeed: number
@@ -721,16 +724,26 @@ export function createVortex(
   camera.lookAt(lookTarget)
 
   /* ---------------------------------------- 尺寸 */
-  // 记下最近一次的高度，循环里换算排斥半径时不必每帧读布局（强制回流）。
+  // 记下最近一次的尺寸，循环里换算排斥半径、镜头平移时不必每帧读布局（强制回流）。
+  let viewWidth = 1
   let viewHeight = 1
+  let appliedShift = { x: NaN, y: NaN }
+
+  // 镜头平移用 setViewOffset（离轴投影）：等同于从一张更大的画面里裁一块，相机本身不转，形体不变形。
+  // 它会顺带更新投影矩阵，之后改 fov 再调 updateProjectionMatrix 也会保留这个偏移。
+  function applyShift() {
+    appliedShift = { x: cfg.shiftX, y: cfg.shiftY }
+    camera.setViewOffset(viewWidth, viewHeight, -cfg.shiftX * viewWidth, -cfg.shiftY * viewHeight, viewWidth, viewHeight)
+  }
 
   function resize() {
     const w = container.clientWidth || 1
     const h = container.clientHeight || 1
+    viewWidth = w
     viewHeight = h
     renderer.setSize(w, h, false)
     camera.aspect = w / h
-    camera.updateProjectionMatrix()
+    applyShift()
     repelUniforms.uAspect.value = w / h
     repelUniforms.uRadius.value = clamp(cfg.repelRadius / (h / 2), 0.01, 3)
     if (!cfg.running) heldFrame = false
@@ -1128,6 +1141,12 @@ export function createVortex(
     cfg = readConfig()
     const dt = Math.min((now - lastTime) / 1000, 0.04)
     lastTime = now
+
+    // 平移不重建也不重播入场，静止模式下要重画一帧才看得到。
+    if (cfg.shiftX !== appliedShift.x || cfg.shiftY !== appliedShift.y) {
+      applyShift()
+      heldFrame = false
+    }
 
     // 循环保持运转，便于设置切回时无需重建，但时间不再流逝。
     if (!cfg.running) {
