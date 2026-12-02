@@ -60,9 +60,9 @@ export interface KpiSparkSeries {
 
 export interface SparkLogLike {
   status?: string | null
-  executedAt?: string | null
-  decidedAt?: string | null
-  dryRun?: boolean | null
+  executed_at?: string | null
+  decided_at?: string | null
+  dry_run?: boolean | null
 }
 
 /**
@@ -75,9 +75,9 @@ export function buildKpiSparkSeries(input: { daily7d: RuntimeDay[]; logs: SparkL
   const approved = dates.map(() => 0)
   const rejected = dates.map(() => 0)
   for (const log of input.logs) {
-    if (log.dryRun) continue
+    if (log.dry_run) continue
     if (log.status !== 'approved' && log.status !== 'rejected') continue
-    const at = log.decidedAt ?? log.executedAt
+    const at = log.decided_at ?? log.executed_at
     if (!at) continue
     const index = dayIndex.get(at.slice(0, 10))
     if (index === undefined) continue
@@ -92,7 +92,7 @@ export function buildKpiSparkSeries(input: { daily7d: RuntimeDay[]; logs: SparkL
       return total > 0 ? count / total : null
     }),
     sentinelHits: input.daily7d.map((day) => day.firings.fired + day.firings.error),
-    actionSuccess: input.daily7d.map((day) => day.actionRuns.success),
+    actionSuccess: input.daily7d.map((day) => day.action_runs.success),
   }
 }
 
@@ -100,8 +100,8 @@ export function buildKpiSparkSeries(input: { daily7d: RuntimeDay[]; logs: SparkL
 export const RUNTIME_SERIES = [
   { key: 'fired', name: '哨兵命中', stack: 'sentinel', pick: (day: RuntimeDay) => day.firings.fired },
   { key: 'error', name: '哨兵错误', stack: 'sentinel', pick: (day: RuntimeDay) => day.firings.error },
-  { key: 'success', name: '动作成功', stack: 'action', pick: (day: RuntimeDay) => day.actionRuns.success },
-  { key: 'failed', name: '动作失败', stack: 'action', pick: (day: RuntimeDay) => day.actionRuns.failed },
+  { key: 'success', name: '动作成功', stack: 'action', pick: (day: RuntimeDay) => day.action_runs.success },
+  { key: 'failed', name: '动作失败', stack: 'action', pick: (day: RuntimeDay) => day.action_runs.failed },
 ] as const
 
 export function runtimeSeriesColor(theme: ChartTheme, key: (typeof RUNTIME_SERIES)[number]['key']): string {
@@ -118,7 +118,7 @@ export function runtimeSeriesColor(theme: ChartTheme, key: (typeof RUNTIME_SERIE
 }
 
 export function runtimeTotal(days: RuntimeDay[]): number {
-  return days.reduce((sum, day) => sum + day.firings.fired + day.firings.error + day.actionRuns.success + day.actionRuns.failed, 0)
+  return days.reduce((sum, day) => sum + day.firings.fired + day.firings.error + day.action_runs.success + day.action_runs.failed, 0)
 }
 
 /** 近 7 日运行趋势：按日堆叠柱，哨兵（命中/错误）与动作（成功/失败）两摞并排。 */

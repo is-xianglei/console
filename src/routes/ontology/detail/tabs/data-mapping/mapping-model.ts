@@ -7,11 +7,14 @@ import type {
   DatasetSchemaColumn,
   DatasetVersionItem,
   LinkType,
+  MappingApplyResult,
+  MappingFieldBag,
   ObjectType,
   OntologyLinkMapping,
   OntologyMapping,
   OntologyProperty,
 } from '@/interfaces/ontology/model'
+import { mappingTargetId } from '../../../mapping-target'
 
 export type DatasetReviewState = 'approved' | 'pending_review' | 'rejected' | 'na'
 export type MappingKind = 'object' | 'relation'
@@ -31,7 +34,7 @@ export interface MappingColumn {
 }
 
 export interface MappingDataset {
-  id: string
+  id: number
   name: string
   rows: number | null
   quality: number | null
@@ -59,9 +62,9 @@ export interface MappingRow {
   name: string
   technicalName: string
   datasets: MappingDataset[]
-  datasetIds: string[]
-  /** 每个引用数据集最近一次灌入的版本 id（关系映射目前不记录，恒为 null）。 */
-  appliedVersionByDataset: Record<string, string | null>
+  datasetIds: number[]
+  /** 每个引用数据集最近一次灌入的版本 id；关系映射按边、源、目标角色取，后端没回填时为 null。 */
+  appliedVersionByDataset: Record<number, number | null>
   mappingExists: boolean
   mappedFields: number
   totalFields: number
@@ -72,7 +75,7 @@ export interface MappingRow {
 }
 
 export interface DatasetVersionRef {
-  id: string
+  id: number
   versionNo: number
   processedAt: string | null
 }
@@ -100,35 +103,42 @@ export const STATUS_DETAIL: Record<MappingRowStatus, string> = {
   'missing-source': '发布映射引用的数据资产当前不可用',
 }
 
-export const STATUS_ADVICE: Record<MappingRowStatus, string> = {
-  ready: '调整字段连接或更换数据资产需在草稿版本中进行。',
-  'no-data': '可直接灌入产出实例；调整映射配置需在草稿版本中进行。',
-  incomplete: '缺失字段在实例中为空；补齐需在草稿版本中进行。',
-  'type-risk': '灌入后可能产生异常值；修改需在草稿版本中进行。',
-  unmapped: '建立映射需在草稿版本中配置。',
-  'missing-source': '需在草稿版本中重新绑定数据资产。',
+/** 血缘弹窗「下一步」的文案，照参考原文。 */
+export const STATUS_NEXT_STEP: Record<MappingRowStatus, string> = {
+  ready: '数据链路已连通并持续产出实例。如需调整字段连接或更换数据资产，需在草稿版本中修改。',
+  'no-data': '映射已连通但尚未灌入数据，可直接灌入产出实例；如需调整映射配置，需在草稿版本中修改。',
+  unmapped: '该元素尚未连接数据资产。建立映射需在草稿版本中进行：前往图谱页，基于当前发布创建草稿后即可配置。',
+  incomplete: '仍有字段未连接数据列。可先查看字段级映射定位缺口；补齐需在草稿版本中进行。',
+  'type-risk': '部分来源字段与本体字段类型不一致，灌入后可能产生异常值。可查看字段级映射核对；修改需在草稿版本中进行。',
+  'missing-source': '映射引用的数据资产当前不可见，可能被删除或已失效。需在草稿版本中重新绑定数据资产。',
 }
 
 export const REVIEW_LABEL: Record<Exclude<DatasetReviewState, 'approved' | 'na'>, string> = {
   pending_review: '待审核',
-  rejected: '已驳回',
+  rejected: '已拒绝',
 }
 
 export const REVIEW_REASON: Record<Exclude<DatasetReviewState, 'approved' | 'na'>, string> = {
-  pending_review: '数据集待审核，审核通过前不可预览或灌入',
-  rejected: '数据集已驳回，仅保留审计，不可预览或灌入',
+  pending_review: '数据集待审核，批准后可预览',
+  rejected: '数据集已拒绝，仅保留审计，不可预览',
 }
 
-/** 状态到提示色的映射，表格圆点与全景节点共用。 */
-export type StatusTone = 'success' | 'info' | 'warning' | 'error' | 'muted'
+/** 状态徽标的颜色（UBadge color），清单、血缘弹窗与全景节点共用；照参考，待补齐、类型风险、暂无实例都是警告色。 */
+export type StatusColor = 'success' | 'warning' | 'error' | 'neutral'
 
-export const STATUS_TONE: Record<MappingRowStatus, StatusTone> = {
+export const STATUS_COLOR: Record<MappingRowStatus, StatusColor> = {
   ready: 'success',
-  'no-data': 'info',
+  'no-data': 'warning',
   incomplete: 'warning',
-  'type-risk': 'error',
-  unmapped: 'muted',
+  'type-risk': 'warning',
+  unmapped: 'neutral',
   'missing-source': 'error',
+}
+
+/** 审核异常徽标的颜色：已拒绝用错误色，待审核用警告色。 */
+export const REVIEW_COLOR: Record<Exclude<DatasetReviewState, 'approved' | 'na'>, StatusColor> = {
+  pending_review: 'warning',
+  rejected: 'error',
 }
 
 // ---------- 类型词表 ----------
@@ -159,7 +169,7 @@ export function isHiddenMappingKey(key: string): boolean {
 }
 
 /** 用户字段：本体属性名 → 数据集列名，隐藏键与布尔值都剔掉。 */
-export function userFieldMapping(bag: Record<string, string | boolean> | undefined): Record<string, string> {
+export function userFieldMapping(bag: MappingFieldBag | undefined): Record<string, string> {
   if (!bag) return {}
   const result: Record<string, string> = {}
   for (const [key, value] of Object.entries(bag)) {
@@ -169,9 +179,28 @@ export function userFieldMapping(bag: Record<string, string | boolean> | undefin
   return result
 }
 
-export function appliedDatasetVersionId(bag: Record<string, string | boolean> | undefined): string | null {
-  const value = bag?.__applied_dataset_version_id__
-  return typeof value === 'string' && value ? value : null
+function numberField(bag: MappingFieldBag | undefined, key: string): number | null {
+  const value = bag?.[key]
+  return typeof value === 'number' ? value : null
+}
+
+/** 对象映射最近一次灌入所用的数据集版本。 */
+export function appliedDatasetVersionId(bag: MappingFieldBag | undefined): number | null {
+  return numberField(bag, '__applied_dataset_version_id__')
+}
+
+export interface LinkDatasetRoles {
+  srcDatasetId?: number | null
+  tgtDatasetId?: number | null
+  edgeDatasetId?: number | null
+}
+
+/** 关系映射按数据集角色取最近一次灌入版本；胖关系的审核生命周期挂在边数据集上，边优先于源、目标。 */
+export function appliedLinkVersionId(bag: MappingFieldBag | undefined, roles: LinkDatasetRoles, datasetId: number): number | null {
+  if (roles.edgeDatasetId && datasetId === roles.edgeDatasetId) return numberField(bag, '__applied_edge_version_id__')
+  if (roles.srcDatasetId && datasetId === roles.srcDatasetId) return numberField(bag, '__applied_source_version_id__')
+  if (roles.tgtDatasetId && datasetId === roles.tgtDatasetId) return numberField(bag, '__applied_target_version_id__')
+  return null
 }
 
 // ---------- 数据集 ----------
@@ -200,21 +229,36 @@ export function qualityPercent(quality: number | null | undefined): number | nul
   return Math.round(value <= 1 ? value * 100 : value)
 }
 
+/** 来源数据平均质量：只算有质量分的数据集，先换成百分制再取平均、最后取整；都没有时返回 null。 */
+export function averageQuality(datasets: readonly Pick<MappingDataset, 'quality'>[]): number | null {
+  const values = datasets
+    .map((dataset) => dataset.quality)
+    .filter((quality): quality is number => quality != null && Number.isFinite(Number(quality)))
+    .map((quality) => (Number(quality) <= 1 ? Number(quality) * 100 : Number(quality)))
+  if (!values.length) return null
+  return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
+}
+
 export function toMappingColumns(columns: DatasetSchemaColumn[]): MappingColumn[] {
   return columns.map((column) => ({ name: column.name, displayName: column.display_name || column.name, type: column.type }))
+}
+
+/** 数据预览的列：接口没返回列名时退回数据集 schema 里的列（照参考）。 */
+export function previewColumns(resultColumns: readonly string[] | null | undefined, dataset: Pick<MappingDataset, 'columns'>): string[] {
+  return resultColumns?.length ? [...resultColumns] : dataset.columns.map((column) => column.name)
 }
 
 /** 映射引用的全部数据集 id（对象映射 + 关系映射的三种角色）。 */
 export function referencedDatasetIds(
   mappings: readonly OntologyMapping[],
   linkMappings: readonly OntologyLinkMapping[],
-): Set<string> {
-  const ids = new Set<string>()
+): Set<number> {
+  const ids = new Set<number>()
   for (const mapping of mappings) {
-    if (mapping.curatedDatasetId) ids.add(mapping.curatedDatasetId)
+    if (mapping.curated_dataset_id) ids.add(mapping.curated_dataset_id)
   }
   for (const mapping of linkMappings) {
-    for (const id of [mapping.srcDatasetId, mapping.tgtDatasetId, mapping.edgeDatasetId]) {
+    for (const id of [mapping.src_dataset_id, mapping.tgt_dataset_id, mapping.edge_dataset_id]) {
       if (id) ids.add(id)
     }
   }
@@ -228,9 +272,9 @@ export function referencedDatasetIds(
 export function buildDatasetBase(
   curated: readonly CuratedDataset[],
   overview: readonly DatasetOverviewItem[],
-  referenced: ReadonlySet<string>,
+  referenced: ReadonlySet<number>,
 ): MappingDataset[] {
-  const unique = new Map<string, MappingDataset>()
+  const unique = new Map<number, MappingDataset>()
   for (const item of curated) {
     if (item.status !== 'approved' && !referenced.has(item.id)) continue
     unique.set(item.id, {
@@ -268,7 +312,7 @@ export function toVersionRefs(versions: readonly DatasetVersionItem[]): DatasetV
 /** 在版本列表里定位「已灌入版本」；找不到（历史数据缺失）返回 null，调用方静默降级。 */
 export function matchAppliedVersion(
   versions: readonly DatasetVersionRef[],
-  appliedId: string | null,
+  appliedId: number | null,
 ): AppliedVersionInfo | null {
   if (!appliedId) return null
   const hit = versions.find((version) => version.id === appliedId)
@@ -307,6 +351,11 @@ export function formatSelection(selection: MappingSelection): string {
   return `${selection.kind}:${selection.id}`
 }
 
+/** 实例数据标签的 `type` 参数：对象 `object:<id>`，关系在实例侧叫 link，写 `link:<id>`。 */
+export function instanceTypeParam(selection: MappingSelection): string {
+  return `${selection.kind === 'object' ? 'object' : 'link'}:${selection.id}`
+}
+
 /** URL element 参数解析：`object:<id>` / `relation:<id>`，其余一律忽略。 */
 export function parseSelection(raw: string | null | undefined): MappingSelection | null {
   if (!raw) return null
@@ -318,7 +367,7 @@ export function parseSelection(raw: string | null | undefined): MappingSelection
 }
 
 /** 视图 / 筛选 / 搜索词按本体存在 sessionStorage，读写都容错（隐私模式会抛）。 */
-export function readSessionView(ontologyId: string): MappingViewMode {
+export function readSessionView(ontologyId: number): MappingViewMode {
   try {
     return sessionStorage.getItem(sessionKey('view', ontologyId)) === 'panorama' ? 'panorama' : 'list'
   } catch {
@@ -326,11 +375,11 @@ export function readSessionView(ontologyId: string): MappingViewMode {
   }
 }
 
-export function writeSessionView(ontologyId: string, value: MappingViewMode): void {
+export function writeSessionView(ontologyId: number, value: MappingViewMode): void {
   writeSession('view', ontologyId, value)
 }
 
-export function readSessionFilter(ontologyId: string): MappingFilter {
+export function readSessionFilter(ontologyId: number): MappingFilter {
   try {
     const value = sessionStorage.getItem(sessionKey('filter', ontologyId))
     return value === 'issue' || value === 'object' || value === 'relation' ? value : 'all'
@@ -339,11 +388,11 @@ export function readSessionFilter(ontologyId: string): MappingFilter {
   }
 }
 
-export function writeSessionFilter(ontologyId: string, value: MappingFilter): void {
+export function writeSessionFilter(ontologyId: number, value: MappingFilter): void {
   writeSession('filter', ontologyId, value)
 }
 
-export function readSessionSearch(ontologyId: string): string {
+export function readSessionSearch(ontologyId: number): string {
   try {
     return sessionStorage.getItem(sessionKey('search', ontologyId)) ?? ''
   } catch {
@@ -351,15 +400,15 @@ export function readSessionSearch(ontologyId: string): string {
   }
 }
 
-export function writeSessionSearch(ontologyId: string, value: string): void {
+export function writeSessionSearch(ontologyId: number, value: string): void {
   writeSession('search', ontologyId, value)
 }
 
-function sessionKey(field: 'view' | 'filter' | 'search', ontologyId: string): string {
+function sessionKey(field: 'view' | 'filter' | 'search', ontologyId: number): string {
   return `onto:mapping-${field}:${ontologyId}`
 }
 
-function writeSession(field: 'view' | 'filter' | 'search', ontologyId: string, value: string): void {
+function writeSession(field: 'view' | 'filter' | 'search', ontologyId: number, value: string): void {
   try {
     sessionStorage.setItem(sessionKey(field, ontologyId), value)
   } catch {
@@ -374,26 +423,25 @@ function targetProperties(properties: readonly OntologyProperty[] = []): Ontolog
 }
 
 function propertyLabel(property: OntologyProperty | undefined, fallback: string): string {
-  return property?.displayName || property?.name || fallback
+  return property?.display_name || property?.name || fallback
 }
 
+/** 照参考 mappingTargetId：本地绑定优先，其次后端解析结果（见 routes/ontology/mapping-target.ts）。 */
 export function resolveMappingTargetId(mapping: OntologyMapping, objectTypes: readonly ObjectType[]): string | null {
-  if (mapping.targetObjectTypeId) return mapping.targetObjectTypeId
-  const byName = objectTypes.find((type) => type.name === mapping.entityClass)
-  return byName?.id ?? null
+  return mappingTargetId(mapping, objectTypes)
 }
 
 export function linkMappingForType(
   type: LinkType,
   mappings: readonly OntologyLinkMapping[],
 ): OntologyLinkMapping | undefined {
-  return mappings.find((mapping) => mapping.linkTypeId === type.id)
-    ?? mappings.find((mapping) => mapping.relationType === type.name || mapping.relationType === type.displayName)
+  return mappings.find((mapping) => mapping.link_type_id === type.id)
+    ?? mappings.find((mapping) => mapping.relation_type === type.name || mapping.relation_type === type.display_name)
 }
 
 export function resolveRowStatus(
   mappingExists: boolean,
-  datasetIds: string[],
+  datasetIds: number[],
   datasets: MappingDataset[],
   mappedFields: number,
   totalFields: number,
@@ -429,9 +477,9 @@ export function buildRows(input: RowBuildInput): RowBuildResult {
 
   const objectRows = input.objectTypes.map((type): MappingRow => {
     const mapping = input.mappings.find((candidate) => resolveMappingTargetId(candidate, input.objectTypes) === type.id)
-    const fields = userFieldMapping(mapping?.fieldMapping)
+    const fields = userFieldMapping(mapping?.field_mapping)
     const properties = targetProperties(type.properties)
-    const datasetIds = mapping?.curatedDatasetId ? [mapping.curatedDatasetId] : []
+    const datasetIds = mapping?.curated_dataset_id ? [mapping.curated_dataset_id] : []
     const datasets = datasetIds.map((id) => datasetById.get(id)).filter((item): item is MappingDataset => Boolean(item))
     const columns = datasets.flatMap((dataset) => dataset.columns)
     const fieldPairs = Object.entries(fields).map(([propertyName, columnName]): FieldPair => {
@@ -451,15 +499,15 @@ export function buildRows(input: RowBuildInput): RowBuildResult {
       .map((property) => propertyLabel(property, property.name))
     const instanceCount = input.objectCounts.get(type.id) ?? 0
     const mappingExists = Boolean(mapping)
-    const appliedVersionByDataset: Record<string, string | null> = {}
-    if (mapping?.curatedDatasetId) appliedVersionByDataset[mapping.curatedDatasetId] = appliedDatasetVersionId(mapping.fieldMapping)
+    const appliedVersionByDataset: Record<number, number | null> = {}
+    if (mapping?.curated_dataset_id) appliedVersionByDataset[mapping.curated_dataset_id] = appliedDatasetVersionId(mapping.field_mapping)
 
     return {
       key: `object:${type.id}`,
       mappingId: mapping?.id ?? null,
       selection: { kind: 'object', id: type.id },
       kind: 'object',
-      name: type.displayName || type.name,
+      name: type.display_name || type.name,
       technicalName: type.name,
       datasets,
       datasetIds,
@@ -478,16 +526,16 @@ export function buildRows(input: RowBuildInput): RowBuildResult {
     const mapping = linkMappingForType(type, input.linkMappings)
     const properties = targetProperties(type.properties)
     const datasetIds = [...new Set([
-      mapping?.edgeDatasetId,
-      mapping?.srcDatasetId,
-      mapping?.tgtDatasetId,
-    ].filter((id): id is string => Boolean(id)))]
+      mapping?.edge_dataset_id,
+      mapping?.src_dataset_id,
+      mapping?.tgt_dataset_id,
+    ].filter((id): id is number => Boolean(id)))]
     const datasets = datasetIds.map((id) => datasetById.get(id)).filter((item): item is MappingDataset => Boolean(item))
     const columns = datasets.flatMap((dataset) => dataset.columns)
     const fieldPairs: FieldPair[] = []
-    if (mapping?.srcKey) fieldPairs.push({ source: mapping.srcKey, target: '源对象关联键' })
-    if (mapping?.tgtKey) fieldPairs.push({ source: mapping.tgtKey, target: '目标对象关联键' })
-    for (const [propertyName, columnName] of Object.entries(userFieldMapping(mapping?.fieldMapping))) {
+    if (mapping?.src_key) fieldPairs.push({ source: mapping.src_key, target: '源对象关联键' })
+    if (mapping?.tgt_key) fieldPairs.push({ source: mapping.tgt_key, target: '目标对象关联键' })
+    for (const [propertyName, columnName] of Object.entries(userFieldMapping(mapping?.field_mapping))) {
       const sourceColumn = columns.find((column) => column.name === columnName)
       const targetProperty = properties.find((property) => property.name === propertyName || property.id === propertyName)
       fieldPairs.push({
@@ -498,10 +546,10 @@ export function buildRows(input: RowBuildInput): RowBuildResult {
         compatible: sourceColumn && targetProperty ? typesCompatible(sourceColumn.type, targetProperty.type) : undefined,
       })
     }
-    const mappedNames = new Set(Object.keys(userFieldMapping(mapping?.fieldMapping)))
+    const mappedNames = new Set(Object.keys(userFieldMapping(mapping?.field_mapping)))
     const missingFields = [
-      ...(!mapping?.srcKey ? ['源对象关联键'] : []),
-      ...(!mapping?.tgtKey ? ['目标对象关联键'] : []),
+      ...(!mapping?.src_key ? ['源对象关联键'] : []),
+      ...(!mapping?.tgt_key ? ['目标对象关联键'] : []),
       ...properties
         .filter((property) => !mappedNames.has(property.name) && !mappedNames.has(property.id))
         .map((property) => propertyLabel(property, property.name)),
@@ -509,15 +557,20 @@ export function buildRows(input: RowBuildInput): RowBuildResult {
     const instanceCount = input.linkCounts.get(type.id) ?? 0
     const mappingExists = Boolean(mapping)
     const totalFields = properties.length + 2
-    const appliedVersionByDataset: Record<string, string | null> = {}
-    for (const datasetId of datasetIds) appliedVersionByDataset[datasetId] = null
+    const roles: LinkDatasetRoles = {
+      srcDatasetId: mapping?.src_dataset_id,
+      tgtDatasetId: mapping?.tgt_dataset_id,
+      edgeDatasetId: mapping?.edge_dataset_id,
+    }
+    const appliedVersionByDataset: Record<number, number | null> = {}
+    for (const datasetId of datasetIds) appliedVersionByDataset[datasetId] = appliedLinkVersionId(mapping?.field_mapping, roles, datasetId)
 
     return {
       key: `relation:${type.id}`,
       mappingId: mapping?.id ?? null,
       selection: { kind: 'relation', id: type.id },
       kind: 'relation',
-      name: type.displayName || type.name,
+      name: type.display_name || type.name,
       technicalName: type.name,
       datasets,
       datasetIds,
@@ -568,7 +621,7 @@ const ISSUE_ORDER: readonly MappingRowStatus[] = ['unmapped', 'missing-source', 
 export function summarize(rows: readonly MappingRow[]): MappingSummary {
   const mappedFields = rows.reduce((sum, row) => sum + row.mappedFields, 0)
   const totalFields = rows.reduce((sum, row) => sum + row.totalFields, 0)
-  const datasets = new Map<string, MappingDataset>()
+  const datasets = new Map<number, MappingDataset>()
   for (const row of rows) {
     for (const dataset of row.datasets) datasets.set(dataset.id, dataset)
   }
@@ -595,6 +648,59 @@ export function summarize(rows: readonly MappingRow[]): MappingSummary {
     issueCounts,
     allHealthy: issueRows.length === 0 && reviewIssueCount === 0,
   }
+}
+
+export interface ReadinessView {
+  /** ready：全部可用；review：链路都通，只有来源数据集审核异常；issue：有本体元素需要处理。 */
+  state: 'ready' | 'review' | 'issue'
+  title: string
+  /** 各状态计数，只有 issue 时有；另两种的参考副行是释义句，按「少副文字」不放。 */
+  detail: string
+}
+
+/** 汇总区的结论：照参考分三种口径，只有审核异常时单独成句。 */
+export function readinessView(summary: MappingSummary): ReadinessView {
+  if (summary.allHealthy) {
+    return {
+      state: 'ready',
+      title: '当前数据链路可用',
+      detail: '',
+    }
+  }
+  if (summary.issueRows.length === 0) {
+    return {
+      state: 'review',
+      title: `数据链路已连通，但 ${summary.reviewIssueCount} 个来源数据集审核状态异常`,
+      detail: '',
+    }
+  }
+  return {
+    state: 'issue',
+    title: `${summary.issueRows.length} 个本体元素需要处理`,
+    detail: [
+      ...summary.issueCounts.map((item) => `${item.label} ${item.count}`),
+      ...(summary.reviewIssueCount > 0 ? [`审核异常 ${summary.reviewIssueCount}`] : []),
+    ].join(' · '),
+  }
+}
+
+/** 清单里的字段连接进度：本体字段总数为 0 时照参考画满。 */
+export function fieldPercent(row: Pick<MappingRow, 'mappedFields' | 'totalFields'>): number {
+  return row.totalFields ? Math.min(100, Math.round((row.mappedFields / row.totalFields) * 100)) : 100
+}
+
+/** 重新灌入的结果，照参考留在血缘弹窗里显示。 */
+export interface ReconcileFeedback {
+  mappingId: string
+  tone: 'success' | 'error'
+  message: string
+}
+
+/** 重新灌入成功后留在弹窗里的结果句。 */
+export function reconcileSuccessMessage(result: MappingApplyResult): string {
+  const evaluated = result.sentinel_dispatch?.evaluated ?? 0
+  const fired = result.sentinel_dispatch?.fired ?? 0
+  return `灌入完成：对象实例 ${result.total_entities ?? 0} 条、关系实例 ${result.total_relations ?? 0} 条已更新；哨兵评估 ${evaluated} 次、触发 ${fired} 次。`
 }
 
 // ---------- 链路全景 ----------
@@ -642,13 +748,13 @@ export function buildChainModel(rows: readonly MappingRow[]): ChainModel {
 }
 
 export type ChainNodeClick =
-  | { type: 'preview-dataset'; id: string }
+  | { type: 'preview-dataset'; id: number }
   | { type: 'select-element'; key: string }
   | null
 
 export function resolveChainNodeClick(node: { id?: string; kind?: string } | undefined): ChainNodeClick {
   if (!node?.id || !node.kind) return null
-  if (node.kind === 'dataset') return { type: 'preview-dataset', id: node.id.replace(/^dataset:/, '') }
+  if (node.kind === 'dataset') return { type: 'preview-dataset', id: Number(node.id.replace(/^dataset:/, '')) }
   if (node.kind === 'object' || node.kind === 'relation') return { type: 'select-element', key: node.id }
   return null
 }
@@ -693,4 +799,48 @@ export function layoutChain(model: ChainModel, options: ChainLayoutOptions): Cha
   place(datasets, 0)
   place(elements, 1)
   return { positions, height: headerHeight + stack(tallest) }
+}
+
+/** 两列列头上的数量：来源数据资产数、本体元素数。 */
+export function chainColumnCounts(model: ChainModel): { datasets: number; elements: number } {
+  const datasets = model.nodes.filter((node) => node.kind === 'dataset').length
+  return { datasets, elements: model.nodes.length - datasets }
+}
+
+// ---------- 全景节点拖拽位置（localStorage，按本体隔离） ----------
+
+export type ChainPositions = Record<string, { x: number; y: number }>
+
+function chainPositionsKey(ontologyId: number): string {
+  return `onto:mapping-chain-positions:${ontologyId}`
+}
+
+/** 只留下坐标是有限数字的条目，存储被改坏时不让节点飞出画布。 */
+export function sanitizeChainPositions(value: unknown): ChainPositions {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const result: ChainPositions = {}
+  for (const [id, point] of Object.entries(value as Record<string, unknown>)) {
+    if (!point || typeof point !== 'object') continue
+    const { x, y } = point as { x?: unknown; y?: unknown }
+    if (typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)) result[id] = { x, y }
+  }
+  return result
+}
+
+/** 读写都容错：隐私模式或存储写满时退回自动布局，不影响使用。 */
+export function readChainPositions(ontologyId: number): ChainPositions {
+  try {
+    const raw = localStorage.getItem(chainPositionsKey(ontologyId))
+    return raw ? sanitizeChainPositions(JSON.parse(raw)) : {}
+  } catch {
+    return {}
+  }
+}
+
+export function writeChainPositions(ontologyId: number, positions: ChainPositions): void {
+  try {
+    localStorage.setItem(chainPositionsKey(ontologyId), JSON.stringify(positions))
+  } catch {
+    // 存不下不影响使用
+  }
 }

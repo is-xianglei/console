@@ -20,7 +20,7 @@ import { edgeHandleSides, parallelOffsets, type NodeBox } from '../../edges'
 import type { GraphWorkspaceStore } from '../../store'
 import { NODE_WIDTH, estimateNodeSize } from '../../types'
 import type { ElementRef } from '../../model'
-import { CARDINALITY_LABEL, NODE_PROPERTY_LIMIT, PROPERTY_TYPE_LABEL, type LinkEdgeData, type ObjectNodeData } from '../../types'
+import { CARDINALITY_LABEL, NODE_PROPERTY_LIMIT, type LinkEdgeData, type ObjectNodeData } from '../../types'
 import ObjectNode from '../object-node/index.vue'
 import LinkEdge from '../link-edge/index.vue'
 
@@ -31,6 +31,7 @@ const emit = defineEmits<{
   connect: [payload: { source: string; target: string }]
   startLink: [sourceId: string]
   browseInstances: [objectTypeId: string]
+  requestDelete: [ref: ElementRef]
 }>()
 
 const store = props.workspace
@@ -70,15 +71,15 @@ function buildNodes(): Node<ObjectNodeData, 'object'>[] {
     const rows = item.properties.slice(0, NODE_PROPERTY_LIMIT).map((property) => ({
       id: property.id,
       name: property.name,
-      label: property.displayName || property.name,
-      type: PROPERTY_TYPE_LABEL[property.type],
+      label: property.display_name || property.name,
+      type: property.type,
       required: property.required,
-      primary: property.name === item.primaryKey,
+      primary: property.name === item.primary_key,
       computed: property.source === 'computed',
     }))
     const related = actions
-      .filter((action) => action.objectTypeId === item.id)
-      .map((action) => ({ id: action.id, label: action.displayName || action.name, requiresApproval: action.requiresApproval }))
+      .filter((action) => action.object_type_id === item.id)
+      .map((action) => ({ id: action.id, label: action.display_name || action.name, requiresApproval: action.requires_approval }))
     const selected = store.selection.value?.kind === 'object' && store.selection.value.id === item.id
     const size = estimateNodeSize(item.properties.length, related.length)
     return {
@@ -89,7 +90,7 @@ function buildNodes(): Node<ObjectNodeData, 'object'>[] {
       initialHeight: size.height,
       selected,
       data: {
-        title: item.displayName || item.name,
+        title: item.display_name || item.name,
         name: item.name,
         icon: item.icon,
         color: item.color,
@@ -104,25 +105,25 @@ function buildNodes(): Node<ObjectNodeData, 'object'>[] {
 function buildEdges(baseNodes: NodeBox[]): Edge<LinkEdgeData, 'link'>[] {
   const links = store.structure.value.linkTypes
   const offsets = parallelOffsets(
-    links.map((item) => ({ id: item.id, source: item.sourceObjectTypeId, target: item.targetObjectTypeId })),
+    links.map((item) => ({ id: item.id, source: item.source_object_type_id, target: item.target_object_type_id })),
   )
   const byId = new Map(baseNodes.map((node) => [node.id, node]))
   return links.map((item) => {
-    const source = byId.get(item.sourceObjectTypeId)
-    const target = byId.get(item.targetObjectTypeId)
+    const source = byId.get(item.source_object_type_id)
+    const target = byId.get(item.target_object_type_id)
     const [sourceSide, targetSide] = source && target ? edgeHandleSides(source, target) : ['right', 'left']
     const selected = store.selection.value?.kind === 'link' && store.selection.value.id === item.id
     return {
       id: item.id,
       type: 'link',
-      source: item.sourceObjectTypeId,
-      target: item.targetObjectTypeId,
+      source: item.source_object_type_id,
+      target: item.target_object_type_id,
       sourceHandle: `source-${sourceSide}`,
       targetHandle: `target-${targetSide}`,
       selected,
-      label: `${item.displayName || item.name}  ${CARDINALITY_LABEL[item.cardinality] ?? ''}`.trim(),
+      label: `${item.display_name || item.name}  ${CARDINALITY_LABEL[item.cardinality] ?? ''}`.trim(),
       markerEnd: MarkerType.ArrowClosed,
-      data: { label: item.displayName || item.name, offset: offsets.get(item.id) ?? 0 },
+      data: { label: item.display_name || item.name, offset: offsets.get(item.id) ?? 0 },
     }
   })
 }
@@ -158,11 +159,28 @@ watch(
 
 // 换版本/重新加载后重新贴合视口
 watch(
-  () => store.workspace.value?.versionId,
+  () => store.workspace.value?.version_id,
   () => {
     fitted = false
   },
 )
+
+/**
+ * 节点或边的集合一变（新建、删除、撤销、导入）就贴合视口（照参考 Canvas topologyKey，延迟 80ms 等新节点渲染）。
+ * 只改属性、拖动不触发；首次加载由 onNodesInitialized 贴合。
+ */
+const topologyKey = computed(() => {
+  const current = store.structure.value
+  const nodeIds = current.objectTypes.map((item) => item.id).sort().join(',')
+  const edgeIds = current.linkTypes.map((item) => item.id).sort().join(',')
+  return `${nodeIds}|${edgeIds}`
+})
+let topologyTimer: ReturnType<typeof setTimeout> | undefined
+watch(topologyKey, () => {
+  if (!fitted) return
+  clearTimeout(topologyTimer)
+  topologyTimer = setTimeout(fitAll, 80)
+})
 
 /** 拖动节点时端点换侧：只更新连到该节点的边，且只改真正换侧的。 */
 let dragFrame = 0
@@ -191,8 +209,13 @@ function onNodeDragStop({ node }: NodeDragEvent<Node<ObjectNodeData, 'object'>>)
   store.moveNodes({ [node.id]: { x: Math.round(node.position.x), y: Math.round(node.position.y) } })
 }
 
+// 照参考：单击只选中，双击才打开定义面板；点空白只清选中，不关面板
 function onNodeClick({ node }: NodeMouseEvent<Node<ObjectNodeData, 'object'>>) {
   store.select({ kind: 'object', id: node.id })
+}
+
+function onNodeDoubleClick({ node }: NodeMouseEvent<Node<ObjectNodeData, 'object'>>) {
+  store.openEdit({ kind: 'object', id: node.id })
 }
 
 function onEdgeClick({ edge }: EdgeMouseEvent<Edge<LinkEdgeData, 'link'>>) {
@@ -200,7 +223,7 @@ function onEdgeClick({ edge }: EdgeMouseEvent<Edge<LinkEdgeData, 'link'>>) {
 }
 
 function onEdgeDoubleClick({ edge }: EdgeMouseEvent<Edge<LinkEdgeData, 'link'>>) {
-  store.select({ kind: 'link', id: edge.id })
+  store.openEdit({ kind: 'link', id: edge.id })
 }
 
 function onPaneClick() {
@@ -274,7 +297,7 @@ function focusElement(ref: ElementRef) {
   if (ref.kind === 'link') {
     const link = store.structure.value.linkTypes.find((item) => item.id === ref.id)
     if (!link) return
-    const points = [link.sourceObjectTypeId, link.targetObjectTypeId].map((id) => getInternalNode(id))
+    const points = [link.source_object_type_id, link.target_object_type_id].map((id) => getInternalNode(id))
     const centers = points.map((internal) => internal?.internals.positionAbsolute).filter((point): point is { x: number; y: number } => Boolean(point))
     if (!centers.length) return
     const x = centers.reduce((sum, point) => sum + point.x + FALLBACK_WIDTH / 2, 0) / centers.length
@@ -318,34 +341,35 @@ const menuItems = computed(() => {
   const editable = store.editable.value
   if (target.kind === 'node') {
     return [
-      { label: '编辑定义', icon: 'i-lucide-pencil', onSelect: () => store.select({ kind: 'object', id: target.id }) },
-      { label: '新建关系', icon: 'i-lucide-link', disabled: !editable, onSelect: () => emit('startLink', target.id) },
+      // 文案照参考 Canvas 右键菜单；只读态是我们多出来的，按列表的「查看…详情」
+      { label: editable ? '编辑对象' : '查看对象详情', icon: editable ? 'i-lucide-pencil' : 'i-lucide-eye', onSelect: () => store.openEdit({ kind: 'object', id: target.id }) },
+      { label: '创建关系', icon: 'i-lucide-link', disabled: !editable, onSelect: () => emit('startLink', target.id) },
       {
-        label: '浏览实例',
+        label: '浏览实例数据',
         icon: 'i-lucide-table',
-        disabled: !store.isRuntime.value,
+        // 和运行时菜单一致：各阶段都能打开，不可浏览的阶段由面板显示「仅查看」
         onSelect: () => emit('browseInstances', target.id),
       },
       { label: '居中显示', icon: 'i-lucide-crosshair', onSelect: () => focusElement({ kind: 'object', id: target.id }) },
-      { label: '删除…', icon: 'i-lucide-trash-2', color: 'error' as const, disabled: !editable, onSelect: () => store.deleteElement({ kind: 'object', id: target.id }) },
+      { label: '删除…', icon: 'i-lucide-trash-2', color: 'error' as const, disabled: !editable, onSelect: () => emit('requestDelete', { kind: 'object', id: target.id }) },
     ]
   }
   if (target.kind === 'edge') {
     return [
-      { label: '编辑定义', icon: 'i-lucide-pencil', onSelect: () => store.select({ kind: 'link', id: target.id }) },
+      { label: editable ? '编辑关系' : '查看关系详情', icon: editable ? 'i-lucide-pencil' : 'i-lucide-eye', onSelect: () => store.openEdit({ kind: 'link', id: target.id }) },
       { label: '居中显示', icon: 'i-lucide-crosshair', onSelect: () => focusElement({ kind: 'link', id: target.id }) },
-      { label: '删除…', icon: 'i-lucide-trash-2', color: 'error' as const, disabled: !editable, onSelect: () => store.deleteElement({ kind: 'link', id: target.id }) },
+      { label: '删除…', icon: 'i-lucide-trash-2', color: 'error' as const, disabled: !editable, onSelect: () => emit('requestDelete', { kind: 'link', id: target.id }) },
     ]
   }
   return [
     {
-      label: '在此新建对象',
+      label: '在此创建对象',
       icon: 'i-lucide-box',
       disabled: !editable,
       onSelect: () => {
         if (target.kind !== 'pane') return
-        const position = screenToFlowPosition({ x: target.x, y: target.y })
-        store.addObject({ x: Math.round(position.x), y: Math.round(position.y) })
+        // 打开创建表单，应用后落在右键点击的位置（照参考 Canvas 的 pendingNodePosition）
+        store.openCreate('object', screenToFlowPosition({ x: target.x, y: target.y }))
       },
     },
     { label: '自动布局', icon: 'i-lucide-layout-grid', onSelect: () => store.autoLayout('dagre', 'LR') },
@@ -353,7 +377,10 @@ const menuItems = computed(() => {
   ]
 })
 
-onBeforeUnmount(() => cancelAnimationFrame(dragFrame))
+onBeforeUnmount(() => {
+  cancelAnimationFrame(dragFrame)
+  clearTimeout(topologyTimer)
+})
 
 defineExpose({ focusElement, fitAll })
 </script>
@@ -382,6 +409,7 @@ defineExpose({ focusElement, fitAll })
           :pro-options="{ hideAttribution: true }"
           @connect="onConnect"
           @node-click="onNodeClick"
+          @node-double-click="onNodeDoubleClick"
           @node-drag="onNodeDrag"
           @node-drag-stop="onNodeDragStop"
           @node-context-menu="onNodeContextMenu"
@@ -402,8 +430,8 @@ defineExpose({ focusElement, fitAll })
     <div v-if="store.structure.value.objectTypes.length === 0" :class="$style.empty">
       <div :class="$style.emptyCard">
         <i :class="[$style.emptyIcon, 'icon icon-box']" />
-        <p :class="$style.emptyText">{{ store.editable.value ? '还没有对象，先建一个对象再连线' : '该版本没有对象' }}</p>
-        <UButton v-if="store.editable.value" label="新建对象" @click="store.addObject()" />
+        <p :class="$style.emptyText">{{ store.editable.value ? '从第一个对象开始' : '暂无模型结构可展示' }}</p>
+        <UButton v-if="store.editable.value" icon="i-lucide-plus" label="创建对象" @click="store.openCreate('object')" />
       </div>
     </div>
   </div>

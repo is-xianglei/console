@@ -62,3 +62,19 @@
   height: 44px;
   border-radius: var(--radius-md);
 }
+.importText {
+  width: 100%;
+}
+.importText :global(textarea) {
+  font-family: var(--font-code);
+  font-size: var(--fs-sm);
+  resize: none;
+}
+.importError {
+  margin: var(--space-xs) 0 0;
+  color: var(--status-error);
+  font-size: var(--fs-xs);
+}
+.spacer {
+  flex: 1;
+}

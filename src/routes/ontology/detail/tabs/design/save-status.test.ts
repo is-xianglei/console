@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/http'
-import { classifySaveError, saveStatusLabel } from './save-status'
+import { classifySaveError, saveErrorLabel, saveErrorTitle, saveStatusLabel } from './save-status'
 
 describe('saveStatusLabel', () => {
   it('倒计时按整秒展示，最少 1 秒', () => {
@@ -60,5 +60,26 @@ describe('classifySaveError', () => {
     expect(result.reason).toBe('Failed to fetch')
     expect(result.permanent).toBe(false)
     expect(classifySaveError(undefined).reason).toBe('布局保存失败')
+  })
+})
+
+describe('saveErrorLabel / saveErrorTitle', () => {
+  it('版本不存在的 404：状态条提示发布版本已更新', () => {
+    const error = classifySaveError(new ApiError('版本不存在或已删除', 'version_not_found', 404))
+    expect(saveErrorLabel(error)).toBe('保存失败：发布版本已更新，已刷新')
+    expect(saveErrorTitle(error)).toBe('保存失败（404）：版本不存在或已删除 · version_not_found')
+  })
+
+  it('其余失败显示原因，悬停带状态码', () => {
+    const error = classifySaveError(new ApiError('无权限', 'forbidden', 403))
+    expect(saveErrorLabel(error)).toBe('保存失败：无权限')
+    expect(saveErrorTitle(error)).toBe('保存失败（403）：无权限 · forbidden')
+    const offline = classifySaveError(new TypeError('Failed to fetch'))
+    expect(saveErrorTitle(offline)).toBe('保存失败：Failed to fetch')
+  })
+
+  it('本体不存在的 404 不算发布更新', () => {
+    const error = classifySaveError(new ApiError('本体不存在或已删除', 'ontology_not_found', 404))
+    expect(saveErrorLabel(error)).toBe('保存失败：本体不存在或已删除')
   })
 })

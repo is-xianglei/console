@@ -17,7 +17,7 @@ const {
 const day = (date: string, fired: number, error: number, success: number, failed: number): RuntimeDay => ({
   date,
   firings: { fired, error },
-  actionRuns: { success, failed },
+  action_runs: { success, failed },
 })
 
 const days = [day('2026-11-25', 3, 1, 5, 0), day('2026-11-26', 0, 0, 2, 1), day('2026-11-27', 4, 0, 0, 0)]
@@ -27,12 +27,12 @@ describe('buildKpiSparkSeries', () => {
     const series = buildKpiSparkSeries({
       daily7d: days,
       logs: [
-        { status: 'approved', executedAt: '2026-11-24T23:00:00Z', decidedAt: '2026-11-25T02:00:00Z' },
-        { status: 'rejected', executedAt: '2026-11-25T08:00:00Z' },
-        { status: 'approved', decidedAt: '2026-11-27T01:00:00Z' },
-        { status: 'approved', decidedAt: '2026-11-27T01:00:00Z', dryRun: true },
-        { status: 'success', executedAt: '2026-11-26T01:00:00Z' },
-        { status: 'approved', decidedAt: '2026-11-01T01:00:00Z' },
+        { status: 'approved', executed_at: '2026-11-24T23:00:00Z', decided_at: '2026-11-25T02:00:00Z' },
+        { status: 'rejected', executed_at: '2026-11-25T08:00:00Z' },
+        { status: 'approved', decided_at: '2026-11-27T01:00:00Z' },
+        { status: 'approved', decided_at: '2026-11-27T01:00:00Z', dry_run: true },
+        { status: 'success', executed_at: '2026-11-26T01:00:00Z' },
+        { status: 'approved', decided_at: '2026-11-01T01:00:00Z' },
       ],
     })
     expect(series.dates).toEqual(['2026-11-25', '2026-11-26', '2026-11-27'])
@@ -55,8 +55,8 @@ describe('迷你图', () => {
   })
 
   it('读屏说明逐日列出数值', () => {
-    expect(describeSpark(['2026-11-25', '2026-11-26'], [0.5, null], 'rate')).toBe('11/25 50%，11/26 —')
-    expect(describeSpark(['2026-11-25'], [3], 'count')).toBe('11/25 3')
+    expect(describeSpark(['2026-11-25', '2026-11-26'], [0.5, null], 'rate')).toBe('11-25 50%，11-26 —')
+    expect(describeSpark(['2026-11-25'], [3], 'count')).toBe('11-25 3')
   })
 })
 

@@ -177,6 +177,27 @@ function envelopeError(body: Record<string, unknown>, status: number): ApiError 
  * 失败时响应是统一外壳的 JSON,解析后抛 ApiError;只走 Authorization 头,不在 query 里带 token。
  */
 export async function requestBlob(path: string, init?: ConsoleRequestInit): Promise<Blob> {
+  return (await requestFile(path, init)).blob
+}
+
+/** 从 Content-Disposition 取文件名:优先 RFC 5987 的 filename*=UTF-8''…,其次 filename="…"。 */
+function fileNameOf(disposition: string | null): string | null {
+  if (!disposition) return null
+  const encoded = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(disposition)
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim())
+    } catch {
+      // 编码异常时回落到普通 filename
+    }
+  }
+  const plain = /filename\s*=\s*"([^"]*)"|filename\s*=\s*([^;]+)/.exec(disposition)
+  const name = plain?.[1] ?? plain?.[2]?.trim()
+  return name || null
+}
+
+/** 同 requestBlob,另外带回响应头里的文件名(没有时为 null),供页面按服务端命名保存。 */
+export async function requestFile(path: string, init?: ConsoleRequestInit): Promise<{ blob: Blob; fileName: string | null }> {
   const headers: Record<string, string> = {}
   const token = localStorage.getItem('auth_token')
   if (token) headers['Authorization'] = `Bearer ${token}`
@@ -200,7 +221,7 @@ export async function requestBlob(path: string, init?: ConsoleRequestInit): Prom
     throw new ApiError(`网络请求失败: ${(e as Error).message}`, 'NETWORK_ERROR', 0)
   }
 
-  if (resp.ok) return resp.blob()
+  if (resp.ok) return { blob: await resp.blob(), fileName: fileNameOf(resp.headers.get('Content-Disposition')) }
 
   let body: Partial<ApiResponse<unknown>> | null = null
   try {

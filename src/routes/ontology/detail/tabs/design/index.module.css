@@ -21,7 +21,7 @@
 }
 
 .skeletonLevel {
-  width: 176px;
+  width: 208px;
   height: 28px;
   border-radius: var(--radius-control);
 }
@@ -33,7 +33,7 @@
 }
 
 .skeletonPicker {
-  width: 180px;
+  width: 224px;
   height: 28px;
   border-radius: var(--radius-control);
 }

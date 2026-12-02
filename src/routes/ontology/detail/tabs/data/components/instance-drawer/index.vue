@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import * as instancesApi from '@/http/ontology/instances'
 import type { CatalogObjectType, InstanceFact, ObjectRow } from '@/interfaces/ontology/model'
 import InstanceValue from '../instance-value/index.vue'
+import SourceChip from '../source-chip/index.vue'
 import { cellValue, hasMorePages, typeLabel, type DataColumn } from '../../instance-browser'
 import {
   columnDisplayLabel,
@@ -12,14 +13,13 @@ import {
   instanceFactKindLabel,
   instanceFactSourceLabel,
   instanceLabel,
-  instanceSourceLabel,
 } from '../../instance-format'
 
 /** 实例详情：完整属性值 + 属性级事实历史（时间倒序，按页加载）。只读。 */
 defineOptions({ name: 'InstanceDrawer' })
 
 const props = defineProps<{
-  ontologyId: string
+  ontologyId: number
   objectType: CatalogObjectType | null
   columns: DataColumn[]
   row: ObjectRow | null
@@ -36,7 +36,7 @@ const hasMore = ref(false)
 let factsToken = 0
 
 const title = computed(() => (props.row ? instanceLabel(props.row, props.objectType) : ''))
-const description = computed(() => (props.objectType ? typeLabel(props.objectType) : '对象实例'))
+const description = computed(() => `${props.objectType ? typeLabel(props.objectType) : '对象实例'} · 实例详情`)
 
 async function loadFacts(reset: boolean) {
   const row = props.row
@@ -77,24 +77,24 @@ watch(() => (open.value ? props.row?.id : null), (id) => {
           <h3 :class="$style.groupTitle">基本信息</h3>
           <dl :class="$style.rows">
             <div :class="$style.row">
-              <dt>实例 ID</dt>
-              <dd :class="$style.code">{{ row.id }}</dd>
+              <dt>主键</dt>
+              <dd :class="$style.code">{{ row.primary_key_value || row.id }}</dd>
             </div>
             <div :class="$style.row">
               <dt>外部 ID</dt>
-              <dd :class="$style.code">{{ row.externalId || '—' }}</dd>
+              <dd :class="$style.code">{{ row.external_id || '—' }}</dd>
             </div>
             <div :class="$style.row">
               <dt>来源</dt>
-              <dd>{{ instanceSourceLabel(row.source) }}</dd>
+              <dd><SourceChip :source="row.source" /></dd>
             </div>
             <div :class="$style.row">
               <dt>创建时间</dt>
-              <dd :class="$style.time">{{ formatInstanceDateTime(row.createdAt) }}</dd>
+              <dd :class="$style.time">{{ formatInstanceDateTime(row.created_at) }}</dd>
             </div>
             <div :class="$style.row">
               <dt>更新时间</dt>
-              <dd :class="$style.time">{{ formatInstanceDateTime(row.updatedAt) }}</dd>
+              <dd :class="$style.time">{{ formatInstanceDateTime(row.updated_at) }}</dd>
             </div>
           </dl>
         </section>
@@ -105,10 +105,7 @@ watch(() => (open.value ? props.row?.id : null), (id) => {
             <div v-for="column in columns" :key="column.name" :class="[$style.row, $style.propertyRow]">
               <dt>
                 {{ column.label }}
-                <UTooltip v-if="column.computed" text="派生属性">
-                  <UIcon name="i-lucide-sigma" :class="$style.marker" />
-                </UTooltip>
-                <span v-if="column.computed" class="sr-only">派生属性</span>
+                <span v-if="column.computed" :class="$style.derived">派生</span>
               </dt>
               <dd><InstanceValue :value="cellValue(row, column)" :type="column.type" wrap /></dd>
             </div>
@@ -136,23 +133,24 @@ watch(() => (open.value ? props.row?.id : null), (id) => {
               <li v-for="fact in facts" :key="fact.id" :class="$style.fact">
                 <div :class="$style.factHead">
                   <span :class="$style.factKind">{{ instanceFactKindLabel(fact.kind) }}</span>
-                  <time :class="$style.time" :datetime="fact.recordedAt">{{ formatInstanceDateTime(fact.recordedAt) }}</time>
+                  <time :class="$style.time" :datetime="fact.recorded_at">{{ formatInstanceDateTime(fact.recorded_at) }}</time>
                 </div>
                 <p :class="$style.factBody">
                   <template v-if="instanceFactBodyText(fact)">{{ instanceFactBodyText(fact) }}</template>
                   <template v-else>
-                    <span :class="$style.factProperty" :title="fact.propertyName">{{ columnDisplayLabel(fact.propertyName, columns) }}</span>
+                    <span :class="$style.factProperty" :title="fact.property_name">{{ columnDisplayLabel(fact.property_name, columns) }}</span>
                     →
-                    {{ fact.present === false ? '已移除' : factValueText(fact.value) }}
+                    {{ fact.present === false ? '—（已删除）' : factValueText(fact.value) }}
                   </template>
                 </p>
-                <p :class="$style.factSource" :title="fact.source">{{ instanceFactSourceLabel(fact.source) }}</p>
+                <p :class="$style.factSource" :title="fact.source">来源：{{ instanceFactSourceLabel(fact.source) }}</p>
               </li>
             </ol>
             <p v-if="factsError" :class="$style.inlineError" role="alert">{{ factsError }}</p>
             <UButton
               v-if="hasMore || factsError"
-              :label="factsError ? '重试' : '加载更多'"
+              :label="factsError ? '重试' : factsLoading ? '正在加载…' : `加载更多（已显示 ${facts.length} 条）`"
+              :icon="factsLoading ? undefined : factsError ? 'i-lucide-refresh-cw' : 'i-lucide-chevron-down'"
               :loading="factsLoading"
               color="neutral"
               variant="outline"

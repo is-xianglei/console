@@ -25,7 +25,9 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   /** 详情加载失败的提示；非空时不渲染表单、禁用提交。 */
   loadError?: string
-}>(), { dirty: false, saving: false, loading: false, loadError: '' })
+  /** 必填项未填时禁用提交（缺省不禁用，提交时再由表单校验报错）。 */
+  submitDisabled?: boolean
+}>(), { dirty: false, saving: false, loading: false, loadError: '', submitDisabled: false })
 
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 
@@ -83,7 +85,7 @@ function confirmDiscard() {
         icon="i-lucide-save"
         :label="props.submitLabel"
         :loading="props.saving"
-        :disabled="props.loading || Boolean(props.loadError)"
+        :disabled="props.loading || Boolean(props.loadError) || props.submitDisabled"
       />
     </template>
   </UModal>

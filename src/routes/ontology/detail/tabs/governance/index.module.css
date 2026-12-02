@@ -1,5 +1,7 @@
+/* 撑满标签剩余高度，多出来的高度给最下面的事实流 */
 .page {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: var(--space-xl);
   min-width: 0;
@@ -24,7 +26,15 @@
 }
 
 .syncState {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--text-secondary);
+}
+
+.syncIcon {
+  flex-shrink: 0;
+  font-size: 13px;
 }
 
 .syncDivider {

@@ -8,7 +8,7 @@ defineProps<NodeProps<Node<ChainNodeData, 'chain'>>>()
 
 const ICON = {
   dataset: 'i-lucide-database',
-  object: 'i-lucide-box',
+  object: 'i-lucide-boxes',
   relation: 'i-lucide-git-branch',
 } as const
 </script>
@@ -16,19 +16,15 @@ const ICON = {
 <template>
   <div
     :class="[$style.card, data.dimmed && $style.dimmed, data.highlighted && $style.hot]"
-    :data-tone="data.tone"
+    :data-kind="data.kind"
   >
     <Handle type="target" :position="Position.Left" :class="$style.handle" />
     <span :class="$style.icon"><UIcon :name="ICON[data.kind]" /></span>
     <span :class="$style.text">
-      <span :class="$style.head">
-        <b :title="data.title">{{ data.title }}</b>
-        <span v-if="data.badge" :class="$style.badge">
-          <i :class="$style.dot" aria-hidden="true"></i>{{ data.badge }}
-        </span>
-      </span>
+      <b :title="data.title">{{ data.title }}</b>
       <small v-if="data.sub" :title="data.sub">{{ data.sub }}</small>
     </span>
+    <em v-if="data.badge" :class="$style.badge" :data-tone="data.tone">{{ data.badge }}</em>
     <Handle type="source" :position="Position.Right" :class="$style.handle" />
   </div>
 </template>

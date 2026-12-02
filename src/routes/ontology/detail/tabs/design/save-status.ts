@@ -48,3 +48,21 @@ export function classifySaveError(error: unknown): SaveErrorClassification {
     && status !== 408 && status !== 409 && status !== 429
   return { status, code, reason, permanent, discard: status === 422, reload: status === 404 }
 }
+
+/** 404 且是版本不存在：保存时发布版本已被换掉，画布已在后台换成新发布。 */
+export function isReleaseReplaced(error: Pick<SaveErrorClassification, 'status' | 'code'> | null): boolean {
+  return error?.status === 404 && error.code === 'version_not_found'
+}
+
+/** 状态条上的失败文案（不含「点击重试」）。 */
+export function saveErrorLabel(error: SaveErrorClassification | null): string {
+  if (!error) return '保存失败：未知原因'
+  return `保存失败：${isReleaseReplaced(error) ? '发布版本已更新，已刷新' : error.reason || '未知原因'}`
+}
+
+/** 悬停提示：带状态码与错误码的完整原因。 */
+export function saveErrorTitle(error: SaveErrorClassification | null): string {
+  if (!error) return '布局保存失败'
+  const head = error.status === undefined ? `保存失败：${error.reason}` : `保存失败（${error.status}）：${error.reason}`
+  return error.code ? `${head} · ${error.code}` : head
+}

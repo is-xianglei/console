@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/vue'
-import { CHAIN_NODE_HEIGHT, CHAIN_NODE_WIDTH, type ChainNodeKind } from '../../chain-model'
+import { CHAIN_NODE_HEIGHT, CHAIN_NODE_WIDTH, type ChainNodeKind, type ChainTone } from '../../chain-model'
 import { formatCount } from '../../format'
 import type { ChainFlowNodeData } from './types'
 
@@ -9,15 +9,22 @@ defineOptions({ name: 'GovernanceChainNode', inheritAttrs: false })
 
 const props = defineProps<NodeProps<Node<ChainFlowNodeData, 'chain'>>>()
 
+// 图标照参考 ChainPanorama 的 KIND_ICON
 const ICONS: Record<ChainNodeKind, string> = {
   pipeline: 'icon-workflow',
   dataset: 'icon-database',
-  mapping: 'icon-cable',
+  mapping: 'icon-git-branch',
   instanceHub: 'icon-boxes',
-  instance: 'icon-box',
+  instance: 'icon-boxes',
   sentinel: 'icon-shield-alert',
-  pending: 'icon-hand',
+  pending: 'icon-hand-metal',
   action: 'icon-rocket',
+}
+
+const BADGE_COLOR: Record<ChainTone, 'success' | 'warning' | 'error'> = {
+  ok: 'success',
+  warn: 'warning',
+  danger: 'error',
 }
 
 const item = computed(() => props.data.node)
@@ -45,16 +52,12 @@ const size = { width: `${CHAIN_NODE_WIDTH}px`, height: `${CHAIN_NODE_HEIGHT}px` 
       <span :class="$style.title">{{ item.title }}</span>
       <span v-if="item.sub" :class="$style.sub">{{ item.sub }}</span>
     </div>
-    <div v-if="item.count || item.status" :class="$style.meta">
+    <div v-if="item.count || item.badge" :class="$style.meta">
+      <UBadge v-if="item.badge" :label="item.badge.text" :color="BADGE_COLOR[item.badge.tone]" variant="subtle" size="sm" />
       <UTooltip v-if="item.count" :text="`${item.count.label} ${item.count.value.toLocaleString('en-US')}`">
         <span :class="$style.count">
           {{ formatCount(item.count.value) }}
           <span class="sr-only">{{ item.count.label }}</span>
-        </span>
-      </UTooltip>
-      <UTooltip v-if="item.status" :text="item.status.text">
-        <span :class="$style.dot" :data-tone="item.status.tone">
-          <span class="sr-only">{{ item.status.text }}</span>
         </span>
       </UTooltip>
     </div>

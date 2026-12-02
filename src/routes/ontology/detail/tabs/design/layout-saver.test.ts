@@ -4,7 +4,7 @@ import type { CanvasLayout, CanvasLayoutSaveResult } from '@/interfaces/ontology
 import { SAVE_DELAY_MS, SAVED_RESET_MS, createLayoutSaver } from './layout-saver'
 
 function result(positions: CanvasLayout): CanvasLayoutSaveResult {
-  return { versionId: 'ver-3', positions }
+  return { version_id: 103, positions }
 }
 
 function setup(save: (positions: CanvasLayout) => Promise<CanvasLayoutSaveResult>) {
@@ -144,6 +144,19 @@ describe('createLayoutSaver', () => {
     expect(saver.unsaved('l1:device')).toBeUndefined()
   })
 
+  it('在途期间又拖动过的键不随本批回报，避免吸附回旧位置', async () => {
+    let resolve: (value: CanvasLayoutSaveResult) => void = () => {}
+    const save = vi.fn(() => new Promise<CanvasLayoutSaveResult>((done) => { resolve = done }))
+    const { saver, onSaved } = setup(save)
+    saver.schedule({ 'l1:device': { x: 1, y: 1 }, 'l1:line': { x: 2, y: 2 } })
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS)
+    saver.schedule({ 'l1:device': { x: 9, y: 9 } })
+    resolve(result({ 'l1:device': { x: 1, y: 1 }, 'l1:line': { x: 2, y: 2 } }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onSaved).toHaveBeenCalledWith(result({ 'l1:device': { x: 1, y: 1 }, 'l1:line': { x: 2, y: 2 } }), ['l1:line'])
+    expect(saver.state.value).toBe('pending')
+  })
+
   it('flushNow 立即提交，不等倒计时', async () => {
     const save = vi.fn(async (positions: CanvasLayout) => result(positions))
     const { saver } = setup(save)
@@ -168,6 +181,25 @@ describe('createLayoutSaver', () => {
     expect(onSaved).not.toHaveBeenCalled()
     expect(saver.state.value).toBe('idle')
     expect(saver.unsaved('l1:device')).toBeUndefined()
+  })
+
+  it('404 重拉换版后 reset：丢弃待保存坐标，保留错误态提示', async () => {
+    const save = vi.fn(async () => {
+      throw new ApiError('版本不存在或已删除', 'version_not_found', 404)
+    })
+    const { saver } = setup(save)
+    saver.schedule({ 'l1:device': { x: 1, y: 1 } })
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS)
+    saver.reset()
+    expect(saver.state.value).toBe('error')
+    expect(saver.error.value?.status).toBe(404)
+    expect(saver.unsaved('l1:device')).toBeUndefined()
+    await saver.flush()
+    expect(save).toHaveBeenCalledTimes(1)
+
+    saver.schedule({ 'l1:line': { x: 2, y: 2 } })
+    expect(saver.state.value).toBe('pending')
+    expect(saver.error.value).toBeNull()
   })
 
   it('空坐标批次不改变状态', () => {

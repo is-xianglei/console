@@ -5,13 +5,23 @@ import { usePreferredReducedMotion, useResizeObserver } from '@vueuse/core'
 import { useConsoleStore } from '@/stores/console'
 import type { VersionNode } from '@/interfaces/ontology/model'
 import {
+  EVOLUTION_STAGE_LABEL,
+  VERSION_STAGE_COLOR,
+  VERSION_STAGE_LABEL,
   layoutVersionLanes,
-  promotedTargets,
-  versionStageLabel,
   versionStepText,
+  type EvolutionStage,
   type VersionLaneNode,
 } from '../version-tree'
-import { CURRENT_TAG_ID, buildElements, curvePath, layoutBounds } from './graph-model'
+import {
+  CURRENT_TAG_ID,
+  buildElements,
+  curvePath,
+  layoutBounds,
+  minimapPoint,
+  nodeTone,
+  type VersionGraphScheme,
+} from './graph-model'
 import { buildVersionGraphStyle, readPalette } from './graph-style'
 
 /**
@@ -23,19 +33,22 @@ defineOptions({ name: 'OntologyVersionGraph' })
 
 const props = withDefaults(defineProps<{
   versions: VersionNode[]
-  currentReleaseId: string | null
+  currentReleaseId: number | null
+  /** evolution = 总览三档配色；versions = 历史版本弹窗五档配色 */
+  scheme?: VersionGraphScheme
   playback?: boolean
   minHeight?: number
   /** 给了就在选中版本时显示一个跳转按钮，点击 emit open */
   openLabel?: string
 }>(), {
+  scheme: 'evolution',
   playback: false,
   minHeight: 200,
   openLabel: undefined,
 })
 
-const selected = defineModel<string | null>('selected', { default: null })
-const emit = defineEmits<{ open: [id: string] }>()
+const selected = defineModel<number | null>('selected', { default: null })
+const emit = defineEmits<{ open: [id: number] }>()
 
 const STEP_MS = 900
 const FIT_PADDING = 28
@@ -57,7 +70,6 @@ const nodes = computed(() => layout.value.nodes)
 const total = computed(() => nodes.value.length)
 const nodeById = computed(() => new Map(nodes.value.map((item) => [item.id, item])))
 const versionById = computed(() => new Map(props.versions.map((node) => [node.id, node])))
-const promoted = computed(() => promotedTargets(props.versions))
 const bounds = computed(() => layoutBounds(layout.value))
 /** 版本、阶段或试跑状态变了才重建画布；轮询拿到同样的数据不打断用户 */
 const signature = computed(() => nodes.value
@@ -67,7 +79,7 @@ const signature = computed(() => nodes.value
 const visibleStep = ref(0)
 const playing = ref(false)
 const mode = ref<'focus' | 'full'>('full')
-const hoveredId = ref<string | null>(null)
+const hoveredId = ref<number | null>(null)
 const extent = ref<{ x: number; y: number; width: number; height: number } | null>(null)
 
 let stepTimer: ReturnType<typeof setTimeout> | undefined
@@ -78,21 +90,27 @@ function animated(): boolean {
   return reducedMotion.value !== 'reduce'
 }
 
+function stageName(item: VersionLaneNode): string {
+  return props.scheme === 'evolution' ? EVOLUTION_STAGE_LABEL[item.evolution] : VERSION_STAGE_LABEL[item.stage]
+}
+
+/** 节点提示：版本号 · 阶段 · 自定义标签（照参考 VersionEvolutionCard 节点的 title）。 */
 function nodeTip(item: VersionLaneNode): string {
-  const label = item.node.version_label || item.node.description
-  return [item.node.version_number, versionStageLabel(item.stage, promoted.value.get(item.id)), label].filter(Boolean).join(' · ')
+  return [item.node.version_number, stageName(item), item.node.version_label].filter(Boolean).join(' · ')
 }
 
 const selectedItem = computed(() => (selected.value ? nodeById.value.get(selected.value) ?? null : null))
 
+/** 状态栏：回放时常驻，文案照参考 VersionEvolutionCard 的 statusText；历史版本弹窗里只显示悬停或选中的版本。 */
 const statusText = computed(() => {
   const id = hoveredId.value ?? selected.value
   const item = id ? nodeById.value.get(id) : undefined
   if (item) return nodeTip(item)
-  if (!props.playback || visibleStep.value === 0) return ''
-  if (mode.value === 'full' && visibleStep.value >= total.value) return `${total.value} 个版本`
+  if (!props.playback) return ''
+  if (visibleStep.value === 0) return '准备播放 · 逐步回看真实版本演化'
+  if (mode.value === 'full' && visibleStep.value >= total.value) return `已加载完整版本结构 · ${total.value} 个快照节点`
   const current = nodes.value[Math.min(visibleStep.value, total.value) - 1]
-  return current ? versionStepText(current, versionById.value) : ''
+  return current ? versionStepText(current, versionById.value) : '版本演化已就绪'
 })
 
 // ===== 视口 =====
@@ -131,7 +149,7 @@ function fit(animate = true) {
   moveTo({ zoom, pan: { x: width / 2 - zoom * (box.x1 + box.x2) / 2, y: height / 2 - zoom * (box.y1 + box.y2) / 2 } }, animate)
 }
 
-function focusNode(id: string, animate = true) {
+function focusNode(id: number, animate = true) {
   const instance = cy.value
   const item = nodeById.value.get(id)
   if (!instance || !item || !instance.width()) return
@@ -169,7 +187,7 @@ function applyVisibility() {
   const latestCol = step > 0 ? list[step - 1].col : 0
   instance.batch(() => {
     list.forEach((item, index) => {
-      const element = instance.getElementById(item.id)
+      const element = instance.getElementById(String(item.id))
       element.toggleClass('hidden', index >= step)
       element.toggleClass('dimmed', mode.value === 'focus' && item.col < latestCol - FOCUS_WINDOW)
       if (item.stage === 'current') instance.getElementById(CURRENT_TAG_ID).toggleClass('hidden', index >= step)
@@ -182,8 +200,8 @@ function applyHighlight() {
   if (!instance) return
   instance.batch(() => {
     instance.nodes().forEach((element) => {
-      element.toggleClass('selected', element.id() === selected.value)
-      element.toggleClass('hovered', element.id() === hoveredId.value)
+      element.toggleClass('selected', element.id() === String(selected.value))
+      element.toggleClass('hovered', element.id() === String(hoveredId.value))
     })
   })
 }
@@ -198,7 +216,7 @@ function rebuild() {
   if (selected.value && !nodeById.value.has(selected.value)) selected.value = null
   instance.batch(() => {
     instance.elements().remove()
-    instance.add(buildElements(layout.value))
+    instance.add(buildElements(layout.value, props.scheme))
   })
   applyVisibility()
   applyHighlight()
@@ -214,7 +232,7 @@ function applyTheme() {
   const instance = cy.value
   const element = containerRef.value
   if (!instance || !element) return
-  instance.style(buildVersionGraphStyle(readPalette(element)))
+  instance.style(buildVersionGraphStyle(readPalette(element), props.scheme))
 }
 
 // ===== 回放 =====
@@ -285,7 +303,7 @@ function reset() {
   if (first) focusNode(first.id)
 }
 
-function selectNode(id: string) {
+function selectNode(id: number) {
   pause()
   if (visibleStep.value < total.value) visibleStep.value = total.value
   mode.value = 'focus'
@@ -299,7 +317,17 @@ function fitAll() {
   fit()
 }
 
-// ===== 小地图 =====
+// ===== 小地图（照参考：始终显示；点击跳到该处并退出聚焦、清掉选中；Enter / 空格适应画布） =====
+
+const EVOLUTION_COLOR: Record<EvolutionStage, string> = {
+  draft: 'var(--text-dim)',
+  trial: 'var(--status-warning)',
+  release: 'var(--ui-primary)',
+}
+
+function miniColor(item: VersionLaneNode): string {
+  return props.scheme === 'evolution' ? EVOLUTION_COLOR[item.evolution] : VERSION_STAGE_COLOR[item.stage]
+}
 
 const minimapNodes = computed(() => nodes.value.slice(0, visibleStep.value))
 const minimapEdges = computed(() => {
@@ -316,11 +344,12 @@ const viewBox = computed(() => `${bounds.value.x} ${bounds.value.y} ${bounds.val
 
 function onMinimapPointer(event: PointerEvent) {
   const instance = cy.value
-  const target = event.currentTarget as SVGSVGElement | null
+  const target = event.currentTarget as HTMLElement | null
   if (!instance || !target) return
   const rect = target.getBoundingClientRect()
-  const x = bounds.value.x + ((event.clientX - rect.left) / rect.width) * bounds.value.width
-  const y = bounds.value.y + ((event.clientY - rect.top) / rect.height) * bounds.value.height
+  const { x, y } = minimapPoint(bounds.value, { x: rect.left, y: rect.top, width: rect.width, height: rect.height }, event.clientX, event.clientY)
+  mode.value = 'full'
+  selected.value = null
   const zoom = instance.zoom()
   moveTo({ zoom, pan: { x: instance.width() / 2 - zoom * x, y: instance.height() / 2 - zoom * y } }, true)
 }
@@ -332,7 +361,7 @@ onMounted(() => {
   if (!element) return
   const instance = cytoscape({
     container: element,
-    style: buildVersionGraphStyle(readPalette(element)),
+    style: buildVersionGraphStyle(readPalette(element), props.scheme),
     layout: { name: 'preset' },
     minZoom: MIN_ZOOM,
     maxZoom: MAX_ZOOM,
@@ -342,7 +371,7 @@ onMounted(() => {
   })
   instance.on('tap', 'node', (event) => {
     const id = event.target.id() as string
-    if (id !== CURRENT_TAG_ID) selectNode(id)
+    if (id !== CURRENT_TAG_ID) selectNode(Number(id))
   })
   instance.on('tap', (event) => {
     if (event.target === instance) selected.value = null
@@ -350,7 +379,7 @@ onMounted(() => {
   instance.on('mouseover', 'node', (event) => {
     const id = event.target.id() as string
     if (id === CURRENT_TAG_ID) return
-    hoveredId.value = id
+    hoveredId.value = Number(id)
     element.style.cursor = 'pointer'
   })
   instance.on('mouseout', 'node', () => {
@@ -412,43 +441,54 @@ useResizeObserver(containerRef, (entries) => {
 <template>
   <div :class="$style.root">
     <div :class="$style.stage" :style="{ minHeight: `${minHeight}px` }">
-      <div ref="containerRef" :class="$style.canvas" role="img" aria-label="版本演化图"></div>
+      <div ref="containerRef" :class="$style.canvas" role="img" aria-label="本体版本分支演化图"></div>
 
-      <svg
-        v-if="total > 1"
+      <div
         :class="$style.minimap"
-        :viewBox="viewBox"
-        preserveAspectRatio="xMidYMid meet"
-        aria-hidden="true"
+        role="button"
+        tabindex="0"
+        title="小地图 · 点击跳转"
+        aria-label="版本演化小地图，点击跳转"
         @pointerdown.stop="onMinimapPointer"
+        @keydown.enter.prevent="fitAll"
+        @keydown.space.prevent="fitAll"
       >
-        <path v-for="edge in minimapEdges" :key="edge.id" :d="edge.d" :class="[$style.miniEdge, edge.kind === 'merge' && $style.miniMerge]" />
-        <circle
-          v-for="item in minimapNodes"
-          :key="item.id"
-          :cx="item.position.x"
-          :cy="item.position.y"
-          :r="item.node.node_kind === 'release' ? 9 : 7"
-          :class="$style.miniNode"
-          :data-stage="item.stage"
-        />
-        <rect
-          v-if="extent"
-          :x="extent.x"
-          :y="extent.y"
-          :width="extent.width"
-          :height="extent.height"
-          rx="6"
-          :class="$style.miniViewport"
-        />
-      </svg>
+        <svg :viewBox="viewBox" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <path
+            v-for="edge in minimapEdges"
+            :key="edge.id"
+            :d="edge.d"
+            :class="$style.miniEdge"
+            :data-scheme="scheme"
+            :data-kind="edge.kind"
+          />
+          <circle
+            v-for="item in minimapNodes"
+            :key="item.id"
+            :cx="item.position.x"
+            :cy="item.position.y"
+            :r="item.node.node_kind === 'release' ? 9 : 7"
+            :data-tone="nodeTone(item, scheme)"
+            :style="{ fill: miniColor(item) }"
+          />
+          <rect
+            v-if="extent"
+            :x="extent.x"
+            :y="extent.y"
+            :width="extent.width"
+            :height="extent.height"
+            rx="6"
+            :class="$style.miniViewport"
+          />
+        </svg>
+      </div>
 
       <div :class="$style.zoom">
         <UTooltip text="放大" :content="{ side: 'left' }">
-          <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="xs" square aria-label="放大" @click="zoomBy(1.25)" />
+          <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="xs" square aria-label="放大版本演化图" @click="zoomBy(1.25)" />
         </UTooltip>
         <UTooltip text="缩小" :content="{ side: 'left' }">
-          <UButton icon="i-lucide-minus" color="neutral" variant="ghost" size="xs" square aria-label="缩小" @click="zoomBy(0.8)" />
+          <UButton icon="i-lucide-minus" color="neutral" variant="ghost" size="xs" square aria-label="缩小版本演化图" @click="zoomBy(0.8)" />
         </UTooltip>
         <UTooltip text="适应画布" :content="{ side: 'left' }">
           <UButton icon="i-lucide-maximize-2" color="neutral" variant="ghost" size="xs" square aria-label="适应画布" @click="fitAll" />
@@ -486,11 +526,17 @@ useResizeObserver(containerRef, (entries) => {
         size="xs"
         @click="playing ? pause() : play()"
       />
-      <UButton icon="i-lucide-step-forward" label="单步" color="neutral" variant="ghost" size="xs" :disabled="visibleStep >= total" @click="stepForward" />
-      <UButton icon="i-lucide-focus" label="聚焦" color="neutral" :variant="mode === 'focus' ? 'soft' : 'ghost'" size="xs" @click="showFocus" />
-      <UButton icon="i-lucide-maximize" label="全貌" color="neutral" :variant="mode === 'full' ? 'soft' : 'ghost'" size="xs" @click="showFull" />
-      <UTooltip text="重置">
-        <UButton icon="i-lucide-rotate-ccw" color="neutral" variant="ghost" size="xs" square aria-label="重置回放" @click="reset" />
+      <UTooltip text="单步推进">
+        <UButton icon="i-lucide-step-forward" label="单步" color="neutral" variant="ghost" size="xs" :disabled="visibleStep >= total" @click="stepForward" />
+      </UTooltip>
+      <UTooltip text="聚焦当前发布">
+        <UButton icon="i-lucide-focus" label="聚焦" color="neutral" :variant="mode === 'focus' ? 'soft' : 'ghost'" size="xs" @click="showFocus" />
+      </UTooltip>
+      <UTooltip text="展示完整结构">
+        <UButton icon="i-lucide-maximize" label="全貌" color="neutral" :variant="mode === 'full' ? 'soft' : 'ghost'" size="xs" @click="showFull" />
+      </UTooltip>
+      <UTooltip text="重置演示">
+        <UButton icon="i-lucide-rotate-ccw" color="neutral" variant="ghost" size="xs" square aria-label="重置版本演化演示" @click="reset" />
       </UTooltip>
       <UProgress :model-value="visibleStep" :max="total" size="xs" :class="$style.progress" aria-label="回放进度" />
       <span :class="$style.stepLabel">{{ visibleStep }} / {{ total }}</span>

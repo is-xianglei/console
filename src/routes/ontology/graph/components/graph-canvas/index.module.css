@@ -26,13 +26,14 @@
   text-align: center;
 }
 .emptyIcon {
-  color: var(--text-dim);
-  font-size: 22px;
+  color: color-mix(in srgb, var(--status-info) 70%, transparent);
+  font-size: 28px;
 }
 .emptyText {
   margin: 0;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
+  color: var(--text-primary);
+  font-size: var(--fs-base);
+  font-weight: 500;
 }
 .minimap {
   margin: 0 16px 56px 0;

@@ -20,6 +20,14 @@
   font-weight: 600;
 }
 
+.syncing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
 .canvas {
   position: relative;
   min-width: 0;
@@ -64,17 +72,33 @@
 
 .guide {
   max-width: 100%;
+  min-width: 0;
 }
 
-.guide :global([data-slot='label']) {
+.guideTitle,
+.guideSub {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.guideTitle {
+  font-weight: 500;
+}
+
+.guideSub {
+  opacity: 0.8;
 }
 
 @media (max-width: 760px) {
   .guides {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  /* 窄屏只留标题，原因在悬停全文里（照参考 sm 以下隐藏） */
+  .guideSub {
+    display: none;
   }
 }

@@ -15,6 +15,7 @@ const config = computed(() => PLATFORM_MODULES[props.module])
 const activeResource = computed(() => {
   if (route.path.startsWith('/skills')) return 'skills'
   if (route.path.startsWith('/ontology/network')) return 'network'
+  if (route.path.startsWith('/ontology/domains')) return 'domains'
   if (route.path.startsWith('/ontology/ontologies')) return 'ontologies'
   return String(route.params.resource ?? '')
 })

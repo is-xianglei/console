@@ -66,7 +66,7 @@ describe('normalizeRuntimeRange', () => {
 
 describe('describeRuntimeRange', () => {
   it('预设维度给标签，自定义给日期区间', () => {
-    expect(describeRuntimeRange('last7', range('2026-08-21', '2026-08-27'))).toBe('近 7 天')
+    expect(describeRuntimeRange('last7', range('2026-08-21', '2026-08-27'))).toBe('近7天')
     expect(describeRuntimeRange('lastMonth', range('2026-07-01', '2026-07-31'))).toBe('上月')
     expect(describeRuntimeRange('custom', range('2026-08-01', '2026-08-15'))).toBe('2026-08-01 ~ 2026-08-15')
   })

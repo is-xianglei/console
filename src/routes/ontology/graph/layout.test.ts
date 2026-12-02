@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyLayout, circularLayout, dagreLayout, fillMissingPositions, forceLayout, GRID, gridLayout, type LayoutNode } from './layout'
+import { applyLayout, circularLayout, dagreLayout, fillMissingPositions, forceLayout, GRID, gridLayout, LAYOUT_DIRECTIONS, type LayoutNode } from './layout'
 
 const nodes: LayoutNode[] = [
   { id: 'a', width: 240, height: 120 },
@@ -41,6 +41,24 @@ describe('dagreLayout', () => {
     expect(lr.b.x).toBeGreaterThan(lr.a.x)
     expect(overlaps(lr, nodes)).toBe(false)
     expect(snapped(lr)).toBe(true)
+  })
+
+  it('BT 方向下游节点在上游上方，RL 方向在左侧', () => {
+    const bt = dagreLayout(nodes, edges, { direction: 'BT' })
+    expect(bt.b.y).toBeLessThan(bt.a.y)
+    expect(bt.c.y).toBeLessThan(bt.b.y)
+    const rl = dagreLayout(nodes, edges, { direction: 'RL' })
+    expect(rl.b.x).toBeLessThan(rl.a.x)
+    expect(rl.c.x).toBeLessThan(rl.b.x)
+    expect(overlaps(bt, nodes)).toBe(false)
+    expect(overlaps(rl, nodes)).toBe(false)
+    expect(snapped(rl)).toBe(true)
+  })
+})
+
+describe('LAYOUT_DIRECTIONS', () => {
+  it('照参考列出四个方向', () => {
+    expect(LAYOUT_DIRECTIONS.map((item) => `${item.id}:${item.name}`)).toEqual(['TB:从上到下', 'BT:从下到上', 'LR:从左到右', 'RL:从右到左'])
   })
 })
 

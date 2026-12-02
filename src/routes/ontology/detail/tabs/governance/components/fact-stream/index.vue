@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RelativeTime } from '@/components'
 import type { RecentFact } from '@/interfaces/ontology/model'
+import { formatDateTime } from '@/routes/ontology/datetime'
 import {
   FACT_KINDS,
   factKindLabel,
+  factMarkers,
   formatDecisionValue,
   formatFactSource,
   formatFactValue,
@@ -40,13 +41,13 @@ function decision(fact: RecentFact) {
   return fact.kind === 'decision' ? formatDecisionValue(fact.value) : null
 }
 
-/** 链接事实的值是 { linkId, targetObjectId }，只显示对端；缺席事实只关心空/非空。 */
+/** 链接事实的值是 { link_id, target_object_id }，只显示对端；缺席事实只关心空/非空。 */
 function displayValue(fact: RecentFact): string {
   if (fact.present === false) return '(已删除)'
   const value = fact.value
   if (fact.kind === 'link' && value && typeof value === 'object') {
     const record = value as Record<string, unknown>
-    return String(record.targetObjectId ?? record.linkId ?? '')
+    return String(record.target_object_id ?? record.link_id ?? '')
   }
   if (fact.kind === 'absence' && value && typeof value === 'object') {
     const empty = (value as Record<string, unknown>).empty
@@ -75,7 +76,7 @@ const isEmpty = computed(() => !props.loading && !props.error && props.facts.len
       </div>
     </div>
 
-    <UCard variant="outline" :ui="{ body: 'py-0 sm:py-0' }">
+    <UCard variant="outline" :class="$style.card" :ui="{ root: 'flex flex-col', body: 'py-0 sm:py-0 flex flex-1 flex-col' }">
       <div v-if="loading" :class="$style.state" aria-busy="true">
         <USkeleton v-for="index in 4" :key="index" :class="$style.skeleton" />
       </div>
@@ -95,8 +96,8 @@ const isEmpty = computed(() => !props.loading && !props.error && props.facts.len
       <ul v-else :class="$style.list">
         <li v-for="fact in facts" :key="fact.id" :class="$style.row">
           <span :class="$style.kind" :data-kind="fact.kind">{{ factKindLabel(fact.kind) }}</span>
-          <span :class="$style.subject" :title="fact.subjectLabel">{{ fact.subjectLabel }}</span>
-          <span :class="$style.property" :title="fact.propertyName">{{ propertyLabel(fact.propertyName) }}</span>
+          <span :class="$style.subject" :title="fact.subject_label">{{ fact.subject_label }}</span>
+          <span :class="$style.property" :title="fact.property_name">{{ propertyLabel(fact.property_name) }}</span>
           <span :class="$style.equals">=</span>
 
           <template v-if="decision(fact)">
@@ -114,8 +115,15 @@ const isEmpty = computed(() => !props.loading && !props.error && props.facts.len
             {{ displayValue(fact) }}
           </span>
 
+          <span
+            v-for="marker in factMarkers(fact)"
+            :key="marker.key"
+            :class="$style.marker"
+            :data-marker="marker.key"
+            :title="marker.tip"
+          >{{ marker.label }}</span>
           <span :class="$style.source" :title="fact.source">{{ source(fact) }}</span>
-          <RelativeTime :value="fact.recordedAt" :class="$style.time" />
+          <time :class="$style.time" :datetime="fact.recorded_at">{{ formatDateTime(fact.recorded_at) }}</time>
         </li>
       </ul>
     </UCard>

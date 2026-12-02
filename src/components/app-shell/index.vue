@@ -35,6 +35,7 @@ const commandItems = [
   { label: 'MCP Servers', meta: 'BUILD RESOURCE', icon: 'server-cog', to: '/platform/build/mcp' },
   { label: '本体管理', meta: 'ONTOLOGY', icon: 'network', to: '/ontology/ontologies' },
   { label: '本体网络', meta: 'ONTOLOGY', icon: 'share-2', to: '/ontology/network' },
+  { label: '领域管理', meta: 'ONTOLOGY', icon: 'tags', to: '/ontology/domains' },
   { label: '策略与护栏', meta: 'GOVERNANCE', icon: 'shield', to: '/platform/governance/policies' },
   { label: '运行追踪', meta: 'OBSERVABILITY', icon: 'route', to: '/platform/governance/traces' },
   { label: '审计日志', meta: 'OBSERVABILITY', icon: 'scroll-text', to: '/platform/governance/audits' },

@@ -11,6 +11,7 @@ import {
   instanceFactSourceLabel,
   instanceLabel,
   instanceSourceLabel,
+  profileFilterHint,
   parseServerTime,
   resolveInstanceValueDisplay,
 } from './instance-format'
@@ -51,20 +52,20 @@ describe('resolveInstanceValueDisplay', () => {
     expect(resolveInstanceValueDisplay('')).toEqual({ kind: 'empty' })
   })
 
-  it('数字加千分位，布尔转中文', () => {
+  it('数字加千分位，布尔原样显示', () => {
     expect(resolveInstanceValueDisplay(12345.5)).toEqual({ kind: 'number', text: '12,345.5' })
-    expect(resolveInstanceValueDisplay(true)).toEqual({ kind: 'boolean', text: '是' })
-    expect(resolveInstanceValueDisplay(false)).toEqual({ kind: 'boolean', text: '否' })
+    expect(resolveInstanceValueDisplay(true)).toEqual({ kind: 'text', text: 'true' })
+    expect(resolveInstanceValueDisplay(false)).toEqual({ kind: 'text', text: 'false' })
   })
 
-  it('数组与对象转 JSON', () => {
+  it('数组转单行 JSON，对象转缩进的多行 JSON', () => {
     expect(resolveInstanceValueDisplay(['a', 1])).toEqual({ kind: 'array', text: '["a",1]' })
-    expect(resolveInstanceValueDisplay({ a: 1 })).toEqual({ kind: 'object', text: '{"a":1}' })
+    expect(resolveInstanceValueDisplay({ a: 1, b: { c: 2 } })).toEqual({ kind: 'object', text: '{\n  "a": 1,\n  "b": {\n    "c": 2\n  }\n}' })
   })
 
-  it('date 列只取日期部分，不补时刻', () => {
-    expect(resolveInstanceValueDisplay('2026-03-01T00:00:00Z', 'date')).toEqual({ kind: 'date', text: '2026-03-01', raw: '2026-03-01T00:00:00Z' })
-    expect(resolveInstanceValueDisplay('2026-03-01', 'date')).toEqual({ kind: 'date', text: '2026-03-01', raw: '2026-03-01' })
+  it('date 列只取日期部分，不补时刻，显示为 YYYY/MM/DD', () => {
+    expect(resolveInstanceValueDisplay('2026-03-01T00:00:00Z', 'date')).toEqual({ kind: 'date', text: '2026/03/01', raw: '2026-03-01T00:00:00Z' })
+    expect(resolveInstanceValueDisplay('2026-03-01', 'date')).toEqual({ kind: 'date', text: '2026/03/01', raw: '2026-03-01' })
     expect(resolveInstanceValueDisplay('下周一', 'date')).toEqual({ kind: 'text', text: '下周一' })
   })
 
@@ -80,7 +81,7 @@ describe('resolveInstanceValueDisplay', () => {
   })
 
   it('类型带长度修饰时忽略修饰', () => {
-    expect(resolveInstanceValueDisplay('2026-03-01', 'DATE(10)')).toMatchObject({ kind: 'date', text: '2026-03-01' })
+    expect(resolveInstanceValueDisplay('2026-03-01', 'DATE(10)')).toMatchObject({ kind: 'date', text: '2026/03/01' })
   })
 })
 
@@ -120,7 +121,7 @@ describe('来源与事实转译', () => {
     expect(factValueText(null)).toBe('—')
     expect(factValueText('运行')).toBe('运行')
     expect(factValueText(1200)).toBe('1,200')
-    expect(factValueText(false)).toBe('否')
+    expect(factValueText(false)).toBe('false')
     expect(factValueText({ a: 1 })).toBe('{"a":1}')
   })
 })
@@ -130,9 +131,10 @@ describe('数值与过滤值', () => {
     expect(formatNumber(3402.4)).toBe('3,402')
   })
 
-  it('formatMetric 最多两位小数', () => {
-    expect(formatMetric(1.23456)).toBe('1.23')
-    expect(formatMetric(1200)).toBe('1,200')
+  it('formatMetric 取整加千分位', () => {
+    expect(formatMetric(1.23456)).toBe('1')
+    expect(formatMetric(2.5)).toBe('3')
+    expect(formatMetric(1200.4)).toBe('1,200')
     expect(formatMetric('2026-01-01')).toBe('—')
     expect(formatMetric(undefined)).toBe('—')
   })
@@ -141,6 +143,12 @@ describe('数值与过滤值', () => {
     expect(formatFilterValue(true)).toBe('是')
     expect(formatFilterValue(false)).toBe('否')
     expect(formatFilterValue(3)).toBe('3')
+  })
+
+  it('profileFilterHint 列出已过滤的取值，没有过滤时为空', () => {
+    expect(profileFilterHint(['运行', true])).toBe('已过滤：运行、是（再次点击条形可取消）')
+    expect(profileFilterHint([])).toBe('')
+    expect(profileFilterHint(undefined)).toBe('')
   })
 
   it('columnDisplayLabel 查不到时保留技术名', () => {
@@ -152,23 +160,35 @@ describe('数值与过滤值', () => {
 
 describe('instanceLabel', () => {
   const objectType = {
-    primaryKey: 'device_code',
+    primary_key: 'device_code',
     properties: [
       { id: 'p1', name: 'device_code' },
-      { id: 'p2', name: 'device_name' },
+      { id: 'p2', name: 'name' },
     ],
   }
 
-  it('优先名称类属性', () => {
-    expect(instanceLabel({ id: 'EQ-1', externalId: null, properties: { device_code: 'EQ-1', device_name: '1#冲压机' } }, objectType)).toBe('1#冲压机')
+  it('优先主键值', () => {
+    expect(instanceLabel({ id: 'EQ-1', external_id: null, properties: { device_code: 'EQ-1', name: '1#冲压机' } }, objectType)).toBe('EQ-1')
   })
 
-  it('名称为空时取主键值', () => {
-    expect(instanceLabel({ id: 'x', externalId: null, properties: { device_code: 'EQ-1', device_name: '' } }, objectType)).toBe('EQ-1')
+  it('主键可以用属性 ID 指定', () => {
+    expect(instanceLabel({ id: 'x', external_id: null, properties: { device_code: 'EQ-2' } }, { ...objectType, primary_key: 'p1' })).toBe('EQ-2')
+  })
+
+  it('属性里没有主键值时用接口给的主键值，而不是 instance_key', () => {
+    expect(instanceLabel({ id: 'oi_0123456789abcdef01234567', primary_key_value: 'EQ-9', external_id: 'ext-1', properties: { name: '冲压机' } }, objectType)).toBe('EQ-9')
+  })
+
+  it('主键为空时依次取 name、title、label、displayName', () => {
+    const row = (properties: Record<string, unknown>) => ({ id: 'x', external_id: null, properties })
+    expect(instanceLabel(row({ device_code: '', name: '冲压机', title: '标题' }), objectType)).toBe('冲压机')
+    expect(instanceLabel(row({ title: '标题', label: '标签' }), objectType)).toBe('标题')
+    expect(instanceLabel(row({ label: '标签', displayName: '显示名' }), null)).toBe('标签')
+    expect(instanceLabel(row({ displayName: '显示名' }), null)).toBe('显示名')
   })
 
   it('都没有时回落到外部 ID、实例 ID', () => {
-    expect(instanceLabel({ id: 'x', externalId: 'ext-1', properties: {} }, objectType)).toBe('ext-1')
-    expect(instanceLabel({ id: 'x', externalId: null, properties: {} }, null)).toBe('x')
+    expect(instanceLabel({ id: 'x', external_id: 'ext-1', properties: {} }, objectType)).toBe('ext-1')
+    expect(instanceLabel({ id: 'x', external_id: null, properties: {} }, null)).toBe('x')
   })
 })

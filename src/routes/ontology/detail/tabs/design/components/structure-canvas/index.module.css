@@ -8,12 +8,62 @@
   gap: var(--space-sm);
 }
 
+/* 工具条：左侧控件一行横向滚动（右缘渐隐提示还有内容），右侧文档/模型按钮固定（照参考） */
 .toolbar {
   display: flex;
   flex-shrink: 0;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
+}
+
+.toolbarMain {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1;
+}
+
+/* 留 2px 内边距，聚焦环不被滚动容器裁掉 */
+.toolbarScroll {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.toolbarScroll::-webkit-scrollbar {
+  display: none;
+}
+
+.toolbarScroll > * {
+  flex-shrink: 0;
+}
+
+.toolbarFade {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 32px;
+  background: linear-gradient(to left, var(--bg-deep), transparent);
+  pointer-events: none;
+}
+
+.toolbarDivider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+}
+
+.toolbarActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-xs);
 }
 
 /* 分段切换压到与按钮同高：主题给的 p-3 在工具条里偏高 */
@@ -23,23 +73,57 @@
 
 .levelItem {
   padding: 5px 12px;
+  white-space: nowrap;
 }
 
-.search {
+.toolbarScroll > .search {
   width: 240px;
+  min-width: 170px;
+  flex-shrink: 1;
 }
 
 .picker {
-  width: 180px;
+  width: 224px;
 }
 
-.spacer {
-  flex: 1;
-}
-
+/* ===== 搜索候选：全称类型标签 + 名称 + 技术名与上下文 ===== */
 .option {
   display: flex;
+  width: 100%;
   min-width: 0;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.kindPill {
+  --pill: var(--text-muted);
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--pill) 35%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--pill) 12%, transparent);
+  color: var(--pill);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.kind-relation {
+  --pill: var(--ui-primary);
+}
+
+.kind-property {
+  --pill: var(--status-think);
+}
+
+.kind-action {
+  --pill: var(--status-warning);
+}
+
+.optionText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
   flex-direction: column;
   gap: 1px;
 }
@@ -48,6 +132,7 @@
   overflow: hidden;
   color: var(--text-primary);
   font-size: var(--fs-sm);
+  font-weight: 500;
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -56,17 +141,102 @@
 .optionMeta {
   overflow: hidden;
   color: var(--text-dim);
+  font-family: var(--font-code);
   font-size: var(--fs-xs);
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.optionArrow {
+  flex-shrink: 0;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
 .optionEmpty {
   margin: 0;
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-md);
   color: var(--text-dim);
   font-size: var(--fs-sm);
+  text-align: center;
+}
+
+/* ===== 函数 / 哨兵选择器 ===== */
+.pickerContent {
+  min-width: 360px;
+}
+
+.pickerHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.pickerCount {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.pickerSources {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.pickerLabelRow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.pickerLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sourceBadge {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.sourceDynamic {
+  border-color: color-mix(in srgb, var(--ui-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+}
+
+.pickerLines {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.pickerLines > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pickerTech {
+  font-family: var(--font-code);
 }
 
 .canvas {
@@ -99,8 +269,34 @@
   box-shadow: 0 2px 8px color-mix(in srgb, var(--overlay-scrim) 30%, transparent);
 }
 
-.statusScope {
+.statusIcon {
+  flex-shrink: 0;
+  color: var(--ui-primary);
+  font-size: 13px;
+}
+
+.statusScope,
+.statusItem {
   white-space: nowrap;
+}
+
+.statusVersion {
+  color: var(--ui-primary);
+  font-family: var(--font-code);
+  font-weight: 600;
+}
+
+.readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.readonly :global(.icon) {
+  color: var(--ui-primary);
+  font-size: 13px;
 }
 
 .divider {
@@ -185,8 +381,15 @@
 
 .summary :global(.icon) {
   flex-shrink: 0;
-  color: var(--status-think);
   font-size: 13px;
+}
+
+.summaryFunction {
+  color: var(--status-think);
+}
+
+.summarySentinel {
+  color: var(--status-signal);
 }
 
 .summaryText {
@@ -200,15 +403,6 @@
 }
 
 @media (max-width: 760px) {
-  .search,
-  .picker {
-    width: 100%;
-  }
-
-  .spacer {
-    display: none;
-  }
-
   /* 窄屏下让小地图留在左下角，摘要条抬到它上面 */
   .summary {
     bottom: 116px;
@@ -220,6 +414,8 @@
   .status {
     top: 8px;
     right: 8px;
+    flex-wrap: wrap;
+    row-gap: 2px;
   }
 }
 

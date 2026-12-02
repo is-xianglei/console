@@ -20,7 +20,7 @@ export type ChainColumn = 0 | 1 | 2 | 3 | 4 | 5 | 6
 
 export type ChainNodeKind = 'pipeline' | 'dataset' | 'mapping' | 'instanceHub' | 'instance' | 'sentinel' | 'pending' | 'action'
 
-export type ChainTone = 'ok' | 'warn' | 'danger' | 'muted'
+export type ChainTone = 'ok' | 'warn' | 'danger'
 
 export interface ChainNode {
   id: string
@@ -28,12 +28,12 @@ export interface ChainNode {
   kind: ChainNodeKind
   title: string
   sub?: string
-  /** 状态圆点：tone 定颜色，text 进提示与读屏。 */
-  status?: { text: string; tone: ChainTone }
-  /** 计数徽标：行数、字段数、命中数、自动执行次数等。 */
+  /** 文字状态徽标（照参考：在线 / 影子 / 停用 / 命中 / 待裁决 / 自动），tone 定颜色。 */
+  badge?: { text: string; tone: ChainTone }
+  /** 计数：映射的字段数、哨兵的近期命中数。 */
   count?: { value: number; label: string }
-  /** 业务 ID：pending 为日志 ID，其余为实体自身 ID。 */
-  refId?: string
+  /** 来源记录 ID：元素 ID 为字符串，数据集、管道、动作日志为数字。 */
+  refId?: string | number
 }
 
 export type ChainEdgeKind = 'flow' | 'hit' | 'auto'
@@ -50,37 +50,38 @@ export interface ChainGuide {
   title: string
   sub: string
   nodeIds: string[]
-  pendingLogId: string
+  pendingLogId: number
 }
 
 export interface ChainMappingLike {
   id: string
-  entityClass?: string | null
-  curatedDatasetId?: string | null
-  targetObjectTypeId?: string | null
-  fieldMapping?: MappingFieldBag | null
+  entity_class?: string | null
+  curated_dataset_id?: number | null
+  target_object_type_id?: string | null
+  field_mapping?: MappingFieldBag | null
 }
 
 export interface ChainLinkMappingLike {
   id: string
-  srcDatasetId?: string | null
-  tgtDatasetId?: string | null
-  edgeDatasetId?: string | null
+  relation_type?: string | null
+  src_dataset_id?: number | null
+  tgt_dataset_id?: number | null
+  edge_dataset_id?: number | null
 }
 
 export interface ChainDatasetLike {
-  id: string
+  id: number
   name?: string | null
   rowCount?: number | null
   /** 0~100 */
   qualityScore?: number | null
-  producerPipelineId?: string | null
+  producerPipelineId?: number | null
   /** 成品数据集审核状态；人工数据集为 null。 */
   reviewStatus?: 'approved' | 'pending_review' | 'rejected' | null
 }
 
 export interface ChainPipelineLike {
-  id: string
+  id: number
   name?: string | null
   status?: string | null
   /** 最近一次运行的结果（success / failed），与发布状态 status 是两件事。 */
@@ -89,7 +90,7 @@ export interface ChainPipelineLike {
   enabled?: boolean | null
 }
 
-export type ChainAutonomyLike = Pick<AutonomyActionStat, 'actionId' | 'level' | 'autoRuns'>
+export type ChainAutonomyLike = Pick<AutonomyActionStat, 'action_id' | 'level' | 'auto_runs'>
 
 export interface BuildChainInput {
   pending: PendingLogLike[]
@@ -98,7 +99,7 @@ export interface BuildChainInput {
   actions: ActionDefLike[]
   autonomy: ChainAutonomyLike[]
   mappings: ChainMappingLike[]
-  /** 关系映射在字段映射列合成一个节点：逐条展开会把这一列拉得很长，画布缩到看不清。 */
+  /** 关系映射与字段映射同列，每条一个节点，上游连到源、目标、边数据集。 */
   linkMappings?: ChainLinkMappingLike[]
   /** 已被本体映射引用的数据集（调用方预过滤）。 */
   datasets: ChainDatasetLike[]
@@ -114,7 +115,7 @@ export interface GovernanceChain {
   nodes: ChainNode[]
   edges: ChainEdge[]
   guides: ChainGuide[]
-  /** 每列表头的计数。 */
+  /** 每列表头的计数：该列的卡片数。 */
   columnCounts: number[]
 }
 
@@ -129,16 +130,17 @@ export const CHAIN_COLUMNS: ReadonlyArray<{ column: ChainColumn; name: string }>
 ]
 
 export const INSTANCE_HUB_ID = 'inst-hub'
-export const LINK_MAPPINGS_ID = 'map:links'
 
 const ENGINE_LABEL: Record<string, string> = { n8n: 'n8n 编排', python: 'Python 脚本' }
+/** 管道发布状态（后端 draft / published / archived），未知值原样显示。 */
+const PIPELINE_STATUS_LABEL: Record<string, string> = { draft: '草稿', published: '已发布', archived: '已归档' }
 
 function visibleFieldCount(fieldMapping: MappingFieldBag | null | undefined): number {
   return Object.keys(fieldMapping ?? {}).filter((key) => !key.startsWith('__')).length
 }
 
 export function buildGovernanceChain(input: BuildChainInput): GovernanceChain {
-  const datasetNames = new Map(input.datasets.map((item) => [item.id, item.name?.trim() || item.id]))
+  const datasetNames = new Map(input.datasets.map((item) => [item.id, item.name?.trim() || '']))
   const nodes: ChainNode[] = []
   const edges: ChainEdge[] = []
   const edgeKeys = new Set<string>()
@@ -154,16 +156,20 @@ export function buildGovernanceChain(input: BuildChainInput): GovernanceChain {
   // ① 数据采集
   const pipelineIds = new Set(input.pipelines.map((item) => item.id))
   for (const pipeline of input.pipelines) {
-    const status: ChainNode['status'] = pipeline.enabled === false
-      ? { text: '已停用', tone: 'muted' }
-      : pipeline.last_run_status === 'failed' ? { text: '最近运行失败', tone: 'danger' } : undefined
+    const badge: ChainNode['badge'] = pipeline.enabled === false
+      ? { text: '停用', tone: 'danger' }
+      : pipeline.last_run_status === 'failed' ? { text: '运行失败', tone: 'danger' } : undefined
     nodes.push({
       id: `pipe:${pipeline.id}`,
       column: 0,
       kind: 'pipeline',
-      title: pipeline.name?.trim() || pipeline.id,
-      sub: pipeline.engine ? ENGINE_LABEL[pipeline.engine] ?? pipeline.engine : undefined,
-      status,
+      title: pipeline.name?.trim() || String(pipeline.id),
+      // 引擎 · 发布状态（停用时写「已停用」），照参考 chainModel
+      sub: [
+        pipeline.engine ? ENGINE_LABEL[pipeline.engine] ?? pipeline.engine : null,
+        pipeline.enabled === false ? '已停用' : pipeline.status ? PIPELINE_STATUS_LABEL[pipeline.status] ?? pipeline.status : null,
+      ].filter(Boolean).join(' · ') || undefined,
+      badge,
       refId: pipeline.id,
     })
   }
@@ -171,17 +177,20 @@ export function buildGovernanceChain(input: BuildChainInput): GovernanceChain {
   // ② 数据资产湖
   const datasetIds = new Set(input.datasets.map((item) => item.id))
   for (const dataset of input.datasets) {
-    const status: ChainNode['status'] = dataset.reviewStatus === 'pending_review'
+    const badge: ChainNode['badge'] = dataset.reviewStatus === 'pending_review'
       ? { text: '待审核', tone: 'warn' }
       : dataset.reviewStatus === 'rejected' ? { text: '已驳回', tone: 'danger' } : undefined
     nodes.push({
       id: `ds:${dataset.id}`,
       column: 1,
       kind: 'dataset',
-      title: dataset.name?.trim() || dataset.id,
-      sub: dataset.qualityScore != null ? `质量 ${Math.round(dataset.qualityScore)}%` : undefined,
-      status,
-      count: dataset.rowCount != null ? { value: dataset.rowCount, label: '行' } : undefined,
+      title: dataset.name?.trim() || String(dataset.id),
+      // 行数 · 质量（照参考 chainModel）
+      sub: [
+        dataset.rowCount != null ? `${dataset.rowCount} 行` : null,
+        dataset.qualityScore != null ? `质量 ${Math.round(dataset.qualityScore)}%` : null,
+      ].filter(Boolean).join(' · ') || undefined,
+      badge,
       refId: dataset.id,
     })
     if (dataset.producerPipelineId && pipelineIds.has(dataset.producerPipelineId)) {
@@ -189,36 +198,34 @@ export function buildGovernanceChain(input: BuildChainInput): GovernanceChain {
     }
   }
 
-  // ③ 字段映射
+  // ③ 字段映射：标题是实体类名（没有时用数据集名），副标题是绑定的对象实体（照参考 chainModel）
   for (const mapping of input.mappings) {
-    const bound = Boolean(mapping.targetObjectTypeId)
+    const datasetName = mapping.curated_dataset_id ? datasetNames.get(mapping.curated_dataset_id) : undefined
     nodes.push({
       id: `map:${mapping.id}`,
       column: 2,
       kind: 'mapping',
-      title: bound ? typeName(mapping.targetObjectTypeId!) : mapping.entityClass?.trim() || '字段映射',
-      sub: mapping.curatedDatasetId
-        ? datasetNames.get(mapping.curatedDatasetId) ?? mapping.curatedDatasetId
-        : '未指定数据集',
-      count: { value: visibleFieldCount(mapping.fieldMapping), label: '字段' },
+      title: mapping.entity_class?.trim() || datasetName || '字段映射',
+      sub: mapping.target_object_type_id ? `→ ${typeName(mapping.target_object_type_id)}` : '未绑定对象实体',
+      count: { value: visibleFieldCount(mapping.field_mapping), label: '字段' },
       refId: mapping.id,
     })
-    if (mapping.curatedDatasetId && datasetIds.has(mapping.curatedDatasetId)) {
-      addEdge(`ds:${mapping.curatedDatasetId}`, `map:${mapping.id}`, 'flow')
+    if (mapping.curated_dataset_id && datasetIds.has(mapping.curated_dataset_id)) {
+      addEdge(`ds:${mapping.curated_dataset_id}`, `map:${mapping.id}`, 'flow')
     }
   }
-  if (linkMappings.length) {
+  // 关系映射：每条一个节点，标题是关系类型
+  for (const linkMapping of linkMappings) {
     nodes.push({
-      id: LINK_MAPPINGS_ID,
+      id: `map:${linkMapping.id}`,
       column: 2,
       kind: 'mapping',
-      title: '关系映射',
-      count: { value: linkMappings.length, label: '条' },
+      title: linkMapping.relation_type?.trim() || '关系映射',
+      sub: '关系映射',
+      refId: linkMapping.id,
     })
-    for (const linkMapping of linkMappings) {
-      for (const datasetId of [linkMapping.srcDatasetId, linkMapping.tgtDatasetId, linkMapping.edgeDatasetId]) {
-        if (datasetId && datasetIds.has(datasetId)) addEdge(`ds:${datasetId}`, LINK_MAPPINGS_ID, 'flow')
-      }
+    for (const datasetId of [linkMapping.src_dataset_id, linkMapping.tgt_dataset_id, linkMapping.edge_dataset_id]) {
+      if (datasetId && datasetIds.has(datasetId)) addEdge(`ds:${datasetId}`, `map:${linkMapping.id}`, 'flow')
     }
   }
 
@@ -228,34 +235,33 @@ export function buildGovernanceChain(input: BuildChainInput): GovernanceChain {
     column: 3,
     kind: 'instanceHub',
     title: '本体实例',
-    count: input.instanceTotal != null ? { value: input.instanceTotal, label: '个' } : undefined,
+    sub: input.instanceTotal != null ? `共 ${input.instanceTotal} 个` : undefined,
   })
-  for (const mapping of input.mappings) addEdge(`map:${mapping.id}`, INSTANCE_HUB_ID, 'flow')
-  if (linkMappings.length) addEdge(LINK_MAPPINGS_ID, INSTANCE_HUB_ID, 'flow')
+  for (const mapping of [...input.mappings, ...linkMappings]) addEdge(`map:${mapping.id}`, INSTANCE_HUB_ID, 'flow')
 
   const hotInstanceIds = new Set<string>()
   for (const log of input.pending) {
-    if (!log.objectInstanceId || hotInstanceIds.has(log.objectInstanceId)) continue
-    hotInstanceIds.add(log.objectInstanceId)
+    if (!log.object_instance_id || hotInstanceIds.has(log.object_instance_id)) continue
+    hotInstanceIds.add(log.object_instance_id)
     nodes.push({
-      id: `inst:${log.objectInstanceId}`,
+      id: `inst:${log.object_instance_id}`,
       column: 3,
       kind: 'instance',
       title: input.targetLabel(log),
-      sub: log.objectTypeId ? typeName(log.objectTypeId) : undefined,
-      status: { text: '被哨兵命中，等待审批', tone: 'danger' },
-      refId: log.objectInstanceId,
+      sub: '待审批目标',
+      badge: { text: '命中', tone: 'danger' },
+      refId: log.object_instance_id,
     })
     // 上游血缘：目标类型与映射绑定类型一致时精确连到该映射，否则退回聚合枢纽
-    const source = input.mappings.find((mapping) => mapping.targetObjectTypeId && mapping.targetObjectTypeId === log.objectTypeId)
-    addEdge(source ? `map:${source.id}` : INSTANCE_HUB_ID, `inst:${log.objectInstanceId}`, 'flow')
+    const source = input.mappings.find((mapping) => mapping.target_object_type_id && mapping.target_object_type_id === log.object_type_id)
+    addEdge(source ? `map:${source.id}` : INSTANCE_HUB_ID, `inst:${log.object_instance_id}`, 'flow')
   }
 
   // ⑤ 哨兵引擎：哨兵监听全部实例，从枢纽接入
   const sentinelIds = new Set(input.sentinels.map((item) => item.id))
   const hitsBySentinel = new Map<string, number>()
   for (const firing of input.firings) {
-    hitsBySentinel.set(firing.sentinelId, (hitsBySentinel.get(firing.sentinelId) ?? 0) + (firing.matchCount || 0))
+    hitsBySentinel.set(firing.sentinel_id, (hitsBySentinel.get(firing.sentinel_id) ?? 0) + (firing.match_count || 0))
   }
   for (const sentinel of input.sentinels) {
     const state = sentinelState(sentinel)
@@ -263,9 +269,9 @@ export function buildGovernanceChain(input: BuildChainInput): GovernanceChain {
       id: `sen:${sentinel.id}`,
       column: 4,
       kind: 'sentinel',
-      title: (sentinel.displayName || sentinel.name || sentinel.id).trim(),
+      title: (sentinel.display_name || sentinel.name || sentinel.id).trim(),
       sub: buildConditionSentence(sentinel),
-      status: { text: SENTINEL_STATE_LABEL[state], tone: state === 'online' ? 'ok' : state === 'muted' ? 'warn' : 'muted' },
+      badge: { text: SENTINEL_STATE_LABEL[state], tone: state === 'online' ? 'ok' : state === 'muted' ? 'warn' : 'danger' },
       count: { value: hitsBySentinel.get(sentinel.id) ?? 0, label: '近期命中' },
       refId: sentinel.id,
     })
@@ -275,15 +281,14 @@ export function buildGovernanceChain(input: BuildChainInput): GovernanceChain {
   // ⑦ 动作执行
   const actionIds = new Set(input.actions.map((item) => item.id))
   for (const action of input.actions) {
-    const stat = input.autonomy.find((item) => item.actionId === action.id)
+    const stat = input.autonomy.find((item) => item.action_id === action.id)
     nodes.push({
       id: `act:${action.id}`,
       column: 6,
       kind: 'action',
-      title: (action.displayName || action.name || action.id).trim(),
-      sub: stat ? `${stat.level} ${LEVEL_LABEL[stat.level]}` : undefined,
-      status: stat?.level === 'L2' ? { text: '自动执行', tone: 'ok' } : undefined,
-      count: stat ? { value: stat.autoRuns.total, label: '自动执行' } : undefined,
+      title: (action.display_name || action.name || action.id).trim(),
+      sub: stat ? `${stat.level} ${LEVEL_LABEL[stat.level]} · 自动执行 ${stat.auto_runs.total} 次` : undefined,
+      badge: stat?.level === 'L2' ? { text: '自动', tone: 'ok' } : undefined,
       refId: action.id,
     })
   }
@@ -292,40 +297,40 @@ export function buildGovernanceChain(input: BuildChainInput): GovernanceChain {
   const guides: ChainGuide[] = []
   for (const log of input.pending) {
     const firing = findTriggerFiring(log, input.firings)
-    const sourceSentinelId = log.triggerSource?.startsWith('sentinel:') ? log.triggerSource.slice('sentinel:'.length) : null
-    const sentinel = input.sentinels.find((item) => item.id === (firing?.sentinelId ?? sourceSentinelId))
-      ?? (log.triggerSource === 'manual' ? undefined : input.sentinels.find((item) => (item.actionIds ?? []).includes(log.actionId)))
+    const sourceSentinelId = log.trigger_source?.startsWith('sentinel:') ? log.trigger_source.slice('sentinel:'.length) : null
+    const sentinel = input.sentinels.find((item) => item.id === (firing?.sentinel_id ?? sourceSentinelId))
+      ?? (log.trigger_source === 'manual' ? undefined : input.sentinels.find((item) => (item.action_ids ?? []).includes(log.action_id)))
     const nodeId = `pend:${log.id}`
-    const target = log.objectInstanceId ? input.targetLabel(log) : undefined
+    const target = log.object_instance_id ? input.targetLabel(log) : undefined
     nodes.push({
       id: nodeId,
       column: 5,
       kind: 'pending',
-      title: (log.actionName || log.actionId).trim(),
+      title: (log.action_name || log.action_id).trim(),
       sub: target,
-      status: { text: '待裁决', tone: 'warn' },
+      badge: { text: '待裁决', tone: 'warn' },
       refId: log.id,
     })
 
     const guideNodeIds = [nodeId]
-    if (log.objectInstanceId) {
-      guideNodeIds.unshift(`inst:${log.objectInstanceId}`)
-      addEdge(`inst:${log.objectInstanceId}`, nodeId, firing ? 'hit' : 'flow')
+    if (log.object_instance_id) {
+      guideNodeIds.unshift(`inst:${log.object_instance_id}`)
+      addEdge(`inst:${log.object_instance_id}`, nodeId, firing ? 'hit' : 'flow')
     }
     if (sentinel && sentinelIds.has(sentinel.id)) {
       addEdge(`sen:${sentinel.id}`, nodeId, 'hit')
       guideNodeIds.splice(guideNodeIds.length - 1, 0, `sen:${sentinel.id}`)
     }
-    if (actionIds.has(log.actionId)) {
-      addEdge(nodeId, `act:${log.actionId}`, 'flow')
-      guideNodeIds.push(`act:${log.actionId}`)
+    if (actionIds.has(log.action_id)) {
+      addEdge(nodeId, `act:${log.action_id}`, 'flow')
+      guideNodeIds.push(`act:${log.action_id}`)
     }
     guides.push({
       id: `guide:${log.id}`,
-      title: `${target ?? (log.actionName || log.actionId)} · 停在审批`,
+      title: `${target ?? (log.action_name || log.action_id)} · 停滞于审批`,
       sub: sentinel
-        ? `哨兵「${(sentinel.displayName || sentinel.name || '').trim()}」命中后等待人工裁决`
-        : log.triggerSource === 'manual' ? '人工发起，等待裁决' : '等待人工裁决',
+        ? `哨兵「${(sentinel.display_name || sentinel.name || '').trim()}」命中后等待人工裁决`
+        : log.trigger_source === 'manual' ? '人工发起，等待裁决' : '等待人工裁决',
       nodeIds: guideNodeIds,
       pendingLogId: log.id,
     })
@@ -333,22 +338,14 @@ export function buildGovernanceChain(input: BuildChainInput): GovernanceChain {
 
   // 哨兵 → 动作 的自治直连：该动作当前没有待审批时，链路经哨兵直通动作
   for (const sentinel of input.sentinels) {
-    for (const actionId of sentinel.actionIds ?? []) {
+    for (const actionId of sentinel.action_ids ?? []) {
       if (!actionIds.has(actionId)) continue
-      if (!input.pending.some((log) => log.actionId === actionId)) addEdge(`sen:${sentinel.id}`, `act:${actionId}`, 'auto')
+      if (!input.pending.some((log) => log.action_id === actionId)) addEdge(`sen:${sentinel.id}`, `act:${actionId}`, 'auto')
     }
   }
 
-  // 表头计数与卡片一一对应：关系映射合成一张卡，数量另有徽标
-  const columnCounts = [
-    input.pipelines.length,
-    input.datasets.length,
-    input.mappings.length + (linkMappings.length ? 1 : 0),
-    input.instanceTotal ?? 0,
-    input.sentinels.length,
-    input.pending.length,
-    input.actions.length,
-  ]
+  // 表头计数 = 该列卡片数（照参考 ChainPanorama）
+  const columnCounts = CHAIN_COLUMNS.map(({ column }) => nodes.filter((node) => node.column === column).length)
   return { nodes, edges, guides, columnCounts }
 }
 

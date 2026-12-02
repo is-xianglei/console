@@ -3,7 +3,16 @@ import { computed, ref, watch } from 'vue'
 import type { TabsItem } from '@nuxt/ui'
 import { useChartTheme } from '@/components'
 import { analysisColors } from '../../network-graph-option'
-import { groupImpacts, pathLabels, stringifyValue, type ImpactClass, type NetworkMode } from '../../network-view'
+import {
+  DIRECTION_OPTIONS,
+  IMPACT_DEPTH_OPTIONS,
+  groupImpacts,
+  impactTargetText,
+  pathLabels,
+  stringifyValue,
+  type ImpactClass,
+  type NetworkMode,
+} from '../../network-view'
 import { useNetworkExplorer } from '../../use-network-explorer'
 
 defineOptions({ name: 'OntologyNetworkAnalysisSection' })
@@ -15,28 +24,27 @@ const explorer = useNetworkExplorer()
 const {
   mode,
   level,
+  direction,
+  analysisLoading,
   allInstanceOptions,
   targetOptions,
   pathSourceId,
   pathTargetId,
   pathResult,
   pathIndex,
-  pathLoading,
-  pathError,
-  impactInstanceId,
+  impactInstance,
   impactProperty,
   proposedValue,
+  impactDepth,
   impactResult,
-  impactLoading,
-  impactError,
-  impactDetail,
+  selectedDetail,
 } = explorer
 const theme = useChartTheme()
 
 const modeItems: TabsItem[] = [
-  { label: '浏览', value: 'browse', icon: 'i-lucide-mouse-pointer-2' },
+  { label: '浏览', value: 'browse', icon: 'i-lucide-circle-dot-dashed' },
   { label: '路径', value: 'path', icon: 'i-lucide-route' },
-  { label: '推演', value: 'impact', icon: 'i-lucide-activity' },
+  { label: '推演', value: 'impact', icon: 'i-lucide-sliders-horizontal' },
 ]
 
 const colors = computed(() => analysisColors(theme.value))
@@ -53,13 +61,16 @@ const paths = computed(() => {
   return result.paths.map((path, index) => ({ index, hops: path.hops, chain: pathLabels(result, index).join(' → ') }))
 })
 
+// 同参考：推演对象就是画布当前选中的实例，这里只读展示。
+const impactTarget = computed(() => (impactInstance.value ? impactTargetText(impactInstance.value) : ''))
+const impactDetail = computed(() => (impactInstance.value ? selectedDetail.detail.value : null))
 const propertyItems = computed(() =>
-  (impactDetail.detail.value?.objectType.properties ?? []).map((item) => ({ label: item.displayName || item.name, value: item.name })))
+  (impactDetail.value?.object_type.properties ?? []).map((item) => ({ label: item.display_name || item.name, value: item.name })))
 const impactGroups = computed(() => (impactResult.value ? groupImpacts(impactResult.value) : []))
 const changeText = computed(() => {
   const change = impactResult.value?.change
   if (!change) return ''
-  return `${change.propertyLabel}：${stringifyValue(change.currentValue)} → ${stringifyValue(change.proposedValue)}`
+  return `${change.property_label}：${stringifyValue(change.current_value)} → ${stringifyValue(change.proposed_value)}`
 })
 
 const expanded = ref(new Set<ImpactClass>())
@@ -90,111 +101,97 @@ function setMode(value: string | number) {
 
       <template v-else-if="mode === 'path'">
         <div :class="$style.form">
-          <UFormField label="起点">
+          <UFormField label="起点实例">
             <USelectMenu
               :model-value="pathSourceId"
               :items="allInstanceOptions"
               value-key="value"
-              :filter-fields="['label', 'description']"
+              :filter-fields="['label']"
               :search-input="{ placeholder: '搜索实例' }"
               virtualize
-              placeholder="选择实例"
+              placeholder="选择起点"
+              aria-label="选择起点"
               :class="$style.control"
               @update:model-value="explorer.setPathSource"
             >
               <template #empty>没有匹配的实例</template>
             </USelectMenu>
           </UFormField>
-          <UFormField label="终点">
+          <UFormField label="终点实例（与起点同本体）">
             <USelectMenu
               :model-value="pathTargetId"
               :items="targetOptions"
               value-key="value"
-              :filter-fields="['label', 'description']"
+              :filter-fields="['label']"
               :search-input="{ placeholder: '搜索实例' }"
               virtualize
-              placeholder="选择实例"
+              placeholder="选择终点"
+              aria-label="选择终点"
               :class="$style.control"
               @update:model-value="explorer.setPathTarget"
             >
               <template #empty>没有匹配的实例</template>
             </USelectMenu>
           </UFormField>
+          <UFormField label="方向">
+            <USelect v-model="direction" :items="DIRECTION_OPTIONS" aria-label="路径方向" :class="$style.control" />
+          </UFormField>
           <div :class="$style.buttons">
-            <UButton icon="i-lucide-route" label="查找路径" :loading="pathLoading" :disabled="!pathSourceId || !pathTargetId" @click="explorer.runPath" />
-            <UButton v-if="pathResult" color="neutral" variant="ghost" label="清除" @click="explorer.clearPath" />
+            <UButton icon="i-lucide-route" label="查找路径" :loading="analysisLoading" @click="explorer.runPath" />
           </div>
-          <UAlert v-if="pathError" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="pathError" />
         </div>
 
-        <div v-if="pathResult" :class="$style.results">
-          <p v-if="!pathResult.found" :class="$style.resultHead">{{ pathResult.maxDepth }} 跳内没有找到路径</p>
-          <template v-else>
-            <p :class="$style.resultHead">找到 {{ pathResult.paths.length }} 条路径</p>
-            <ul :class="$style.pathList">
-              <li v-for="path in paths" :key="path.index">
-                <UButton
-                  color="neutral"
-                  :variant="pathIndex === path.index ? 'soft' : 'ghost'"
-                  block
-                  :aria-pressed="pathIndex === path.index"
-                  :class="$style.pathItem"
-                  @click="pathIndex = path.index"
-                >
-                  <span :class="$style.pathHead">
-                    <span :class="$style.pathMarker" :style="pathIndex === path.index ? { background: colors.path } : undefined" aria-hidden="true"></span>
-                    <span>路径 {{ path.index + 1 }}</span>
-                    <span :class="$style.hops">{{ path.hops }} 跳</span>
-                  </span>
-                  <span :class="$style.chain" :title="path.chain">{{ path.chain }}</span>
-                </UButton>
-              </li>
-            </ul>
-          </template>
+        <div v-if="pathResult?.found" :class="$style.results">
+          <ul :class="$style.pathList">
+            <li v-for="path in paths" :key="path.index">
+              <UButton
+                color="neutral"
+                :variant="pathIndex === path.index ? 'soft' : 'ghost'"
+                block
+                :aria-pressed="pathIndex === path.index"
+                :class="$style.pathItem"
+                @click="pathIndex = path.index"
+              >
+                <span :class="$style.pathHead">
+                  <span :class="$style.pathMarker" :style="pathIndex === path.index ? { background: colors.path } : undefined" aria-hidden="true"></span>
+                  <span>路径 {{ path.index + 1 }}</span>
+                  <span :class="$style.hops">{{ path.hops }} 跳</span>
+                </span>
+                <span :class="$style.chain" :title="path.chain">{{ path.chain }}</span>
+              </UButton>
+            </li>
+          </ul>
         </div>
       </template>
 
       <template v-else>
         <div :class="$style.form">
-          <UFormField label="实例">
-            <USelectMenu
-              :model-value="impactInstanceId"
-              :items="allInstanceOptions"
-              value-key="value"
-              :filter-fields="['label', 'description']"
-              :search-input="{ placeholder: '搜索实例' }"
-              virtualize
-              placeholder="选择实例"
-              :class="$style.control"
-              @update:model-value="explorer.setImpactInstance"
-            >
-              <template #empty>没有匹配的实例</template>
-            </USelectMenu>
+          <UFormField label="拟议变更对象">
+            <UInput :model-value="impactTarget" readonly variant="soft" placeholder="先在画布中选择一个实例" :class="$style.control" />
           </UFormField>
-          <UFormField label="属性" :error="impactDetail.error.value ?? undefined">
+          <UFormField label="字段">
             <USelect
               v-model="impactProperty"
               :items="propertyItems"
-              :loading="impactDetail.loading.value"
-              :disabled="!impactInstanceId || !propertyItems.length"
-              placeholder="选择属性"
+              :loading="Boolean(impactInstance) && selectedDetail.loading.value"
+              :disabled="!impactDetail"
+              placeholder="选择字段"
+              aria-label="选择影响字段"
               :class="$style.control"
             />
           </UFormField>
-          <UFormField label="拟变更值">
-            <UInput v-model="proposedValue" :disabled="!impactProperty" placeholder="输入新值" :class="$style.control" @keydown.enter="explorer.runImpact" />
+          <UFormField label="拟议新值">
+            <UInput v-model="proposedValue" :disabled="!impactDetail" placeholder="仅模拟，不写入真实数据" :class="$style.control" @keydown.enter="explorer.runImpact" />
+          </UFormField>
+          <UFormField label="传播深度">
+            <USelect v-model="impactDepth" :items="IMPACT_DEPTH_OPTIONS" aria-label="传播深度" :class="$style.control" />
           </UFormField>
           <div :class="$style.buttons">
-            <UButton icon="i-lucide-activity" label="模拟影响" :loading="impactLoading" :disabled="!impactProperty || !proposedValue.trim()" @click="explorer.runImpact" />
-            <UButton v-if="impactResult" color="neutral" variant="ghost" label="清除" @click="explorer.clearImpact" />
+            <UButton icon="i-lucide-shield-check" label="只读推演" :loading="analysisLoading" :disabled="!impactDetail" @click="explorer.runImpact" />
           </div>
-          <UAlert v-if="impactError" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="impactError" />
         </div>
 
         <div v-if="impactResult" :class="$style.results">
-          <p :class="$style.resultHead">
-            直接 {{ impactResult.summary.direct }} · 间接 {{ impactResult.summary.indirect }}<span v-if="impactResult.truncated"> · 已截断</span>
-          </p>
           <p :class="$style.change">{{ changeText }}</p>
           <div v-for="group in impactGroups" :key="group.key" :class="$style.impactGroup">
             <p :class="$style.impactTitle">
@@ -202,10 +199,10 @@ function setMode(value: string | number) {
               {{ group.label }}<span :class="$style.hops">{{ group.items.length }}</span>
             </p>
             <ul :class="$style.impactList">
-              <li v-for="item in visibleItems(group.key, group.items)" :key="item.nodeId">
-                <UButton color="neutral" variant="ghost" block :class="$style.impactItem" @click="explorer.focusNode(item.nodeId)">
+              <li v-for="item in visibleItems(group.key, group.items)" :key="item.node_id">
+                <UButton color="neutral" variant="ghost" block :class="$style.impactItem" @click="explorer.focusNode(item.node_id)">
                   <span :class="$style.impactLabel">{{ item.label }}</span>
-                  <span :class="$style.impactMeta">{{ item.objectType }}<template v-if="item.depth"> · {{ item.depth }} 跳</template></span>
+                  <span :class="$style.impactMeta">{{ item.object_type }}<template v-if="item.depth"> · {{ item.depth }} 跳</template></span>
                 </UButton>
               </li>
             </ul>
@@ -217,10 +214,6 @@ function setMode(value: string | number) {
               @click="expand(group.key)"
             />
           </div>
-          <p :class="$style.disclaimer">
-            <UIcon name="i-lucide-info" :class="$style.disclaimerIcon" aria-hidden="true" />
-            <span>{{ impactResult.disclaimer }}</span>
-          </p>
         </div>
       </template>
     </UCard>

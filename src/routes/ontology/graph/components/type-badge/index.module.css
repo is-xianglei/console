@@ -1,0 +1,47 @@
+/* 配色语义照参考 palantir-graph.css 的 .type-*，颜色全部取项目 token，深浅主题自动跟随。 */
+.badge {
+  --tone: var(--text-muted);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.string {
+  --tone: var(--status-success);
+}
+.number {
+  --tone: var(--status-info);
+}
+.boolean {
+  --tone: var(--status-warning);
+}
+.date {
+  --tone: var(--status-think);
+}
+.datetime {
+  --tone: color-mix(in srgb, var(--status-error) 55%, var(--status-think));
+}
+.array {
+  --tone: var(--status-signal);
+}
+.object {
+  --tone: color-mix(in srgb, var(--status-info) 55%, var(--status-think));
+}
+.reference {
+  --tone: var(--accent-agent);
+}
+.object_set {
+  --tone: color-mix(in srgb, var(--status-think) 60%, var(--status-error));
+}
+.void,
+.other {
+  --tone: var(--text-muted);
+}

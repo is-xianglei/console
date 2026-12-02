@@ -11,8 +11,8 @@ export interface RuntimeRange {
 export const RUNTIME_DIMENSION_OPTIONS: ReadonlyArray<{ value: RuntimeDimension; label: string }> = [
   { value: 'today', label: '今天' },
   { value: 'yesterday', label: '昨天' },
-  { value: 'last7', label: '近 7 天' },
-  { value: 'last30', label: '近 30 天' },
+  { value: 'last7', label: '近7天' },
+  { value: 'last30', label: '近30天' },
   { value: 'thisMonth', label: '本月' },
   { value: 'lastMonth', label: '上月' },
   { value: 'custom', label: '自定义' },
@@ -79,5 +79,5 @@ export function normalizeRuntimeRange(custom: RuntimeRange, now: Date = new Date
 /** 可读区间：预设维度给标签，自定义给日期区间。 */
 export function describeRuntimeRange(dimension: RuntimeDimension, range: RuntimeRange): string {
   if (dimension === 'custom') return `${range.start} ~ ${range.end}`
-  return RUNTIME_DIMENSION_OPTIONS.find((option) => option.value === dimension)?.label ?? '近 7 天'
+  return RUNTIME_DIMENSION_OPTIONS.find((option) => option.value === dimension)?.label ?? '近7天'
 }

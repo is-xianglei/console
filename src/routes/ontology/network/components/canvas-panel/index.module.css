@@ -1,8 +1,6 @@
+/* 同参考：标题、统计和工具条都在画布卡片的卡头里。 */
 .panel {
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  gap: var(--space-sm);
   min-width: 0;
   min-height: 0;
 }
@@ -10,38 +8,53 @@
 .header {
   display: flex;
   align-items: center;
-  gap: var(--space-sm) var(--space-md);
-  min-height: 32px;
-  flex-wrap: wrap;
+  gap: var(--space-sm);
+  min-height: 56px;
+  padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-md);
+}
+
+.badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+  font-size: 18px;
+}
+
+.heading {
+  flex: 1;
+  min-width: 0;
 }
 
 .title {
   margin: 0;
+  overflow: hidden;
   color: var(--text-primary);
-  font-size: var(--fs-lg);
+  font-size: var(--fs-md);
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .meta {
-  min-width: 0;
+  margin: 0;
   overflow: hidden;
   color: var(--text-muted);
-  font-family: var(--font-data);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .toolbar {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 2px;
-  margin-left: auto;
-}
-
-.card {
-  flex: 1;
-  min-height: 0;
 }
 
 .stage {
@@ -60,10 +73,41 @@
   padding: var(--space-lg);
 }
 
-.spinner {
-  width: 22px;
-  height: 22px;
+/* 同参考：加载时整块盖住画布、图例、详情卡和分析摘要。 */
+.loadingOverlay {
+  z-index: 4;
+  background: var(--bg-panel);
+}
+
+.loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
   color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.spinner {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+/* 同参考：截断提示是画布左上角的小标签。 */
+.truncated {
+  position: absolute;
+  z-index: 2;
+  top: var(--space-sm);
+  left: var(--space-sm);
+  max-width: calc(100% - 2 * var(--space-sm));
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--status-warning) 35%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--status-warning) 10%, var(--bg-panel));
+  color: var(--status-warning);
+  font-size: var(--fs-xs);
+  font-weight: 500;
 }
 
 .legend {
@@ -74,12 +118,35 @@
   display: flex;
   max-width: min(240px, calc(100% - 2 * var(--space-sm)));
   flex-direction: column;
-  gap: 4px;
-  margin: 0;
+  gap: 6px;
   padding: var(--space-sm) 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-panel);
+}
+
+.legendTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.legendIcon {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+}
+
+.legendList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
@@ -92,10 +159,19 @@
   font-size: var(--fs-xs);
 }
 
+.legendBridge {
+  padding-top: 2px;
+  color: var(--text-muted);
+}
+
 .legendText {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.legendBadge {
+  flex-shrink: 0;
 }
 
 .legendDot {

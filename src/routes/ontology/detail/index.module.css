@@ -1,12 +1,24 @@
+/* 上内边距放在头部条上：吸顶时头部条贴着滚动容器上沿停住，卡片位置不跳 */
 .page {
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  overflow-y: auto;
-  padding: var(--space-lg) var(--page-gutter);
+  padding: 0 var(--page-gutter) var(--space-lg);
   background: var(--bg-deep);
+}
+
+/* 治理、实例、映射：自然文档流，整页滚动，头部吸顶。只开纵向滚动，行内溢出不撑出横向滚动条 */
+.flow {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* 总览、结构：固定视口，页面本身不滚动，内容区吃掉剩余高度、内部滚动 */
+.viewport {
+  overflow: hidden;
+  padding-bottom: var(--space-md);
 }
 
 .inner {
@@ -18,26 +30,28 @@
   margin: 0 auto;
 }
 
-/* 结构标签是画布：页面本身不滚动，内容区吃掉剩余高度 */
-.fill {
-  overflow: hidden;
-  padding-bottom: var(--space-md);
-}
-
-.fill .inner {
+.viewport .inner {
   flex: 1 1 auto;
   min-height: 0;
 }
 
-.fill .content {
-  display: flex;
+.viewport .content {
   flex: 1;
   min-height: 0;
-  flex-direction: column;
+  overflow-y: auto;
 }
 
-.header {
+/* 头部条带页面底色：吸顶时挡住滚到下面的内容 */
+.headerBar {
   flex-shrink: 0;
+  padding: var(--space-lg) 0 var(--space-md);
+  background: var(--bg-deep);
+}
+
+.flow .headerBar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
 }
 
 .headerInner {
@@ -121,21 +135,35 @@
   font-variant-numeric: tabular-nums;
 }
 
-.unreleased {
-  border-color: var(--border);
-  background: var(--bg-panel);
-  color: var(--text-muted);
-  font-family: var(--font-sans);
+/* 治理推演的待审批角标：圆形危险色；所在标签选中时换成面板底色（同参考） */
+.pendingBadge {
+  min-width: 18px;
+  height: 18px;
+  justify-content: center;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
+.pendingBadge.pendingOnActive {
+  background: var(--bg-panel);
+  color: var(--ui-primary);
+}
+
+/* 内容区吃掉头部下方的剩余高度；文档流标签内容更高时把页面撑高、整页滚动 */
 .content {
-  padding-top: var(--space-md);
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
 }
 
 .skeletons {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
+  padding-top: var(--space-lg);
 }
 
 .skeletonTitle {

@@ -3,14 +3,16 @@ import { computed, ref, watch } from 'vue'
 import * as versionsApi from '@/http/ontology/versions'
 import type { VersionNode } from '@/interfaces/ontology/model'
 
-/** 从某个版本创建草稿。历史发布上叫「创建恢复草稿」，语义相同：完整复制快照，正式环境不动。 */
+/** 从某个版本创建草稿。历史发布上叫「创建恢复草稿」：完整复制该历史快照，以当前发布作验证基线，正式环境不动。 */
 defineOptions({ name: 'OntologyVersionCreateModal' })
 
 const props = defineProps<{
-  ontologyId: string
+  ontologyId: number
   source: VersionNode | null
   /** 该版本是不是历史发布（不是当前发布） */
   recovery: boolean
+  /** 当前发布 ID：恢复草稿以它作验证基线 */
+  currentReleaseId: number | null
 }>()
 
 const emit = defineEmits<{ created: [node: VersionNode]; 'update:source': [node: VersionNode | null] }>()
@@ -35,7 +37,7 @@ watch(() => props.source, (node) => {
 const title = computed(() => {
   const node = props.source
   if (!node) return '创建新版本'
-  return props.recovery ? `从 ${node.version_number} 创建恢复草稿` : `从 ${node.version_number} 创建新版本`
+  return props.recovery ? `从 ${node.version_number} 创建恢复草稿` : `从 ${node.version_number} 创建完整分支`
 })
 
 async function submit() {
@@ -45,8 +47,11 @@ async function submit() {
   error.value = null
   try {
     const created = await versionsApi.createDraft(props.ontologyId, node.id, {
-      versionLabel: label.value.trim() || undefined,
+      version_label: label.value.trim() || undefined,
       description: description.value.trim() || undefined,
+      ...(props.recovery
+        ? { recovery_mode: 'current_release_trial' as const, expected_current_release_id: props.currentReleaseId ?? undefined }
+        : {}),
     })
     emit('created', created)
     emit('update:source', null)
@@ -68,19 +73,16 @@ async function submit() {
   >
     <template #body>
       <div :class="$style.form">
-        <UFormField label="版本标签" :ui="{ label: 'text-(--text-secondary) text-xs' }">
-          <UInput v-model="label" placeholder="可选" class="w-full" :disabled="saving" />
-        </UFormField>
-        <UFormField label="变化目标" :ui="{ label: 'text-(--text-secondary) text-xs' }">
-          <UTextarea v-model="description" :rows="3" placeholder="这次要改什么" class="w-full" :disabled="saving" />
-        </UFormField>
+        <!-- 照参考：两个输入框只用 placeholder，不加字段标签 -->
+        <UInput v-model="label" placeholder="分支标签（可选）" aria-label="分支标签" class="w-full" :disabled="saving" />
+        <UTextarea v-model="description" :rows="3" placeholder="本次变化目标（可选）" aria-label="本次变化目标" class="w-full" :disabled="saving" />
         <p v-if="error" :class="$style.error" role="alert">{{ error }}</p>
       </div>
     </template>
     <template #footer>
       <UButton label="取消" color="neutral" variant="outline" :disabled="saving" @click="emit('update:source', null)" />
       <UButton
-        :label="recovery ? '创建恢复草稿' : '创建版本'"
+        :label="recovery ? '创建恢复草稿' : '创建分支'"
         :loading="saving"
         :disabled="saving"
         @click="submit"

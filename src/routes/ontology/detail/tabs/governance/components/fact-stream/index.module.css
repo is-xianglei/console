@@ -1,8 +1,13 @@
 .group {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: var(--space-sm);
   min-width: 0;
+}
+
+.card {
+  flex: 1 0 auto;
 }
 
 .groupHeader {
@@ -40,6 +45,10 @@
 }
 
 .empty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
   margin: 0;
   padding: var(--space-lg) 0;
   color: var(--text-dim);
@@ -50,8 +59,11 @@
 .list {
   display: flex;
   flex-direction: column;
+  max-height: 384px;
   margin: 0;
   padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   list-style: none;
 }
 
@@ -84,9 +96,15 @@
   color: var(--status-warning);
 }
 
-.kind[data-kind='derived'] {
+/* 同参考 FactStream 的配色语义：属性 info、派生紫、链接青（项目没有青色 token，用主色青绿）、存在 error、缺席灰 */
+.kind[data-kind='property'] {
   background: color-mix(in srgb, var(--status-info) 16%, transparent);
   color: var(--status-info);
+}
+
+.kind[data-kind='derived'] {
+  background: color-mix(in srgb, var(--status-think) 16%, transparent);
+  color: var(--status-think);
 }
 
 .kind[data-kind='object'] {
@@ -95,8 +113,8 @@
 }
 
 .kind[data-kind='link'] {
-  background: color-mix(in srgb, var(--status-think) 16%, transparent);
-  color: var(--status-think);
+  background: color-mix(in srgb, var(--ui-primary) 16%, transparent);
+  color: var(--ui-primary);
 }
 
 .subject {
@@ -142,6 +160,19 @@
   text-overflow: ellipsis;
 }
 
+.marker {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.marker[data-marker='supersedes'] {
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--status-think) 16%, transparent);
+  color: var(--status-think);
+}
+
 .source {
   flex-shrink: 0;
   max-width: 140px;
@@ -154,6 +185,7 @@
 .time {
   flex-shrink: 0;
   color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 760px) {

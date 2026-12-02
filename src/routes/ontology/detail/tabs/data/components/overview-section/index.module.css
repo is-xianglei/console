@@ -9,19 +9,44 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-md);
-  margin: 0;
 }
 
+/* KPI 卡可点：点了滚到实例浏览器 */
 .kpi {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.kpi:hover {
+  border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--border));
+}
+
+.kpi:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+/* 数字在前、名称跟在后面同一基线（照参考），下面一行是覆盖几类 */
+.kpiHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-sm);
 }
 
 .kpiLabel {
   color: var(--text-muted);
   font-size: var(--fs-sm);
+  white-space: nowrap;
 }
 
 .kpiValue {
@@ -31,6 +56,14 @@
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   line-height: 1.2;
+}
+
+.kpiSub {
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .charts {
@@ -58,8 +91,10 @@
   align-items: center;
   justify-content: center;
   margin: 0;
+  padding: 0 var(--space-md);
   color: var(--text-dim);
   font-size: var(--fs-sm);
+  text-align: center;
 }
 
 .donut {
@@ -78,9 +113,15 @@
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   pointer-events: none;
+}
+
+.donutCaption {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
 }
 
 .donutTotal {
@@ -90,14 +131,17 @@
   font-weight: 600;
 }
 
+/* 来源全部列出：多了在图例内滚动，不撑高卡片 */
 .legend {
   display: flex;
   width: 132px;
+  max-height: 200px;
   flex-shrink: 0;
   flex-direction: column;
   gap: 2px;
   margin: 0;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
 }
 
@@ -116,7 +160,7 @@
   cursor: pointer;
 }
 
-.legendItem:hover:not(:disabled) {
+.legendItem:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
@@ -124,10 +168,6 @@
 .legendItem:focus-visible {
   outline: 2px solid var(--ui-primary);
   outline-offset: -2px;
-}
-
-.legendItem:disabled {
-  cursor: default;
 }
 
 .legendDot {

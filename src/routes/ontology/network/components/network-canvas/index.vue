@@ -22,7 +22,7 @@ const props = defineProps<{
   nodes: NetworkGraphNode[]
   edges: NetworkGraphEdge[]
   sections: Pick<NetworkOntologySection, 'id' | 'name'>[]
-  colors: Map<string, string>
+  colors: Map<number, string>
   highlight: NetworkCanvasHighlight
   selectedNodeId?: string
 }>()
@@ -41,6 +41,8 @@ const FOCUS_ZOOM = 1.35
 const RESIZE_SETTLE_MS = 150
 /** 按下到松开移动超过这个距离算平移，不当作点空白取消选中。 */
 const CLICK_SLOP = 4
+/** 同参考：节点不超过这个数用 SVG（文字清晰），超过改用 canvas。 */
+const RENDERER_CANVAS_THRESHOLD = 120
 
 const theme = useChartTheme()
 const hostRef = ref<HTMLElement | null>(null)
@@ -70,6 +72,8 @@ function measure() {
 }
 
 useResizeObserver(hostRef, measure)
+
+const renderer = computed(() => (props.nodes.length > RENDERER_CANVAS_THRESHOLD ? 'canvas' : 'svg'))
 
 // 只按节点 / 边 id 判断数据是否变化：分析结果叠加时数组会换新，但同一批节点不必重新布局。
 const dataKey = computed(() => `${props.nodes.map((node) => node.id).join('\n')}\u0001${props.edges.map((edge) => edge.id).join('\n')}`)
@@ -195,7 +199,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="hostRef" :class="$style.host">
-    <EChart :option="option" renderer="canvas" height="100%" label="本体网络画布" />
+    <EChart :option="option" :renderer="renderer" height="100%" label="本体网络画布" />
   </div>
 </template>
 

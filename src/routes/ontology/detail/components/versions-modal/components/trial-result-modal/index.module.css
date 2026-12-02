@@ -4,22 +4,6 @@
   gap: var(--space-md);
 }
 
-.status {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  margin: 0;
-  font-size: var(--fs-sm);
-}
-
-.status[data-tone='success'] {
-  color: var(--status-success);
-}
-
-.status[data-tone='error'] {
-  color: var(--status-error);
-}
-
 .counters {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

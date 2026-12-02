@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, authErrorMessage, authRequest, request, requestBlob, withRetry } from './index'
+import { ApiError, authErrorMessage, authRequest, request, requestBlob, requestFile, withRetry } from './index'
 
 // ===== localStorage mock：Node 环境无 localStorage =====
 const localStorageMock = {
@@ -213,6 +213,30 @@ describe('requestBlob', () => {
       status: 500,
       details: { skill_id: 1 },
     })
+  })
+})
+
+describe('requestFile', () => {
+  it('带回 Content-Disposition 里的文件名，并带上鉴权头', async () => {
+    localStorageMock.setItem('auth_token', 'tk')
+    const fetchMock = vi.fn(async () => new Response('zip', {
+      status: 200,
+      headers: { 'content-type': 'application/zip', 'content-disposition': 'attachment; filename="overheat.zip"' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const file = await requestFile('/ontologies/1/sentinels/s1/skill')
+    expect(file.fileName).toBe('overheat.zip')
+    await expect(file.blob.text()).resolves.toBe('zip')
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1]
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer tk' })
+  })
+
+  it('优先解析 RFC 5987 编码的文件名，没有响应头时为 null', async () => {
+    stubFetch(() => new Response('zip', { status: 200, headers: { 'content-disposition': "attachment; filename=\"a.zip\"; filename*=UTF-8''%E8%BF%87%E6%B8%A9.zip" } }))
+    expect((await requestFile('/x')).fileName).toBe('过温.zip')
+    stubFetch(() => new Response('zip', { status: 200 }))
+    expect((await requestFile('/x')).fileName).toBeNull()
   })
 })
 

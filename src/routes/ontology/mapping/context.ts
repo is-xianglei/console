@@ -15,8 +15,8 @@ export interface MappingCanvasContext {
   /** 显示「字段 → 属性」标签的那条连线。 */
   labelEdgeId: ComputedRef<string | null>
   edgeLabel: (edgeId: string) => string
-  previewDatasetId: ComputedRef<string | null>
-  preview: (datasetId: string) => void
+  previewDatasetId: ComputedRef<number | null>
+  preview: (datasetId: number) => void
 }
 
 export const MAPPING_CANVAS_KEY: InjectionKey<MappingCanvasContext> = Symbol('mapping-canvas')

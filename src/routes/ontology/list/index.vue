@@ -16,17 +16,21 @@ import {
   errorText,
   filterOntologies,
   importErrorMessages,
+  isCreatePath,
   ontologyIcon,
+  ontologyIconTone,
   parseImportText,
-  sortByUpdated,
+  type ImportNotice,
+  sortByCreated,
+  sortDomainsByName,
 } from './helpers'
 
 defineOptions({ name: 'OntologyListPage' })
 
 /** USelect 不接受空字符串作选项值，「全部领域」用哨兵值占位。 */
 const ALL_DOMAINS = '__all__'
-/** 列表接口单页上限；前端过滤分页需要全量，超出时逐页拉取。 */
-const FETCH_PAGE_SIZE = 200
+/** 列表接口单页上限（后端 page_size 最大 100）；前端过滤分页需要全量，超出时逐页拉取。 */
+const FETCH_PAGE_SIZE = 100
 
 const route = useRoute()
 const router = useRouter()
@@ -42,7 +46,7 @@ const { state, reset: resetFilters } = useListUrlState({
 const items = ref<OntologyListItem[]>([])
 const domains = ref<OntologyDomain[]>([])
 const loading = ref(true)
-const loadError = ref('')
+const loadError = ref(false)
 let loadRequest = 0
 
 const formOpen = ref(false)
@@ -67,10 +71,19 @@ const countText = computed(() => (hasActiveFilter.value
   ? `共 ${filtered.value.length} / ${items.value.length} 个本体`
   : `共 ${items.value.length} 个本体`))
 
+function hasUpdate(item: OntologyListItem): boolean {
+  return Boolean(item.updated_at) && item.updated_at !== item.created_at
+}
+
 /** 有实质更新时写「更新于」，否则写「创建于」，避免把创建时间读成最近修改。 */
 function timeText(item: OntologyListItem): string {
-  const updated = Boolean(item.updated_at) && item.updated_at !== item.created_at
+  const updated = hasUpdate(item)
   return `${updated ? '更新于' : '创建于'} ${formatDateTime(updated ? item.updated_at : item.created_at)}`
+}
+
+/** 悬停提示，同参考 timeTitle。 */
+function timeTitle(item: OntologyListItem): string {
+  return hasUpdate(item) ? `最近更新：${formatDateTime(item.updated_at)}` : `创建时间：${formatDateTime(item.created_at)}`
 }
 
 function descriptionOf(item: OntologyListItem): string {
@@ -104,17 +117,26 @@ async function fetchAllOntologies(): Promise<OntologyListItem[]> {
   return all
 }
 
+/** 同参考：领域单独读取，失败不影响本体列表，下拉里只剩「全部领域」。 */
+async function loadDomains() {
+  try {
+    domains.value = sortDomainsByName(await ontologyApi.listDomains())
+  } catch {
+    // 保留上一次的领域列表
+  }
+}
+
 async function load() {
   const request = ++loadRequest
   loading.value = true
-  loadError.value = ''
+  loadError.value = false
+  void loadDomains()
   try {
-    const [list, domainList] = await Promise.all([fetchAllOntologies(), ontologyApi.listDomains()])
+    const list = await fetchAllOntologies()
     if (request !== loadRequest) return
-    items.value = sortByUpdated(list)
-    domains.value = domainList
-  } catch (error) {
-    if (request === loadRequest) loadError.value = errorText(error, '本体列表加载失败')
+    items.value = sortByCreated(list)
+  } catch {
+    if (request === loadRequest) loadError.value = true
   } finally {
     if (request === loadRequest) loading.value = false
   }
@@ -144,15 +166,34 @@ function openEdit(item: OntologyListItem) {
   formOpen.value = true
 }
 
+// ===== /new 深链（同参考 OntologyListPage defaultCreateOpen）=====
+const createLink = computed(() => isCreatePath(route.path))
+
+/** 关掉新建弹窗或建好后回到列表地址；筛选条件留在 query 里，一并带回。 */
+function leaveCreateLink() {
+  if (createLink.value) void router.replace({ name: 'ontology-list', query: route.query })
+}
+
+watch(createLink, (active) => {
+  if (active) openCreate()
+  // 从深链后退离开时，同参考一并收起新建弹窗
+  else if (formOpen.value && !editTarget.value) formOpen.value = false
+}, { immediate: true })
+
+watch(formOpen, (open) => {
+  if (!open) leaveCreateLink()
+})
+
 /**
- * 保存后原地刷新并高亮：保存会刷新 updated_at，卡片挪到前面，翻到它所在的页；
+ * 保存后原地刷新并高亮：列表按创建时间倒序，新建的排在最前、编辑的留在原位，翻到它所在的页；
  * 被当前筛选挡住时清掉关键字和领域，否则用户看不到刚保存的本体。
  * 先落地 ?highlight，再改筛选和页码，useListUrlState 合并 query 时才会带上它。
  */
 async function onSaved(saved: OntologyListItem) {
   await load()
   if (!items.value.some((item) => item.id === saved.id)) return
-  await router.replace({ query: { ...route.query, highlight: saved.id } })
+  // 带上路由名：从 /new 深链新建时，即使回列表地址的导航还没落地，也不会把高亮写回 /new 再打开弹窗
+  await router.replace({ name: 'ontology-list', query: { ...route.query, highlight: saved.id } })
   if (!filtered.value.some((item) => item.id === saved.id)) {
     state.keyword = ''
     state.domain = ''
@@ -188,16 +229,16 @@ async function confirmDelete() {
     items.value = items.value.filter((item) => item.id !== target.id)
     // 删掉当前页最后一张卡时退回上一页
     if (state.page > pageCount.value) state.page = pageCount.value
-    toast.add({ title: `「${target.name}」已删除`, color: 'success', icon: 'i-lucide-trash-2' })
+    toast.add({ title: '本体已删除', description: '相关结构、映射与版本数据已一并移除。', color: 'success', icon: 'i-lucide-trash-2' })
   } catch (error) {
-    toast.add({ title: '删除失败', description: errorText(error, '请稍后重试'), color: 'error', icon: 'i-lucide-circle-alert' })
+    toast.add({ title: '本体删除失败', description: errorText(error, '请稍后重试。'), color: 'error', icon: 'i-lucide-circle-alert' })
   } finally {
     deleting.value = false
   }
 }
 
-function importFailed(description: string) {
-  toast.add({ title: '导入失败', description, color: 'error', icon: 'i-lucide-circle-alert' })
+function importFailed(notice: ImportNotice) {
+  toast.add({ ...notice, color: 'error', icon: 'i-lucide-circle-alert' })
 }
 
 async function onImportFile(value: unknown) {
@@ -216,13 +257,13 @@ async function onImportFile(value: unknown) {
       return
     }
     const result = await ontologyApi.importStructure(parsed.body)
-    toast.add({ title: `已导入「${result.ontology.name}」`, color: 'success', icon: 'i-lucide-check' })
+    toast.add({ title: '本体导入完成', description: `已导入「${result.ontology.name}」，即将打开详情。`, color: 'success', icon: 'i-lucide-check' })
     await router.push({ name: 'ontology-detail', params: { id: result.ontology.id } })
   } catch (error) {
     if (error instanceof ApiError && error.code === 'ontology_import_validation_failed') {
       importFailure.value = { title: error.message, errors: importErrorMessages(error.details) }
     } else {
-      importFailed(errorText(error, '请确认文件来自本体结构导出'))
+      importFailed({ title: '本体导入失败', description: errorText(error, '请确认文件来自本体结构 JSON 导出。') })
     }
   } finally {
     importing.value = false
@@ -237,7 +278,7 @@ async function onImportFile(value: unknown) {
         <section :class="$style.filterBar" aria-label="本体筛选">
           <UInput v-model="state.keyword" :class="$style.search" size="lg" icon="i-lucide-search" placeholder="搜索本体名称或描述" aria-label="按本体名称或描述筛选">
             <template v-if="state.keyword" #trailing>
-              <UButton icon="i-lucide-x" color="neutral" variant="link" size="xs" aria-label="清除搜索" @click="state.keyword = ''" />
+              <UButton icon="i-lucide-x" color="neutral" variant="link" size="xs" aria-label="清除名称筛选" @click="state.keyword = ''" />
             </template>
           </UInput>
           <USelect
@@ -253,15 +294,6 @@ async function onImportFile(value: unknown) {
           <UButton icon="i-lucide-plus" label="立即创建" color="primary" size="lg" @click="openCreate" />
         </section>
       </UCard>
-
-      <UAlert
-        v-if="loadError"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-circle-alert"
-        :title="loadError"
-        :actions="[{ label: '重试', color: 'neutral', variant: 'outline', onClick: load }]"
-      />
 
       <UAlert
         v-if="importFailure"
@@ -307,11 +339,19 @@ async function onImportFile(value: unknown) {
           <USkeleton v-for="n in 3" :key="n" :class="$style.skeleton" />
         </template>
 
+        <div v-else-if="loadError" :class="[$style.emptyCell, $style.errorCell]" role="alert">
+          <UEmpty variant="naked" icon="i-lucide-circle-alert" title="本体列表加载失败，请检查网络连接后重试。">
+            <template #actions>
+              <UButton icon="i-lucide-refresh-cw" label="重新加载" color="error" variant="outline" @click="load" />
+            </template>
+          </UEmpty>
+        </div>
+
         <div v-else-if="showEmpty" :class="$style.emptyCell">
           <UEmpty
             variant="naked"
             :icon="hasActiveFilter ? 'i-lucide-search-x' : 'i-lucide-network'"
-            :title="hasActiveFilter ? '没有符合条件的本体' : '还没有本体'"
+            :title="hasActiveFilter ? '没有符合条件的本体' : '还没有创建本体'"
           >
             <template v-if="hasActiveFilter" #actions>
               <UButton icon="i-lucide-rotate-ccw" label="清除筛选" color="neutral" variant="outline" @click="resetFilters" />
@@ -324,11 +364,11 @@ async function onImportFile(value: unknown) {
             v-for="item in pagedItems"
             :key="item.id"
             :data-ontology-id="item.id"
-            :class="[$style.card, highlight === item.id && $style.highlighted]"
+            :class="[$style.card, highlight === String(item.id) && $style.highlighted]"
           >
             <div :class="$style.cardBody">
               <div :class="$style.cardHead">
-                <span :class="$style.avatar" aria-hidden="true"><UIcon :name="ontologyIcon(item.icon)" /></span>
+                <span :class="$style.avatar" :data-tone="ontologyIconTone(item.icon)" aria-hidden="true"><UIcon :name="ontologyIcon(item.icon)" /></span>
                 <div :class="$style.cardTitle">
                   <button type="button" :class="$style.cardName" :title="item.name" @click="goToDetail(item)">{{ item.name }}</button>
                   <div :class="$style.badges">
@@ -341,8 +381,7 @@ async function onImportFile(value: unknown) {
               <button
                 type="button"
                 :class="[$style.cardDesc, { [$style.placeholder]: !descriptionOf(item) }]"
-                :title="descriptionOf(item) || undefined"
-                tabindex="-1"
+                :title="descriptionOf(item) || '暂无描述'"
                 @click="goToDetail(item)"
               >
                 {{ descriptionOf(item) || '暂无描述' }}
@@ -355,9 +394,11 @@ async function onImportFile(value: unknown) {
               </dl>
             </div>
             <footer :class="$style.cardFoot">
-              <UButton icon="i-lucide-eye" label="查看" color="neutral" variant="soft" size="xs" :class="$style.footButton" :aria-label="`查看本体 ${item.name}`" @click="goToDetail(item)" />
+              <UButton icon="i-lucide-eye" label="查看" color="neutral" variant="soft" size="xs" :class="$style.footButton" :aria-label="`查看本体 ${item.name} 详情`" @click="goToDetail(item)" />
               <UButton icon="i-lucide-pencil" label="编辑" color="neutral" variant="soft" size="xs" :class="$style.footButton" :aria-label="`编辑本体 ${item.name}`" @click="openEdit(item)" />
-              <span :class="$style.time">{{ timeText(item) }}</span>
+              <UTooltip :text="timeTitle(item)">
+                <span :class="$style.time">{{ timeText(item) }}</span>
+              </UTooltip>
               <UTooltip text="删除本体">
                 <UButton
                   icon="i-lucide-trash-2"
@@ -376,7 +417,7 @@ async function onImportFile(value: unknown) {
       </div>
 
       <ResourcePagination
-        v-if="total > state.pageSize"
+        v-if="!loadError && total > state.pageSize"
         :class="$style.pagination"
         :shown="pagedItems.length"
         :total="total"
@@ -399,14 +440,14 @@ async function onImportFile(value: unknown) {
     <UModal
       :open="pendingDelete !== null"
       :title="pendingDelete ? `删除「${pendingDelete.name}」？` : '删除本体？'"
-      description="本体结构、数据映射与版本记录将一并删除，无法恢复。"
+      description="本体结构、数据映射与版本记录将被永久移除。此操作无法撤销，请确认你不再需要这些内容。"
       :dismissible="!deleting"
       :close="!deleting"
       @update:open="(open: boolean) => { if (!open) cancelDelete() }"
     >
       <template #footer>
         <UButton label="取消" color="neutral" variant="outline" :disabled="deleting" @click="cancelDelete" />
-        <UButton label="删除" color="error" :loading="deleting" :disabled="deleting" @click="confirmDelete" />
+        <UButton label="删除本体" color="error" :loading="deleting" :disabled="deleting" @click="confirmDelete" />
       </template>
     </UModal>
   </main>

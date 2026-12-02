@@ -2,31 +2,36 @@
 import { computed, ref, useCssModule, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { TableColumn, TableRow } from '@nuxt/ui'
-import { ApiError } from '@/http'
 import * as datasetsApi from '@/http/ontology/datasets'
 import * as instancesApi from '@/http/ontology/instances'
 import * as workspaceApi from '@/http/ontology/workspace'
 import type { OntologyWorkspace } from '@/interfaces/ontology/model'
 import type { OntologyTabProps } from '../../types'
+import { isReleaseMissing } from '../../empty-release'
 import ChainPanorama from './components/chain-panorama/index.vue'
 import DatasetPreviewModal from './components/dataset-preview-modal/index.vue'
 import LineageModal from './components/lineage-modal/index.vue'
 import {
+  REVIEW_COLOR,
   REVIEW_LABEL,
   REVIEW_REASON,
+  STATUS_COLOR,
   STATUS_DETAIL,
   STATUS_LABEL,
-  STATUS_TONE,
   buildDatasetBase,
   buildRows,
+  fieldPercent,
   filterRows,
   formatCount,
   formatSelection,
+  instanceTypeParam,
   isReviewIssue,
   parseSelection,
   readSessionFilter,
   readSessionSearch,
   readSessionView,
+  readinessView,
+  reconcileSuccessMessage,
   referencedDatasetIds,
   summarize,
   toMappingColumns,
@@ -35,19 +40,20 @@ import {
   writeSessionFilter,
   writeSessionSearch,
   writeSessionView,
-  type DatasetReviewState,
   type DatasetVersionRef,
   type MappingDataset,
   type MappingFilter,
   type MappingRow,
   type MappingSelection,
   type MappingViewMode,
+  type ReconcileFeedback,
+  type StatusColor,
 } from './mapping-model'
 
 defineOptions({ name: 'OntologyDataMappingTab' })
 
 const props = defineProps<OntologyTabProps>()
-const emit = defineEmits<{ openVersions: []; refresh: [] }>()
+defineEmits<{ openVersions: []; refresh: [] }>()
 
 const route = useRoute()
 const router = useRouter()
@@ -55,7 +61,7 @@ const styles = useCssModule()
 
 const ontologyId = computed(() => props.ontology.id)
 
-type Phase = 'loading' | 'ready' | 'error' | 'unpublished'
+type Phase = 'loading' | 'ready' | 'error'
 const phase = ref<Phase>('loading')
 const loadError = ref('')
 
@@ -88,9 +94,10 @@ function resetData() {
 async function load() {
   const id = ontologyId.value
   const token = ++loadToken
+  // 还没有发布版本：按空的发布版本展示，清单与全景各自给出空态
   if (!props.ontology.current_release_id) {
     resetData()
-    phase.value = 'unpublished'
+    phase.value = 'ready'
     return
   }
   if (phase.value !== 'ready') phase.value = 'loading'
@@ -104,7 +111,7 @@ async function load() {
     ])
     if (token !== loadToken) return
 
-    const referenced = referencedDatasetIds(snapshot.mappings, snapshot.linkMappings)
+    const referenced = referencedDatasetIds(snapshot.mappings, snapshot.link_mappings)
     const base = buildDatasetBase(curated, overview.items, referenced)
     const versionMap: Record<string, DatasetVersionRef[]> = {}
 
@@ -128,9 +135,9 @@ async function load() {
     if (token !== loadToken) return
 
     const objects = new Map<string, number>()
-    for (const type of catalog.objectTypes) objects.set(type.id, type.instanceCount)
+    for (const type of catalog.object_types) objects.set(type.id, type.instance_count)
     const links = new Map<string, number>()
-    for (const type of catalog.linkTypes) links.set(type.id, type.instanceCount)
+    for (const type of catalog.link_types) links.set(type.id, type.instance_count)
 
     workspace.value = snapshot
     datasets.value = base
@@ -140,12 +147,12 @@ async function load() {
     phase.value = 'ready'
   } catch (error) {
     if (token !== loadToken) return
-    if (error instanceof ApiError && error.code === 'current_release_missing') {
+    if (isReleaseMissing(error)) {
       resetData()
-      phase.value = 'unpublished'
+      phase.value = 'ready'
       return
     }
-    loadError.value = error instanceof Error && error.message ? error.message : '映射状态加载失败，请稍后重试'
+    loadError.value = error instanceof Error ? error.message : ''
     phase.value = 'error'
   }
 }
@@ -160,10 +167,10 @@ const rows = computed<MappingRow[]>(() => {
   const snapshot = workspace.value
   if (!snapshot) return []
   return buildRows({
-    objectTypes: snapshot.objectTypes,
-    linkTypes: snapshot.linkTypes,
+    objectTypes: snapshot.object_types,
+    linkTypes: snapshot.link_types,
     mappings: snapshot.mappings,
-    linkMappings: snapshot.linkMappings,
+    linkMappings: snapshot.link_mappings,
     datasets: datasets.value,
     objectCounts: objectCounts.value,
     linkCounts: linkCounts.value,
@@ -175,17 +182,11 @@ const objectRowCount = computed(() => rows.value.filter((row) => row.kind === 'o
 const relationRowCount = computed(() => rows.value.filter((row) => row.kind === 'relation').length)
 const filteredRows = computed(() => filterRows(rows.value, filter.value, search.value))
 
-const readinessHint = computed(() => {
-  const value = summary.value
-  if (value.allHealthy) return value.totalCount ? `对象与关系均已连接真实数据，共产出 ${formatCount(value.totalInstances)} 条实例` : ''
-  const parts = value.issueCounts.map((item) => `${item.label} ${item.count}`)
-  if (value.reviewIssueCount) parts.push(`审核异常 ${value.reviewIssueCount}`)
-  return parts.join(' · ')
-})
+const readiness = computed(() => readinessView(summary.value))
 
-const viewItems: { label: string; value: MappingViewMode }[] = [
-  { label: '清单', value: 'list' },
-  { label: '全景', value: 'panorama' },
+const viewItems: { label: string; icon: string; value: MappingViewMode }[] = [
+  { label: '映射清单', icon: 'i-lucide-list', value: 'list' },
+  { label: '全景画布', icon: 'i-lucide-waypoints', value: 'panorama' },
 ]
 
 const filterItems = computed<{ label: string; value: MappingFilter }[]>(() => [
@@ -235,16 +236,41 @@ function openPreview(dataset: MappingDataset) {
   previewDataset.value = dataset
 }
 
-function openInstances(row: MappingRow) {
-  void router.replace({ query: { tab: 'data', type: `${row.kind === 'object' ? 'object' : 'link'}:${row.selection.id}` } })
+/** 跳实例数据 / 本体结构：链接 + push，能新开标签，也能后退回映射标签。 */
+function instancesLink(row: MappingRow) {
+  return { query: { tab: 'data', type: instanceTypeParam(row.selection) } }
 }
 
-function openVersions() {
-  emit('openVersions')
+const designLink = { query: { tab: 'design' } }
+
+// ---------- 重新灌入（照参考放在标签层：确认后弹窗内显示进行中与结果） ----------
+
+const reconcilingMappingId = ref<string | null>(null)
+const reconcileFeedback = ref<ReconcileFeedback | null>(null)
+
+function reconcileError(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : '重新灌入失败，请稍后重试'
 }
 
-function goDesign() {
-  void router.replace({ query: { tab: 'design' } })
+async function reconcile(row: MappingRow) {
+  const mappingId = row.mappingId
+  if (!mappingId || reconcilingMappingId.value) return
+  reconcilingMappingId.value = mappingId
+  reconcileFeedback.value = null
+  try {
+    const result = await datasetsApi.applyMappingFromDataset(ontologyId.value, mappingId)
+    await load()
+    reconcileFeedback.value = { mappingId, tone: 'success', message: reconcileSuccessMessage(result) }
+  } catch (error) {
+    reconcileFeedback.value = { mappingId, tone: 'error', message: reconcileError(error) }
+  } finally {
+    reconcilingMappingId.value = null
+  }
+}
+
+/** 打开映射工作台，不定位到具体某一项。 */
+function openMappingWorkspace() {
+  void router.push({ name: 'ontology-mapping', params: { id: ontologyId.value } })
 }
 
 function onRowSelect(_event: Event, row: TableRow<MappingRow>) {
@@ -263,6 +289,7 @@ const columns: TableColumn<MappingRow>[] = [
   { id: 'fields', header: '字段连接', meta: columnClass('col-fields') },
   { id: 'instances', header: '实例产出', meta: columnClass('col-instances') },
   { id: 'status', header: '当前状态', meta: columnClass('col-status') },
+  { id: 'arrow', header: '', meta: columnClass('col-arrow') },
 ]
 
 const tableMeta = computed(() => ({
@@ -271,31 +298,15 @@ const tableMeta = computed(() => ({
   },
 }))
 
-function rowReview(row: MappingRow): DatasetReviewState {
-  return worstReviewState(row.datasets)
+/** 一行里最严重的审核异常徽标；正常时不显示。 */
+function reviewBadge(row: MappingRow): { label: string; color: StatusColor; reason: string } | null {
+  const state = worstReviewState(row.datasets)
+  return isReviewIssue(state) ? { label: REVIEW_LABEL[state], color: REVIEW_COLOR[state], reason: REVIEW_REASON[state] } : null
 }
 
-function reviewLabel(row: MappingRow): string {
-  const state = rowReview(row)
-  return isReviewIssue(state) ? REVIEW_LABEL[state] : ''
-}
-
-function reviewHint(row: MappingRow): string {
-  const state = rowReview(row)
-  return isReviewIssue(state) ? REVIEW_REASON[state] : ''
-}
-
-function fieldPercent(row: MappingRow): number {
-  return row.totalFields ? Math.min(100, Math.round((row.mappedFields / row.totalFields) * 100)) : 0
-}
-
-function progressColor(row: MappingRow): 'success' | 'warning' | 'neutral' {
-  if (!row.totalFields || row.mappedFields === 0) return 'neutral'
-  return row.mappedFields >= row.totalFields ? 'success' : 'warning'
-}
-
+/** 数据来源列第二行：一个数据集写来源类型，多个写「另有 N 个」，没有时写原因。 */
 function sourceLabelText(row: MappingRow): string {
-  if (!row.datasets.length) return row.mappingExists ? '引用资产不可见' : ''
+  if (!row.datasets.length) return row.mappingExists ? '引用资产不可见' : '尚未选择数据集'
   const [first] = row.datasets
   return row.datasets.length > 1 ? `另有 ${row.datasets.length - 1} 个数据集` : first.sourceLabel
 }
@@ -303,17 +314,7 @@ function sourceLabelText(row: MappingRow): string {
 
 <template>
   <div :class="$style.page">
-    <UAlert
-      v-if="phase === 'unpublished'"
-      color="warning"
-      variant="subtle"
-      icon="i-lucide-info"
-      title="本体尚未发布"
-      description="数据映射基于当前发布版本生成，发布后才能连接真实数据。"
-      :actions="[{ label: '打开历史版本', color: 'neutral', variant: 'outline', onClick: openVersions }]"
-    />
-
-    <div v-else-if="phase === 'loading'" :class="$style.loading" aria-busy="true">
+    <div v-if="phase === 'loading'" :class="$style.loading" aria-busy="true">
       <p :class="$style.loadingText"><UIcon name="i-lucide-loader-circle" :class="$style.spinner" />正在整理映射状态…</p>
       <USkeleton :class="$style.skeletonLine" />
       <USkeleton :class="$style.skeletonBlock" />
@@ -324,173 +325,209 @@ function sourceLabelText(row: MappingRow): string {
       color="error"
       variant="subtle"
       icon="i-lucide-cloud-off"
-      :title="loadError"
+      title="映射状态加载失败，请稍后重试。"
+      :description="loadError || undefined"
       :actions="[{ label: '重新加载', color: 'neutral', variant: 'outline', onClick: load }]"
     />
 
-    <UEmpty
-      v-else-if="workspace && !workspace.objectTypes.length"
-      :class="$style.empty"
-      variant="naked"
-      icon="i-lucide-box"
-      title="还没有对象类型"
-      description="先在结构标签里建好对象与关系，再回来连接真实数据。"
-    >
-      <template #actions>
-        <UButton label="去结构" color="neutral" variant="outline" @click="goDesign" />
-      </template>
-    </UEmpty>
-
     <template v-else-if="phase === 'ready'">
       <header :class="$style.summary">
-        <UTooltip :text="readinessHint">
-          <span :class="$style.readiness" :data-tone="summary.allHealthy ? 'success' : 'warning'">
-            <UIcon :name="summary.allHealthy ? 'i-lucide-circle-check' : 'i-lucide-triangle-alert'" :class="$style.readinessIcon" />
-            <b>{{ summary.readyCount }}/{{ summary.totalCount }} 链路可用</b>
-            <span class="sr-only">{{ readinessHint }}</span>
+        <div :class="$style.readiness" :data-tone="summary.allHealthy ? 'success' : 'warning'">
+          <span :class="$style.readinessIcon">
+            <UIcon :name="summary.allHealthy ? 'i-lucide-circle-check' : 'i-lucide-triangle-alert'" />
           </span>
-        </UTooltip>
+          <div :class="$style.readinessText">
+            <b>{{ readiness.title }}</b>
+            <small v-if="readiness.detail">{{ readiness.detail }}</small>
+          </div>
+        </div>
 
-        <dl :class="$style.kpis">
+        <dl :class="$style.kpis" aria-label="映射关键指标">
+          <div :class="$style.kpi">
+            <dt>可用链路</dt>
+            <dd :class="$style.kpiValue">{{ summary.readyCount }}<i> / {{ summary.totalCount }}</i></dd>
+          </div>
           <div :class="$style.kpi">
             <dt>字段已连接</dt>
-            <dd>{{ summary.fieldCoverage }}%</dd>
+            <template v-if="summary.totalFields">
+              <dd :class="$style.kpiValue">{{ summary.fieldCoverage }}<i>%</i></dd>
+              <dd :class="$style.kpiSub">{{ summary.mappedFields }} / {{ summary.totalFields }} 个字段</dd>
+            </template>
+            <template v-else>
+              <dd :class="$style.kpiValue">—</dd>
+              <dd :class="$style.kpiSub">暂无可连接字段</dd>
+            </template>
           </div>
           <div :class="$style.kpi">
-            <dt>实例</dt>
-            <dd>{{ formatCount(summary.totalInstances) }}</dd>
+            <dt>实例已产出</dt>
+            <dd :class="$style.kpiValue">{{ formatCount(summary.totalInstances) }}</dd>
           </div>
           <div :class="$style.kpi">
-            <dt>数据资产</dt>
-            <dd>{{ summary.datasetCount }}</dd>
-            <span v-if="summary.datasetCount" :class="$style.kpiSub">成品 {{ summary.curatedCount }} · 人工 {{ summary.manualCount }}</span>
+            <dt>来源数据资产</dt>
+            <dd :class="$style.kpiValue">{{ summary.datasetCount }}</dd>
+            <dd :class="$style.kpiSub">{{ summary.datasetCount ? `成品 ${summary.curatedCount} · 人工 ${summary.manualCount}` : '尚未连接数据资产' }}</dd>
           </div>
         </dl>
 
-        <UTabs
-          :model-value="viewMode"
-          :items="viewItems"
-          :content="false"
-          variant="pill"
-          size="sm"
-          aria-label="切换视图"
-          :class="$style.viewTabs"
-          @update:model-value="setView"
-        />
-      </header>
-
-      <template v-if="viewMode === 'list'">
-        <div :class="$style.toolbar">
+        <div :class="$style.summaryActions">
           <UTabs
-            :model-value="filter"
-            :items="filterItems"
+            :model-value="viewMode"
+            :items="viewItems"
             :content="false"
             variant="pill"
             size="sm"
-            aria-label="筛选映射结果"
-            @update:model-value="setFilter"
+            aria-label="切换视图"
+            @update:model-value="setView"
           />
-          <UInput
-            v-model="search"
-            :class="$style.search"
-            icon="i-lucide-search"
-            placeholder="搜索本体元素或数据集"
-            aria-label="搜索本体元素或数据集"
-          >
-            <template v-if="search" #trailing>
-              <UButton icon="i-lucide-x" color="neutral" variant="ghost" square size="xs" aria-label="清空搜索" @click="search = ''" />
-            </template>
-          </UInput>
+          <UButton icon="i-lucide-workflow" label="查看字段级映射" color="primary" @click="openMappingWorkspace" />
         </div>
+      </header>
 
-        <UCard :class="$style.tableCard" :ui="{ body: 'p-0 sm:p-0' }">
-          <UTable
-            :data="filteredRows"
-            :columns="columns"
-            :meta="tableMeta"
-            :get-row-id="(row: MappingRow) => row.key"
-            :ui="{ base: 'w-full min-w-[760px]' }"
-            @select="onRowSelect"
-          >
-            <template #element-cell="{ row }">
-              <span :class="$style.element">
-                <UIcon
-                  :name="row.original.kind === 'object' ? 'i-lucide-box' : 'i-lucide-git-branch'"
-                  :class="$style.elementIcon"
-                />
-                <span :class="$style.elementName" :title="`${row.original.kind === 'object' ? '对象实体' : '实体关系'} · ${row.original.technicalName}`">
-                  {{ row.original.name }}
-                </span>
+      <UCard
+        v-if="viewMode === 'list'"
+        :class="$style.tableCard"
+        :ui="{ root: 'flex flex-col', header: $style.registerHead, body: 'p-0 sm:p-0 flex flex-1 flex-col' }"
+      >
+        <template #header>
+          <b :class="$style.registerTitle">映射结果清单</b>
+          <div :class="$style.registerActions">
+            <UTabs
+              :model-value="filter"
+              :items="filterItems"
+              :content="false"
+              variant="pill"
+              size="sm"
+              aria-label="筛选映射结果"
+              @update:model-value="setFilter"
+            />
+            <UInput
+              v-model="search"
+              :class="$style.search"
+              icon="i-lucide-search"
+              placeholder="搜索本体元素或数据集"
+              aria-label="搜索本体元素或数据集"
+            >
+              <template v-if="search" #trailing>
+                <UButton icon="i-lucide-x" color="neutral" variant="ghost" square size="xs" aria-label="清空搜索" @click="search = ''" />
+              </template>
+            </UInput>
+          </div>
+        </template>
+
+        <UTable
+          :data="filteredRows"
+          :columns="columns"
+          :meta="tableMeta"
+          :get-row-id="(row: MappingRow) => row.key"
+          :ui="{ base: $style.table, empty: 'hidden' }"
+          @select="onRowSelect"
+        >
+          <template #element-cell="{ row }">
+            <span :class="$style.element">
+              <span :class="$style.elementIcon">
+                <UIcon :name="row.original.kind === 'object' ? 'i-lucide-boxes' : 'i-lucide-git-branch'" />
               </span>
-            </template>
+              <span :class="$style.cellText">
+                <b :title="row.original.name">{{ row.original.name }}</b>
+                <small :title="row.original.technicalName">{{ row.original.kind === 'object' ? '对象实体' : '实体关系' }} · {{ row.original.technicalName }}</small>
+              </span>
+            </span>
+          </template>
 
-            <template #source-cell="{ row }">
-              <span v-if="row.original.datasets.length" :class="$style.source">
-                <span :class="$style.sourceName" :title="row.original.datasets[0].name">{{ row.original.datasets[0].name }}</span>
-                <UTooltip v-if="isReviewIssue(rowReview(row.original))" :text="reviewHint(row.original)">
-                  <span :class="$style.review">{{ reviewLabel(row.original) }}</span>
+          <template #source-cell="{ row }">
+            <span :class="$style.cellText">
+              <b v-if="row.original.datasets.length" :title="row.original.datasets[0].name">{{ row.original.datasets[0].name }}</b>
+              <b v-else>—</b>
+              <small :class="$style.sourceSub">
+                <span>{{ sourceLabelText(row.original) }}</span>
+                <UTooltip v-if="reviewBadge(row.original)" :text="reviewBadge(row.original)?.reason">
+                  <UBadge :label="reviewBadge(row.original)?.label" :color="reviewBadge(row.original)?.color" variant="soft" size="xs" />
                 </UTooltip>
-                <span v-if="row.original.datasets.length > 1" :class="$style.muted">{{ sourceLabelText(row.original) }}</span>
-              </span>
-              <span v-else :class="$style.muted" :title="row.original.mappingExists ? '映射引用的数据资产当前不可见' : '尚未选择数据集'">—</span>
-            </template>
+              </small>
+            </span>
+          </template>
 
-            <template #fields-cell="{ row }">
-              <div :class="$style.fields">
-                <span :class="$style.fieldCount"><b>{{ row.original.mappedFields }}</b> / {{ row.original.totalFields }}</span>
-                <UProgress
-                  :model-value="fieldPercent(row.original)"
-                  :color="progressColor(row.original)"
-                  size="xs"
-                  :aria-label="`字段连接 ${row.original.mappedFields} / ${row.original.totalFields}`"
-                />
-              </div>
-            </template>
+          <template #fields-cell="{ row }">
+            <div :class="$style.fields">
+              <span :class="$style.fieldCount">{{ row.original.mappedFields }} / {{ row.original.totalFields }}</span>
+              <UProgress
+                :model-value="fieldPercent(row.original)"
+                color="primary"
+                size="xs"
+                :class="$style.fieldBar"
+                :aria-label="`字段连接 ${row.original.mappedFields} / ${row.original.totalFields}`"
+              />
+            </div>
+          </template>
 
-            <template #instances-cell="{ row }">
-              <button
+          <template #instances-cell="{ row }">
+            <span :class="$style.instances">
+              <RouterLink
                 v-if="row.original.mappingExists && row.original.instanceCount > 0"
-                type="button"
+                :to="instancesLink(row.original)"
                 :class="$style.instanceLink"
                 :title="`查看「${row.original.name}」的实例数据`"
-                @click.stop="openInstances(row.original)"
-              >{{ formatCount(row.original.instanceCount) }}</button>
-              <span v-else-if="row.original.mappingExists" :class="$style.instance">{{ formatCount(row.original.instanceCount) }}</span>
-              <span v-else :class="$style.muted" title="尚未建立映射，暂无实例">—</span>
-            </template>
+              ><b>{{ formatCount(row.original.instanceCount) }}</b><small>条</small></RouterLink>
+              <template v-else-if="row.original.mappingExists">
+                <b>{{ formatCount(row.original.instanceCount) }}</b><small>条</small>
+              </template>
+              <b v-else :class="$style.empty" title="尚未建立映射，暂无实例">—</b>
+            </span>
+          </template>
 
-            <template #status-cell="{ row }">
-              <UTooltip :text="STATUS_DETAIL[row.original.status]">
-                <span :class="$style.status">
-                  <i :class="$style.dot" :data-tone="STATUS_TONE[row.original.status]" aria-hidden="true"></i>
-                  <span>{{ STATUS_LABEL[row.original.status] }}</span>
-                </span>
-              </UTooltip>
-            </template>
+          <template #status-cell="{ row }">
+            <UTooltip :text="STATUS_DETAIL[row.original.status]">
+              <UBadge
+                :label="STATUS_LABEL[row.original.status]"
+                :color="STATUS_COLOR[row.original.status]"
+                :icon="row.original.status === 'ready' ? 'i-lucide-circle-check' : undefined"
+                variant="soft"
+                size="xs"
+              />
+            </UTooltip>
+          </template>
 
-            <template #empty>
-              <UEmpty
-                variant="naked"
-                icon="i-lucide-search-x"
-                title="没有符合条件的映射"
-                :description="search ? `没有匹配「${search}」的本体元素或数据集` : undefined"
-                :class="$style.tableEmpty"
-              >
-                <template #actions>
-                  <UButton label="清除筛选" color="primary" variant="link" @click="resetFilters" />
-                </template>
-              </UEmpty>
+          <template #arrow-cell>
+            <UIcon name="i-lucide-arrow-right" :class="$style.rowArrow" />
+          </template>
+        </UTable>
+
+        <!-- 空态放在表格外：表头保留，空态在卡片剩余高度里居中 -->
+        <template v-if="!filteredRows.length">
+          <UEmpty
+            v-if="!rows.length"
+            variant="naked"
+            icon="i-lucide-boxes"
+            title="该本体还没有对象实体或实体关系"
+            description="请先在「本体结构」中完成建模，再回到这里连接真实数据。"
+            :class="$style.tableEmpty"
+          >
+            <template #actions>
+              <UButton :to="designLink" label="前往本体结构" color="neutral" variant="outline" />
             </template>
-          </UTable>
-        </UCard>
-      </template>
+          </UEmpty>
+          <UEmpty
+            v-else
+            variant="naked"
+            icon="i-lucide-search-x"
+            title="没有符合条件的映射"
+            :description="search ? `没有匹配「${search}」的本体元素或数据集` : undefined"
+            :class="$style.tableEmpty"
+          >
+            <template #actions>
+              <UButton label="清除筛选" color="primary" variant="link" @click="resetFilters" />
+            </template>
+          </UEmpty>
+        </template>
+      </UCard>
 
       <ChainPanorama
         v-else
+        :ontology-id="ontologyId"
         :rows="rows"
         :selected-key="dialogRow?.key ?? null"
         @select-element="(key: string) => { const target = rows.find((row) => row.key === key); if (target) selectElement(target.selection) }"
-        @preview-dataset="(datasetId: string) => { const target = datasets.find((dataset) => dataset.id === datasetId); if (target) openPreview(target) }"
+        @preview-dataset="(datasetId: number) => { const target = datasets.find((dataset) => dataset.id === datasetId); if (target) openPreview(target) }"
       />
 
       <LineageModal
@@ -499,9 +536,11 @@ function sourceLabelText(row: MappingRow): string {
         :ontology-id="ontologyId"
         :row="dialogRow"
         :versions="versionLists"
+        :reconciling-mapping-id="reconcilingMappingId"
+        :reconcile-feedback="reconcileFeedback"
         @close="selectElement(null)"
         @preview="openPreview"
-        @refresh="load"
+        @reconcile="reconcile"
       />
 
       <DatasetPreviewModal

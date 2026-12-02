@@ -8,7 +8,16 @@
 }
 
 .head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
   padding: var(--space-md) var(--space-md) var(--space-sm);
+}
+
+.count {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .title {
@@ -38,10 +47,10 @@
 
 .row {
   display: flex;
-  min-height: 36px;
+  min-height: 52px;
   align-items: center;
-  gap: 6px;
-  padding: 0 0 0 6px;
+  gap: 8px;
+  padding: 6px 0 6px 4px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -49,41 +58,60 @@
   border-bottom: 0;
 }
 
-.status {
+/* 同参考：对象实体、实体关系两种颜色的图标，和画布节点同色 */
+.kindIcon {
   display: inline-flex;
-  width: 18px;
+  width: 28px;
+  height: 28px;
   flex: none;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
 }
 
-.success {
-  color: var(--status-success);
+.object {
+  background: color-mix(in srgb, var(--status-info) 12%, transparent);
+  color: var(--status-info);
 }
 
-.warning {
+.relation {
+  background: color-mix(in srgb, var(--status-warning) 12%, transparent);
   color: var(--status-warning);
 }
 
-.muted {
-  color: var(--text-dim);
-}
-
-.name {
+.main {
+  display: flex;
   min-width: 0;
   flex: 1;
+  flex-direction: column;
+}
+
+.name,
+.progress {
   overflow: hidden;
-  color: var(--text-secondary);
-  font-size: var(--fs-base);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.name {
+  color: var(--text-secondary);
+  font-size: var(--fs-base);
+}
+
 .progress {
+  margin-top: 1px;
   color: var(--text-muted);
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.state {
+  flex: none;
+}
+
+.addWrap {
+  display: inline-flex;
 }
 
 .empty {
@@ -105,10 +133,5 @@
 
 .footWarn {
   color: var(--status-warning);
-  font-size: 13px;
-}
-
-.footOk {
-  color: var(--status-success);
   font-size: 13px;
 }

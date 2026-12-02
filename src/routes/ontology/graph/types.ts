@@ -9,8 +9,8 @@ export type ObjectNodeRow = {
   id: string
   name: string
   label: string
-  /** 已本地化的类型名（文本/数字/…），节点卡只负责显示。 */
-  type: string
+  /** 原始类型名（string / number / …），节点卡按类型着色显示（照参考 ObjectTypeNode）。 */
+  type: PropertyType
   required: boolean
   primary: boolean
   computed: boolean
@@ -38,10 +38,11 @@ export type LinkEdgeData = {
   offset: number
 }
 
+/** 属性、动作参数的类型下拉文案（照参考 PropertyEditor / ParameterEditor）。 */
 export const PROPERTY_TYPE_LABEL: Record<PropertyType, string> = {
-  string: '文本',
+  string: '字符串',
   number: '数字',
-  boolean: '布尔',
+  boolean: '布尔值',
   date: '日期',
   datetime: '日期时间',
   array: '数组',
@@ -49,11 +50,20 @@ export const PROPERTY_TYPE_LABEL: Record<PropertyType, string> = {
   reference: '引用',
 }
 
+/** 列表、边标签上的基数简写（照参考 LinkList）。 */
 export const CARDINALITY_LABEL: Record<string, string> = {
   'one-to-one': '1:1',
   'one-to-many': '1:N',
   'many-to-one': 'N:1',
   'many-to-many': 'N:N',
+}
+
+/** 关系面板基数下拉（照参考 LinkTypePanel）。 */
+export const CARDINALITY_OPTION_LABEL: Record<string, string> = {
+  'one-to-one': '一对一',
+  'one-to-many': '一对多',
+  'many-to-one': '多对一',
+  'many-to-many': '多对多',
 }
 
 export const NODE_WIDTH = 240

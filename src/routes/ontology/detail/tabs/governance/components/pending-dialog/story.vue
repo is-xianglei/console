@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RelativeTime } from '@/components'
 import type { ActionExecutionLog, InstanceFact } from '@/interfaces/ontology/model'
 import {
   formatDateTime,
@@ -13,7 +12,6 @@ import {
   buildConditionSentence,
   buildEffectPreview,
   firingMatchedInstanceIds,
-  SENTINEL_STATE_LABEL,
   sentinelState,
   type ActionDefLike,
   type EffectPreviewItem,
@@ -38,9 +36,9 @@ const props = defineProps<{
 }>()
 
 const target = computed(() => readableTargetSummary(props.log))
-const sentinelTriggered = computed(() => Boolean(props.firing) || props.log.triggerSource?.startsWith('sentinel:') === true)
+const sentinelTriggered = computed(() => Boolean(props.firing) || props.log.trigger_source?.startsWith('sentinel:') === true)
 const matched = computed(() => (props.firing ? firingMatchedInstanceIds(props.firing) : { entered: [], others: [] }))
-const sentinelLabel = computed(() => (props.sentinel?.displayName || props.sentinel?.name || '').trim())
+const sentinelLabel = computed(() => (props.sentinel?.display_name || props.sentinel?.name || '').trim())
 const bindingSentence = computed(() => buildBindingSentence(props.sentinel, props.objectTypeName))
 const conditionSentence = computed(() => buildConditionSentence(props.sentinel))
 
@@ -79,11 +77,18 @@ function factValueText(fact: InstanceFact): string {
   const decision = formatDecisionValue(fact.value)
   if (decision) return decision.reason ? `${decision.decision === 'approved' ? '批准' : '拒绝'}：${decision.reason}` : decision.decision === 'approved' ? '批准' : '拒绝'
   const value = fact.value
-  if (value && typeof value === 'object' && 'targetObjectId' in (value as Record<string, unknown>)) {
-    return `关联 ${String((value as Record<string, unknown>).targetObjectId)}`
+  if (value && typeof value === 'object' && 'target_object_id' in (value as Record<string, unknown>)) {
+    return `关联 ${String((value as Record<string, unknown>).target_object_id)}`
   }
   return formatFactValue(value, 30)
 }
+
+/** 判定幕的哨兵徽标（照参考）：影子注明只记录不执行。 */
+const SENTINEL_BADGE = {
+  online: { label: '在线', icon: 'i-lucide-bolt', color: 'success' },
+  muted: { label: '影子（只记录不执行）', icon: 'i-lucide-eye', color: 'warning' },
+  disabled: { label: '停用', icon: 'i-lucide-circle-off', color: 'neutral' },
+} as const
 
 
 </script>
@@ -92,22 +97,22 @@ function factValueText(fact: InstanceFact): string {
   <div :class="$style.story">
     <section :class="$style.act" aria-labelledby="story-cause">
       <p :class="$style.head">
-        <span :class="$style.step">起因</span>
-        <span id="story-cause" :class="$style.actTitle">哪个数据变了</span>
+        <span :class="$style.step">第一幕 · 起因</span>
+        <span id="story-cause" :class="$style.actTitle">起因 · 哪个数据变了</span>
       </p>
       <p :class="$style.lead">
         <template v-if="sentinelTriggered && firing">
-          {{ formatDateTime(firing.createdAt) }}，哨兵「{{ firing.sentinelName }}」侦测到数据变化：
-          本批命中 <b>{{ firing.matchCount }}</b> 个实例<template v-if="matched.entered.length">，其中 <b>{{ matched.entered.length }}</b> 个新进入命中集合</template><template v-if="matched.others.length">（另有 {{ matched.others.length }} 个持续命中）</template>。
+          {{ formatDateTime(firing.created_at) }}，哨兵「{{ firing.sentinel_name }}」侦测到数据变化：
+          本批扫描命中 <b>{{ firing.match_count }}</b> 个实例<template v-if="matched.entered.length">，其中 <b>{{ matched.entered.length }}</b> 个新进入命中集合</template><template v-if="matched.others.length">（另有 {{ matched.others.length }} 个持续命中）</template>。
         </template>
-        <template v-else-if="log.triggerSource === 'manual'">
-          {{ log.actorId || '用户' }} 在 {{ formatDateTime(log.executedAt) }} 手动发起。
+        <template v-else-if="log.trigger_source === 'manual'">
+          由 {{ log.actor_id || '用户' }} 在 {{ formatDateTime(log.executed_at) }} 手动发起。
         </template>
         <template v-else-if="sentinelTriggered">
-          哨兵在 {{ formatDateTime(log.executedAt) }} 侦测到数据变化后发起。
+          由哨兵在 {{ formatDateTime(log.executed_at) }} 侦测到数据变化后发起。
         </template>
         <template v-else>
-          系统在 {{ formatDateTime(log.executedAt) }} 发起。
+          由系统在 {{ formatDateTime(log.executed_at) }} 发起。
         </template>
       </p>
 
@@ -123,30 +128,34 @@ function factValueText(fact: InstanceFact): string {
         </div>
       </div>
 
+      <!-- 取最近 5 条事实，只显示前 3 条（照参考 PendingStoryChapters） -->
       <div v-if="factsLoading || facts.length" :class="$style.facts">
         <p :class="$style.factsTitle">最近变化</p>
         <template v-if="factsLoading">
           <USkeleton :class="$style.factSkeleton" />
         </template>
-        <p v-for="fact in facts" v-else :key="fact.id" :class="$style.fact">
-          <span :class="$style.factProp" :title="fact.propertyName">{{ factPropertyLabel(fact.propertyName) }}</span>
+        <p v-for="fact in facts.slice(0, 3)" v-else :key="fact.id" :class="$style.fact">
+          <span :class="$style.factProp" :title="fact.property_name">{{ factPropertyLabel(fact.property_name) }}</span>
           <span :class="$style.arrow">→</span>
           <span :class="$style.factValue" :title="factValueText(fact)">{{ factValueText(fact) }}</span>
-          <RelativeTime :value="fact.recordedAt" :class="$style.factTime" />
+          <time :class="$style.factTime" :datetime="fact.recorded_at">{{ formatDateTime(fact.recorded_at) }}</time>
         </p>
       </div>
     </section>
 
     <section :class="$style.act" aria-labelledby="story-verdict">
       <p :class="$style.head">
-        <span :class="$style.step">判定</span>
-        <span id="story-verdict" :class="$style.actTitle">哨兵为什么认为要动作</span>
+        <span :class="$style.step">第二幕 · 判定</span>
+        <span id="story-verdict" :class="$style.actTitle">判定 · 哨兵为什么认为要动作</span>
       </p>
       <template v-if="sentinel">
         <p :class="$style.lead">
-          <span :class="$style.sentinelState" :data-state="sentinelState(sentinel)">
-            {{ SENTINEL_STATE_LABEL[sentinelState(sentinel)] }}
-          </span>
+          <UBadge
+            v-bind="SENTINEL_BADGE[sentinelState(sentinel)]"
+            variant="subtle"
+            size="sm"
+            :class="$style.sentinelState"
+          />
           <b>{{ sentinelLabel }}</b> {{ bindingSentence }}
         </p>
         <div :class="$style.condition">
@@ -154,11 +163,11 @@ function factValueText(fact: InstanceFact): string {
           <code :class="$style.conditionText">{{ conditionSentence }}</code>
         </div>
         <p v-if="firing" :class="$style.lead">
-          本次评估命中 <b>{{ firing.matchCount }}</b> 组<template v-if="matched.entered.length">，新进入 {{ matched.entered.length }} 组</template><template v-if="firing.durationMs != null">，评估用时 {{ firing.durationMs }}ms</template>，因此把该动作提交给你裁决。
+          本次评估：命中 <b>{{ firing.match_count }}</b> 组<template v-if="matched.entered.length">，新进入 {{ matched.entered.length }} 组</template><template v-if="firing.duration_ms != null">，评估用时 {{ firing.duration_ms }}ms</template>，因此把该动作提交给你裁决。
         </p>
       </template>
       <p v-else :class="$style.lead">
-        {{ log.triggerSource === 'manual'
+        {{ log.trigger_source === 'manual'
           ? '人工发起，不经过哨兵条件判定，由你直接评估是否执行。'
           : '未找到触发它的哨兵定义（可能已在后续版本中调整），请结合参数与目标评估。' }}
       </p>
@@ -166,8 +175,8 @@ function factValueText(fact: InstanceFact): string {
 
     <section :class="$style.act" aria-labelledby="story-effect">
       <p :class="$style.head">
-        <span :class="$style.step">后果</span>
-        <span id="story-effect" :class="$style.actTitle">批准会发生什么</span>
+        <span :class="$style.step">第三幕 · 后果</span>
+        <span id="story-effect" :class="$style.actTitle">后果 · 批准会发生什么</span>
       </p>
       <ul :class="$style.effects">
         <li v-for="(item, index) in effects" :key="`${item.type}-${index}`" :class="$style.effect">
@@ -178,7 +187,6 @@ function factValueText(fact: InstanceFact): string {
           </span>
         </li>
       </ul>
-      <p :class="$style.note">批准后立即执行，执行结果与本次决策都写入事实流；拒绝只记录决策，不改动数据。</p>
     </section>
   </div>
 </template>

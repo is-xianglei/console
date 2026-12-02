@@ -10,6 +10,19 @@
   border-radius: var(--radius-control);
 }
 
+/* 表头两行：显示名，下面是原列名 */
+.colHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.colName {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
 /* 列多时表格在弹窗内横向滚动，行高保持紧凑 */
 .table {
   min-width: 100%;
@@ -22,4 +35,100 @@
   color: var(--text-muted);
   font-size: var(--fs-base);
   text-align: center;
+}
+
+/* 左侧留出数据集图标的位置；图标按来源着色：成品数据集主色，人工数据集紫色 */
+/* 关闭按钮是绝对定位，右侧也留出位置 */
+.wrapper {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  padding-right: 32px;
+  padding-left: 42px;
+}
+
+.headIcon {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--src-tone) 12%, transparent);
+  color: var(--src-tone);
+  transform: translateY(-50%);
+  --src-tone: var(--ui-primary);
+}
+
+.headIcon[data-source='manual'] { --src-tone: var(--status-think); }
+
+.headIcon :global(svg) {
+  width: 16px;
+  height: 16px;
+}
+
+/* 标题旁跟行数和审核徽标 */
+.title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.titleText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 页脚：每页行数，右侧是范围和翻页 */
+.footer {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) 14px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.pageSizeLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pageSize {
+  width: 72px;
+}
+
+.range {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pageText {
+  min-width: 76px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 700px) {
+  .range {
+    margin-left: 0;
+  }
+
+  .pager {
+    margin-left: auto;
+  }
 }

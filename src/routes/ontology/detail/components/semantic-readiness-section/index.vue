@@ -35,7 +35,7 @@ const structureRows = computed(() => (normalized.value ? structureCountRows(norm
         <UIcon name="i-lucide-file-text" :class="$style.docIcon" />
         <span>需求文档</span>
         <span>{{ document.text }}</span>
-        <span v-if="!normalized.hasSemanticLayer" :class="$style.docNote">该版本尚未沉淀业务语义层</span>
+        <span v-if="!normalized.has_semantic_layer" :class="$style.docNote">该版本尚未沉淀业务语义层</span>
       </p>
       <div :class="$style.row">
         <span :class="$style.rowLabel">画布模型</span>

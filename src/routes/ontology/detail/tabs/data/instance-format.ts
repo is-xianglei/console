@@ -1,5 +1,5 @@
 // 实例值、来源、事实的展示转译。表格、详情抽屉和过滤条共用，保证同一个值在各处说法一致。
-// 搬自 OpenOntology instanceValueDisplay.ts，日期格式改为 console 统一的 YYYY-MM-DD HH:mm:ss。
+// 搬自 OpenOntology instanceValueDisplay.ts：日期时间 YYYY-MM-DD HH:mm:ss，纯日期 YYYY/MM/DD，布尔原样显示 true/false。
 
 import type { CatalogObjectType, FilterValue, InstanceFact, ObjectRow } from '@/interfaces/ontology/model'
 
@@ -8,7 +8,6 @@ export type InstanceValueDisplay =
   | { kind: 'array'; text: string }
   | { kind: 'object'; text: string }
   | { kind: 'number'; text: string }
-  | { kind: 'boolean'; text: string }
   | { kind: 'date'; text: string; raw: string }
   | { kind: 'datetime'; text: string; raw: string }
   | { kind: 'text'; text: string }
@@ -27,10 +26,9 @@ export function formatNumber(value: number): string {
   return Math.round(value).toLocaleString('zh-CN')
 }
 
-/** 统计值（最小/平均/最大、直方图区间）：最多两位小数，整数不补零。 */
+/** 统计值（最小/平均/最大）：照参考取整加千分位；不是数值时显示「—」。 */
 export function formatMetric(value: number | string | null | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
-  return value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+  return typeof value === 'number' && Number.isFinite(value) ? formatNumber(value) : '—'
 }
 
 /** 过滤值展示：布尔转中文，其余原样。 */
@@ -38,6 +36,12 @@ export function formatFilterValue(value: FilterValue): string {
   if (value === true) return '是'
   if (value === false) return '否'
   return String(value)
+}
+
+/** 类型画像里按取值过滤后的反馈：「已过滤：a、b（再次点击条形可取消）」；没有过滤时为空。 */
+export function profileFilterHint(values: readonly FilterValue[] | undefined): string {
+  if (!values?.length) return ''
+  return `已过滤：${values.map(formatFilterValue).join('、')}（再次点击条形可取消）`
 }
 
 export function parseServerTime(value: string): Date | null {
@@ -55,16 +59,16 @@ export function formatInstanceDateTime(value: string): string {
 export function resolveInstanceValueDisplay(value: unknown, type?: string | null): InstanceValueDisplay {
   if (value === null || value === undefined || value === '') return { kind: 'empty' }
   if (Array.isArray(value)) return { kind: 'array', text: JSON.stringify(value) }
-  if (typeof value === 'object') return { kind: 'object', text: JSON.stringify(value) }
+  // 对象值缩进成多行 JSON，表格和抽屉里都能读全
+  if (typeof value === 'object') return { kind: 'object', text: JSON.stringify(value, null, 2) }
   if (typeof value === 'number') return { kind: 'number', text: value.toLocaleString('zh-CN') }
-  if (typeof value === 'boolean') return { kind: 'boolean', text: value ? '是' : '否' }
 
   const text = String(value)
   const columnType = type ? type.trim().replace(/\(.*\)/, '') : ''
   // 纯日期没有时刻，按本地时区补时刻会凭空造出「08:00:00」，只取日期部分
   if (columnType && DATE_ONLY_TYPE_RE.test(columnType)) {
     const match = ISO_DATE_PREFIX_RE.exec(text)
-    if (match) return { kind: 'date', text: `${match[1]}-${match[2]}-${match[3]}`, raw: text }
+    if (match) return { kind: 'date', text: `${match[1]}/${match[2]}/${match[3]}`, raw: text }
     return { kind: 'text', text }
   }
   const isMomentColumn = columnType ? MOMENT_TYPE_RE.test(columnType) : false
@@ -132,24 +136,22 @@ export function factValueText(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—'
   if (typeof value === 'string') return value
   if (typeof value === 'number') return value.toLocaleString('zh-CN')
-  if (typeof value === 'boolean') return value ? '是' : '否'
   return JSON.stringify(value)
 }
 
-// 与模拟后端的端点摘要同口径（名称类属性 → 主键值 → 外部 ID → 实例 ID），
-// 关系表里看到的端点名和详情抽屉标题才能对上
-const LABEL_KEYS = /(_name|^title|^name)$/
+// 照参考 InstanceDetailDrawer：主键值 → name/title/label/displayName → 外部 ID → 实例 ID。
+// 属性里取不到主键值时用接口给的 primary_key_value，实例 ID 是 instance_key，最后才用
+const LABEL_KEYS = ['name', 'title', 'label', 'displayName'] as const
 
-export function instanceLabel(row: Pick<ObjectRow, 'id' | 'properties' | 'externalId'>, objectType?: Pick<CatalogObjectType, 'primaryKey' | 'properties'> | null): string {
+export function instanceLabel(row: Pick<ObjectRow, 'id' | 'properties' | 'external_id' | 'primary_key_value'>, objectType?: Pick<CatalogObjectType, 'primary_key' | 'properties'> | null): string {
   const readable = (value: unknown) => (value === null || value === undefined || value === '' ? null : String(value))
   const properties = row.properties ?? {}
-  if (objectType) {
-    const named = objectType.properties.find((item) => item.name !== objectType.primaryKey && LABEL_KEYS.test(item.name))
-    const namedValue = named ? readable(properties[named.name]) : null
-    if (namedValue !== null) return namedValue
-    const primary = objectType.properties.find((item) => item.id === objectType.primaryKey || item.name === objectType.primaryKey)
-    const primaryValue = primary ? readable(properties[primary.name]) : null
-    if (primaryValue !== null) return primaryValue
+  const primary = objectType?.properties.find((item) => item.id === objectType.primary_key || item.name === objectType.primary_key)
+  const primaryValue = (primary ? readable(properties[primary.name]) : null) ?? readable(row.primary_key_value)
+  if (primaryValue !== null) return primaryValue
+  for (const key of LABEL_KEYS) {
+    const value = readable(properties[key])
+    if (value !== null) return value
   }
-  return row.externalId || row.id
+  return row.external_id || row.id
 }

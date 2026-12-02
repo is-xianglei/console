@@ -1,12 +1,14 @@
 import type { StylesheetJson } from 'cytoscape'
+import type { VersionGraphScheme } from './graph-model'
 
 // cytoscape 画在 canvas 上，认不得 CSS 变量：挂载和切换主题时从容器读出令牌的实际色值，再生成样式表。
-// 四种色调与 version-tree 的 VERSION_TONE_COLOR 一一对应（当前发布 / 草稿 / 试跑 / 已归档）。
+// 两套配色：versions 与 version-tree 的 VERSION_STAGE_COLOR 一一对应（五档）；evolution 照参考总览卡片（三档，发布版同色）。
 
 export interface VersionGraphPalette {
   primary: string
   info: string
   warning: string
+  violet: string
   dim: string
   surface: string
   text: string
@@ -19,6 +21,7 @@ const FALLBACK: VersionGraphPalette = {
   primary: '#0f766e',
   info: '#2563eb',
   warning: '#d97706',
+  violet: '#7c3aed',
   dim: '#5f6870',
   surface: '#ffffff',
   text: '#111315',
@@ -31,6 +34,7 @@ const TOKENS: Record<Exclude<keyof VersionGraphPalette, 'font'>, string> = {
   primary: '--ui-primary',
   info: '--status-info',
   warning: '--status-warning',
+  violet: '--status-think',
   dim: '--text-dim',
   surface: '--bg-panel',
   text: '--text-primary',
@@ -64,8 +68,84 @@ export function mixColor(color: string, base: string, weight: number): string {
   return `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
 }
 
-export function buildVersionGraphStyle(palette: VersionGraphPalette): StylesheetJson {
-  const { primary, info, warning, dim, surface, text, muted, line, font } = palette
+/** 历史版本弹窗的五档：当前发布 / 历史发布 / 草稿态 / 试跑态 / 已发布的分支。 */
+function versionsRules(palette: VersionGraphPalette): StylesheetJson {
+  const { primary, info, warning, violet, dim, surface, text } = palette
+  return [
+    // 当前发布：最大的圆，浅色填充 + 主色描边 + 一圈光晕
+    {
+      selector: 'node.stage-current',
+      style: {
+        width: 26,
+        height: 26,
+        'background-color': mixColor(primary, surface, 0.16),
+        'border-width': 2.5,
+        'border-color': primary,
+        color: text,
+        'font-weight': 600,
+        'underlay-color': primary,
+        'underlay-opacity': 0.12,
+        'underlay-padding': 6,
+      },
+    },
+    // 历史发布：实心灰点，仍在主干上占位
+    { selector: 'node.stage-release', style: { width: 20, height: 20, 'background-color': dim, 'border-color': surface } },
+    // 草稿态：虚线空心圈；试跑态：实线圈 + 浅色填充；已发布的分支：紫色虚线小圈
+    { selector: 'node.stage-draft', style: { 'border-color': info, 'border-style': 'dashed' } },
+    { selector: 'node.stage-trial', style: { 'border-color': warning, 'background-color': mixColor(warning, surface, 0.14) } },
+    {
+      selector: 'node.stage-merged',
+      style: { width: 16, height: 16, 'border-color': violet, 'border-style': 'dashed', 'background-color': mixColor(violet, surface, 0.12) },
+    },
+    // 分支边跟着目标版本的色调走；晋级（草稿 → 发布）用虚线
+    { selector: 'edge.branch.to-draft', style: { 'line-color': mixColor(info, surface, 0.7) } },
+    { selector: 'edge.branch.to-trial', style: { 'line-color': mixColor(warning, surface, 0.75) } },
+    { selector: 'edge.branch.to-merged', style: { 'line-color': mixColor(violet, surface, 0.55) } },
+    { selector: 'edge.merge', style: { 'line-style': 'dashed', 'line-dash-pattern': [5, 4], 'line-color': mixColor(violet, surface, 0.55) } },
+  ]
+}
+
+/** 总览卡片的三档（照参考 VersionEvolutionCard）：草稿灰色虚线圈、试跑琥珀、发布主色；当前发布只多一个「当前」字样和稍深的填充。 */
+function evolutionRules(palette: VersionGraphPalette): StylesheetJson {
+  const { primary, warning, dim, surface, text } = palette
+  return [
+    { selector: 'node.evo-draft', style: { 'border-color': dim, 'border-width': 1.7, 'border-style': 'dashed' } },
+    {
+      selector: 'node.evo-trial',
+      style: {
+        'border-color': warning,
+        'background-color': mixColor(warning, surface, 0.12),
+        'underlay-color': warning,
+        'underlay-opacity': 0.12,
+        'underlay-padding': 4,
+      },
+    },
+    {
+      selector: 'node.evo-release',
+      style: {
+        width: 22,
+        height: 22,
+        'border-color': primary,
+        'border-width': 2.2,
+        'background-color': mixColor(primary, surface, 0.12),
+        'underlay-color': primary,
+        'underlay-opacity': 0.12,
+        'underlay-padding': 4,
+      },
+    },
+    {
+      selector: 'node.evo-release.current',
+      style: { 'background-color': mixColor(primary, surface, 0.24), color: text, 'font-weight': 600 },
+    },
+    // 连线只按种类着色：主干主色、分支琥珀、晋级主色虚线
+    { selector: 'edge.main', style: { width: 2.5, 'line-color': primary } },
+    { selector: 'edge.branch', style: { 'line-color': mixColor(warning, surface, 0.8) } },
+    { selector: 'edge.merge', style: { width: 1.6, 'line-style': 'dashed', 'line-dash-pattern': [5, 4], 'line-color': mixColor(primary, surface, 0.7) } },
+  ]
+}
+
+export function buildVersionGraphStyle(palette: VersionGraphPalette, scheme: VersionGraphScheme = 'versions'): StylesheetJson {
+  const { primary, dim, surface, muted, line, font } = palette
   return [
     {
       selector: 'node',
@@ -89,31 +169,20 @@ export function buildVersionGraphStyle(palette: VersionGraphPalette): Stylesheet
         'underlay-padding': 5,
       },
     },
-    // 当前发布：最大的圆，浅色填充 + 主色描边 + 一圈光晕
     {
-      selector: 'node.stage-current',
+      selector: 'edge',
       style: {
-        width: 26,
-        height: 26,
-        'background-color': mixColor(primary, surface, 0.16),
-        'border-width': 2.5,
-        'border-color': primary,
-        color: text,
-        'font-weight': 600,
-        'underlay-color': primary,
-        'underlay-opacity': 0.12,
-        'underlay-padding': 6,
+        width: 2,
+        'line-color': line,
+        'curve-style': 'unbundled-bezier',
+        'edge-distances': 'node-position',
+        'control-point-distances': (edge) => edge.data('cpd') as number[],
+        'control-point-weights': (edge) => edge.data('cpw') as number[],
+        'overlay-opacity': 0,
+        events: 'no',
       },
     },
-    // 已归档的发布版：实心灰点，仍在主干上占位
-    {
-      selector: 'node.stage-release',
-      style: { width: 20, height: 20, 'background-color': dim, 'border-color': surface },
-    },
-    // 草稿：虚线空心圈；试跑：实线空心圈 + 浅色填充；已晋级的草稿：灰色虚线小圈
-    { selector: 'node.stage-draft', style: { 'border-color': info, 'border-style': 'dashed' } },
-    { selector: 'node.stage-trial', style: { 'border-color': warning, 'background-color': mixColor(warning, surface, 0.14) } },
-    { selector: 'node.stage-merged', style: { width: 16, height: 16, 'border-color': dim, 'border-style': 'dashed' } },
+    ...(scheme === 'evolution' ? evolutionRules(palette) : versionsRules(palette)),
     {
       selector: 'node.hovered',
       style: { 'underlay-color': muted, 'underlay-opacity': 0.14 },
@@ -134,27 +203,10 @@ export function buildVersionGraphStyle(palette: VersionGraphPalette): Stylesheet
         'font-weight': 600,
         'text-valign': 'center',
         'text-margin-y': 0,
+        'underlay-opacity': 0,
         events: 'no',
       },
     },
-    {
-      selector: 'edge',
-      style: {
-        width: 2,
-        'line-color': line,
-        'curve-style': 'unbundled-bezier',
-        'edge-distances': 'node-position',
-        'control-point-distances': (edge) => edge.data('cpd') as number[],
-        'control-point-weights': (edge) => edge.data('cpw') as number[],
-        'overlay-opacity': 0,
-        events: 'no',
-      },
-    },
-    // 分支边跟着目标版本的色调走；晋级（草稿 → 发布）用虚线
-    { selector: 'edge.branch.to-draft', style: { 'line-color': mixColor(info, surface, 0.7) } },
-    { selector: 'edge.branch.to-trial', style: { 'line-color': mixColor(warning, surface, 0.75) } },
-    { selector: 'edge.branch.to-merged', style: { 'line-color': mixColor(dim, surface, 0.45) } },
-    { selector: 'edge.merge', style: { 'line-style': 'dashed', 'line-dash-pattern': [5, 4], 'line-color': mixColor(dim, surface, 0.55) } },
     { selector: '.dimmed', style: { opacity: 0.28 } },
     { selector: '.hidden', style: { display: 'none' } },
   ]

@@ -8,31 +8,17 @@ defineOptions({ name: 'OntologyNetworkNodeInspector' })
 
 const explorer = useNetworkExplorer()
 const { selectedNode: node, selectedDetail } = explorer
-const { detail, loading, error } = selectedDetail
+// 详情加载失败的提示和重试在操作区顶部（同参考），这里不再重复。
+const { detail, loading } = selectedDetail
 
-const ontologyColor = computed(() => (node.value && explorer.colors.value.get(node.value.ontologyId)) || explorer.otherColor.value)
-const kindText = computed(() => {
+/** 同参考：对象类型写「对象类型 · 本体」，其余只写本体名。 */
+const subtitle = computed(() => {
   const value = node.value
   if (!value) return ''
-  if (value.kind === 'instance' && value.objectTypeLabel) return value.objectTypeLabel
-  return nodeKindName(value)
+  return value.kind === 'object_type' ? `${nodeKindName(value)} · ${value.ontology_name}` : value.ontology_name
 })
 
-const typeRows = computed(() => {
-  const value = node.value
-  if (!value || value.kind !== 'object_type') return []
-  return [
-    { label: '实例数', value: String(value.count ?? 0) },
-    { label: '技术名', value: value.technicalName ?? '—' },
-    { label: '说明', value: value.description || '—' },
-  ]
-})
-
-const propertyRows = computed(() => {
-  const value = node.value
-  if (!value || value.kind !== 'property') return []
-  return [{ label: '值', value: stringifyValue(value.secondaryLabel) }]
-})
+const propertyValue = computed(() => (node.value?.kind === 'property' ? stringifyValue(node.value.secondary_label) : null))
 
 const fields = computed(() => (detail.value ? detailFields(detail.value) : []))
 const isInstance = computed(() => node.value?.kind === 'instance')
@@ -43,50 +29,66 @@ function close() {
 </script>
 
 <template>
-  <aside v-if="node" :class="$style.inspector" aria-label="节点详情">
+  <aside v-if="node" :class="$style.inspector" aria-labelledby="network-inspector-title">
     <header :class="$style.head">
+      <span :class="$style.badge" aria-hidden="true">
+        <UIcon :name="node.kind === 'object_type' ? 'i-lucide-layers-3' : 'i-lucide-circle-dot-dashed'" />
+      </span>
       <div :class="$style.headMain">
-        <strong :class="$style.name">{{ node.label }}</strong>
-        <span :class="$style.meta">
-          <span :class="$style.dot" :style="{ background: ontologyColor }" aria-hidden="true"></span>
-          <span :class="$style.metaText">{{ node.ontologyName }} · {{ kindText }}</span>
-        </span>
+        <strong id="network-inspector-title" :class="$style.name" :title="node.label">{{ node.label }}</strong>
+        <span :class="$style.meta" :title="subtitle">{{ subtitle }}</span>
       </div>
-      <UButton color="neutral" variant="ghost" icon="i-lucide-x" square aria-label="关闭节点详情" @click="close" />
+      <UButton color="neutral" variant="ghost" icon="i-lucide-x" size="sm" square aria-label="关闭节点详情" @click="close" />
     </header>
 
-    <div :class="$style.actions">
-      <template v-if="isInstance">
-        <UButton color="neutral" variant="outline" icon="i-lucide-circle-dot" label="设为起点" block @click="explorer.startPathFrom(node.id, 'source')" />
-        <UButton color="neutral" variant="outline" icon="i-lucide-flag" label="设为终点" block @click="explorer.startPathFrom(node.id, 'target')" />
-        <UButton color="neutral" variant="outline" icon="i-lucide-activity" label="模拟影响" block @click="explorer.startImpactFrom(node.id)" />
-      </template>
-      <UButton color="neutral" variant="ghost" icon="i-lucide-locate-fixed" label="聚焦" block @click="explorer.focusNode(node.id)" />
-    </div>
-
     <div :class="$style.body">
-      <dl v-if="typeRows.length || propertyRows.length" :class="$style.fields">
-        <div v-for="row in [...typeRows, ...propertyRows]" :key="row.label" :class="$style.field">
-          <dt>{{ row.label }}</dt>
-          <dd>{{ row.value }}</dd>
+      <template v-if="node.kind === 'object_type'">
+        <div :class="$style.summary">
+          <p :class="$style.summaryTitle">{{ node.count ?? 0 }} 个实例</p>
+          <p :class="$style.summaryText">{{ node.description || '该对象类型暂无说明' }}</p>
+        </div>
+        <p v-if="node.technical_name" :class="$style.technical">{{ node.technical_name }}</p>
+      </template>
+
+      <dl v-else-if="propertyValue !== null" :class="$style.fields">
+        <div :class="$style.field">
+          <dt>值</dt>
+          <dd>{{ propertyValue }}</dd>
         </div>
       </dl>
 
       <template v-else-if="isInstance">
-        <div v-if="loading" :class="$style.skeletons" aria-busy="true">
-          <USkeleton v-for="n in 5" :key="n" :class="$style.skeleton" />
-        </div>
-        <div v-else-if="error" :class="$style.error" role="alert">
-          <span>{{ error }}</span>
-          <UButton color="neutral" variant="outline" icon="i-lucide-refresh-cw" label="重试" @click="selectedDetail.reload" />
-        </div>
-        <dl v-else-if="fields.length" :class="$style.fields">
-          <div v-for="field in fields" :key="field.name" :class="$style.field">
-            <dt :title="field.name">{{ field.label }}</dt>
-            <dd :title="field.value">{{ field.value }}</dd>
+        <p v-if="loading" :class="$style.loading" role="status">
+          <UIcon name="i-lucide-loader-circle" :class="[$style.spinner, 'animate-spin']" />
+          加载实例详情…
+        </p>
+        <template v-else-if="detail">
+          <!-- 同参考：只有实例有操作按钮，并且要等详情加载完。 -->
+          <div :class="$style.actions">
+            <UButton color="neutral" variant="outline" icon="i-lucide-route" label="设为起点" block @click="explorer.startPathFrom(node.id, 'source')" />
+            <UButton color="neutral" variant="outline" icon="i-lucide-focus" label="设为终点" block @click="explorer.startPathFrom(node.id, 'target')" />
+            <UButton color="neutral" variant="outline" icon="i-lucide-sliders-horizontal" label="模拟影响（只读推演）" block :class="$style.wide" @click="explorer.startImpact" />
+            <UButton color="neutral" variant="ghost" icon="i-lucide-locate-fixed" label="聚焦当前节点" block :class="$style.wide" @click="explorer.focusNode(node.id)" />
           </div>
-        </dl>
-        <p v-else :class="$style.empty">没有字段</p>
+
+          <section :class="$style.section" aria-labelledby="network-inspector-fields">
+            <header :class="$style.sectionHead">
+              <h3 id="network-inspector-fields" :class="$style.sectionTitle">实例字段</h3>
+              <span :class="$style.sectionCount">{{ fields.length }} 项</span>
+            </header>
+            <ul :class="$style.fieldButtons">
+              <li v-for="field in fields" :key="field.name">
+                <button type="button" :class="$style.fieldButton" @click="explorer.startImpactWithField(field.name)">
+                  <span :class="$style.fieldNames">
+                    <span :class="$style.fieldLabel" :title="field.label">{{ field.label }}</span>
+                    <span :class="$style.fieldTechnical" :title="field.name">{{ field.name }}</span>
+                  </span>
+                  <span :class="$style.fieldValue" :title="field.value">{{ field.value }}</span>
+                </button>
+              </li>
+            </ul>
+          </section>
+        </template>
       </template>
     </div>
   </aside>

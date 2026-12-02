@@ -3,15 +3,47 @@
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
 .field { width: 100%; }
 
+/* 没有可选领域：同参考，整块是一个占住下拉框位置的按钮，点了去领域管理。 */
+.noDomain {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: 0 10px;
+  border: 1px dashed color-mix(in srgb, var(--status-warning) 35%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--status-warning) 8%, var(--bg-panel));
+  color: var(--status-warning);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.noDomain:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+.noDomainLink {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+/* 字数计数同参考放在描述框下方右侧 */
+.counterRow {
+  text-align: right;
+}
+
 .counter {
   color: var(--text-dim);
   font-size: var(--fs-xs);
 }
 
-/* 16 个候选一行 8 个排两行；弹窗变窄时按可用宽度自动换行。 */
+/* 14 个候选同参考一行 7 个排两行；弹窗变窄时按可用宽度自动换行。 */
 .iconGrid {
   display: grid;
-  max-width: calc(8 * 40px + 7 * var(--space-sm));
+  max-width: calc(7 * 40px + 6 * var(--space-sm));
   grid-template-columns: repeat(auto-fill, 40px);
   gap: var(--space-sm);
 }

@@ -111,9 +111,18 @@
   padding: var(--space-xl);
 }
 
-.skeleton {
-  width: min(720px, 100%);
-  height: 60vh;
+.loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.spinner {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
 }
 
 .workbench {

@@ -10,6 +10,14 @@ const SERIES = {
   dark: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'],
 } as const
 
+/** 第 9、10 槽（青、褐），只给按实体循环取色的场景用（本体网络按本体 10 色循环，同参考）。
+ *  与前 8 色两两 CIEDE2000 ΔE：亮 ≥ 21.5（青 vs 蓝 22.2、褐 vs 橙 21.5），暗 ≥ 18.6（青 vs 蓝 20.8、褐 vs 黄 18.6）；
+ *  对面板底色的 WCAG 对比度：亮 3.95 / 5.49，暗 6.36 / 3.28。 */
+const SERIES_EXTRA = {
+  light: ['#0c8d9e', '#9b5903'],
+  dark: ['#0fadc9', '#95621c'],
+} as const
+
 /** 图表框架色：与 index.css 的 --ui-* 令牌同值。echarts 不认 CSS 变量，只能写死再按主题切换。 */
 const CHROME = {
   light: {
@@ -43,6 +51,8 @@ export type ChartMode = 'light' | 'dark'
 export interface ChartTheme {
   mode: ChartMode
   series: readonly string[]
+  /** series 加第 9、10 槽，共 10 色；只给需要按实体循环取色的图（本体网络）用，其他图表继续用 series。 */
+  seriesExtended: readonly string[]
   surface: string
   text: string
   muted: string
@@ -60,6 +70,7 @@ export function buildChartTheme(mode: ChartMode): ChartTheme {
   return {
     mode,
     series,
+    seriesExtended: [...series, ...SERIES_EXTRA[mode]],
     ...CHROME[mode],
     status: STATUS[mode],
     color: (index) => series[Math.min(Math.max(index, 0), series.length - 1)]!,

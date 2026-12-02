@@ -1,144 +1,80 @@
-import { instanceLabel } from '@/constants/ontology/runtime'
-import type { DecidePayload, RecentFactsParams } from '@/interfaces/ontology/api'
+import type { DecidePayload, RecentFactsParams, SentinelStatePayload } from '@/interfaces/ontology/api'
 import type {
   ActionExecutionLog,
   AutonomyActionStat,
   DecideResult,
   RecentFact,
   Sentinel,
+  SentinelCdcStatus,
   SentinelFiring,
+  SentinelNotification,
+  SentinelRunResult,
 } from '@/interfaces/ontology/model'
-import { ApiError } from '../index'
-import { applyActionEffects, autonomyStats, labelOf, objectTypeOf, recordFact } from './mock-engine'
-import { findOntology, nextSeq, nowIso, requireCurrentRelease, respond, settle } from './mock-store'
+import { request } from '../index'
+import { toQuery } from './query'
 
-// 当前为 mock 实现（v2 formal 治理接口 + v1 哨兵接口）。后端就绪后改为 request<T>()，签名与返回值不变。
-// 全部要求本体已发布（否则 409 current_release_missing）；传入 releaseId 与当前发布不一致时 409 release_context_changed。
+// 治理接口：全部要求本体已发布（否则 409 current_release_missing）；传入 release_id 与当前发布不一致时 409 release_context_changed。
 
-const DECIDER = 'admin'
-
-/** 待审批动作（GET /api/v2/formal/ontologies/{id}/pending-actions?release_id=），带可读目标 objectTypeName / objectInstanceLabel。 */
-export async function listPendingActions(id: string, releaseId?: string | null): Promise<ActionExecutionLog[]> {
-  const ontology = findOntology(id)
-  const release = requireCurrentRelease(ontology, releaseId)
-  const pending = ontology.runtime.logs
-    .filter((item) => item.status === 'pending')
-    .map((item) => ({
-      ...item,
-      objectTypeName: objectTypeOf(release.snapshot, item.objectTypeId)?.displayName ?? null,
-      objectInstanceLabel: labelOf(ontology, release.snapshot, item.objectInstanceId),
-    }))
-  return respond(pending)
+/** 待审批动作（GET /api/ontologies/{id}/pending-actions?release_id=），带可读目标 object_type_name / object_instance_label。 */
+export function listPendingActions(id: number, releaseId?: number | null): Promise<ActionExecutionLog[]> {
+  return request<ActionExecutionLog[]>(`/ontologies/${id}/pending-actions${toQuery({ release_id: releaseId })}`)
 }
 
-/** 各动作的自治等级与晋升建议（GET /api/v2/formal/ontologies/{id}/autonomy?release_id=）。 */
-export async function getAutonomy(id: string, releaseId?: string | null): Promise<AutonomyActionStat[]> {
-  const ontology = findOntology(id)
-  return respond(autonomyStats(ontology, requireCurrentRelease(ontology, releaseId)))
+/** 各动作的自治等级与晋升建议（GET /api/ontologies/{id}/autonomy?release_id=）。 */
+export function getAutonomy(id: number, releaseId?: number | null): Promise<AutonomyActionStat[]> {
+  return request<AutonomyActionStat[]>(`/ontologies/${id}/autonomy${toQuery({ release_id: releaseId })}`)
 }
 
-/** 当前发布的哨兵（GET /api/v1/ontologies/{id}/sentinels/?release_id=），lastScannedAt 取最近一次触发时间。 */
-export async function listSentinels(id: string, releaseId?: string | null): Promise<Sentinel[]> {
-  const ontology = findOntology(id)
-  const release = requireCurrentRelease(ontology, releaseId)
-  return respond(release.snapshot.sentinels.map((item) => ({
-    ...item,
-    releaseId: release.node.id,
-    lastScannedAt: ontology.runtime.firings.find((firing) => firing.sentinelId === item.id)?.createdAt,
-  })))
-}
-
-/** 哨兵触发记录（GET /api/v1/ontologies/{id}/sentinels/firings?release_id=），时间倒序最多 100 条；传 releaseId 只看该发布的触发。 */
-export async function listSentinelFirings(id: string, releaseId?: string | null): Promise<SentinelFiring[]> {
-  const ontology = findOntology(id)
-  requireCurrentRelease(ontology)
-  return respond(ontology.runtime.firings.filter((item) => !releaseId || item.ontologyReleaseId === releaseId).slice(0, 100))
-}
-
-/** 本体级事实流（GET /api/v2/formal/ontologies/{id}/facts/recent?limit=&kind=），时间倒序，默认 limit 30。 */
-export async function listRecentFacts(id: string, params: RecentFactsParams = {}): Promise<RecentFact[]> {
-  const ontology = findOntology(id)
-  const release = requireCurrentRelease(ontology, params.release_id)
-  const limit = Math.max(1, Math.min(200, params.limit ?? 30))
-  const byId = new Map(ontology.runtime.instances.map((item) => [item.id, item]))
-  const sentinels = new Map(release.snapshot.sentinels.map((item) => [`sentinel:${item.id}`, item.displayName]))
-  const facts = ontology.runtime.facts
-    .filter((item) => !params.kind || item.kind === params.kind)
-    .slice()
-    .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
-    .slice(0, limit)
-    .map((fact) => {
-      const instance = byId.get(fact.instanceId)
-      const objectType = instance ? objectTypeOf(release.snapshot, instance.objectTypeId) : undefined
-      const subjectLabel = instance
-        ? `${objectType?.displayName ?? '对象'} · ${instanceLabel(objectType, instance)}`
-        : sentinels.has(fact.instanceId) ? `哨兵 · ${sentinels.get(fact.instanceId)}` : fact.instanceId
-      return {
-        id: fact.id, instanceId: fact.instanceId, subjectLabel, propertyName: fact.propertyName, value: fact.value, present: fact.present,
-        kind: fact.kind, source: fact.source, actorId: fact.actorId ?? null, causedBy: fact.causedBy ?? null, supersedesId: fact.supersedesId ?? null,
-        recordedAt: fact.recordedAt, ontologyVersion: release.node.version_number,
-      }
-    })
-  return respond(facts)
-}
-
-/** 动作执行日志（GET /api/v2/formal/ontologies/{id}/logs），时间倒序最近 200 条（含待审批、已批准/已拒绝的决策记录）。 */
-export async function listExecutionLogs(id: string): Promise<ActionExecutionLog[]> {
-  const ontology = findOntology(id)
-  requireCurrentRelease(ontology)
-  return respond([...ontology.runtime.logs].sort((a, b) => b.executedAt.localeCompare(a.executedAt)).slice(0, 200))
+/** 当前发布的哨兵（GET /api/ontologies/{id}/sentinels?release_id=）：快照定义叠加运行开关。 */
+export function listSentinels(id: number, releaseId?: number | null): Promise<Sentinel[]> {
+  return request<Sentinel[]>(`/ontologies/${id}/sentinels${toQuery({ release_id: releaseId })}`)
 }
 
 /**
- * 审批裁决（POST /api/v2/formal/ontologies/{id}/action-logs/{logId}/decide）。
- * 批准：写决策事实，生成一条真正执行的日志（success）并把属性变更写入实例；拒绝：只写决策事实。两者都从待审批移除。
- * 已裁决过 409 decision_already_made；日志不存在 404。
+ * 当前发布哨兵的启停与静默（PATCH /api/ontologies/{id}/sentinels/{sentinel_id}/operational-state），返回更新后的哨兵。
+ * 发布已变化 409 release_context_changed；enable_generation 已变化 409 sentinel_state_conflict；哨兵不在当前发布 404 sentinel_not_found。
  */
-export async function decide(id: string, logId: string, payload: DecidePayload): Promise<DecideResult> {
-  await settle()
-  const ontology = findOntology(id)
-  const release = requireCurrentRelease(ontology, payload.releaseId)
-  const log = ontology.runtime.logs.find((item) => item.id === logId)
-  if (!log) throw new ApiError('审批记录不存在', 'action_log_not_found', 404)
-  if (log.status !== 'pending') throw new ApiError('该动作已被裁决，请刷新待办', 'decision_already_made', 409)
-  if (payload.decision !== 'approved' && payload.decision !== 'rejected') throw new ApiError('decision 只能是 approved 或 rejected', 'validation_failed', 422)
-  const now = nowIso()
-  log.status = payload.decision
-  log.pendingApproval = false
-  log.decidedBy = DECIDER
-  log.decidedAt = now
-  log.decisionReason = payload.reason?.trim() || null
-  const fact = recordFact(ontology, {
-    instanceId: log.objectInstanceId ?? `action:${log.actionId}`,
-    propertyName: `decision:${log.actionId}`,
-    value: payload.decision === 'approved' ? { decision: 'APPROVED', reason: log.decisionReason ?? undefined } : { decision: 'REJECTED', reason: log.decisionReason ?? undefined },
-    present: true,
-    kind: 'decision',
-    source: `user://${DECIDER}`,
-    actorId: DECIDER,
-    causedBy: log.id,
-    recordedAt: now,
-  })
-  let executionLog: ActionExecutionLog | undefined
-  if (payload.decision === 'approved') {
-    executionLog = {
-      ...structuredClone(log),
-      id: `log-live-${nextSeq()}`,
-      status: 'success',
-      executedAt: now,
-      durationMs: 180,
-      actorId: DECIDER,
-      relatedLogId: log.id,
-      ontologyVersion: release.node.version_number,
-      ontologyReleaseId: release.node.id,
-      decidedBy: null,
-      decidedAt: null,
-      decisionReason: null,
-    }
-    log.relatedLogId = executionLog.id
-    ontology.runtime.logs.unshift(executionLog)
-    applyActionEffects(ontology, release.snapshot, executionLog, DECIDER, now)
-  }
-  ontology.info.updated_at = now
-  return structuredClone({ pendingLog: log, executionLog, decisionFactId: fact.id })
+export function updateSentinelState(id: number, sentinelId: string, payload: SentinelStatePayload): Promise<Sentinel> {
+  return request<Sentinel>(`/ontologies/${id}/sentinels/${sentinelId}/operational-state`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+/** 变化执行链状态（GET /api/ontologies/{id}/sentinels/cdc-status?release_id&include_history），默认只统计当前发布。 */
+export function getSentinelCdcStatus(id: number, releaseId?: number | null, includeHistory?: boolean): Promise<SentinelCdcStatus> {
+  return request<SentinelCdcStatus>(
+    `/ontologies/${id}/sentinels/cdc-status${toQuery({ release_id: releaseId, include_history: includeHistory || undefined })}`,
+  )
+}
+
+/** 站内通知（GET /api/ontologies/{id}/sentinels/notifications?release_id&include_history&limit），时间倒序，默认当前发布最近 50 条。 */
+export function listNotifications(id: number, releaseId?: number | null, limit?: number): Promise<SentinelNotification[]> {
+  return request<SentinelNotification[]>(`/ontologies/${id}/sentinels/notifications${toQuery({ release_id: releaseId, limit })}`)
+}
+
+/** 手动触发（POST /api/ontologies/{id}/sentinels/run）：当场评估当前发布里所有启用的哨兵，触发来源记为 manual。 */
+export function runSentinels(id: number): Promise<SentinelRunResult> {
+  return request<SentinelRunResult>(`/ontologies/${id}/sentinels/run`, { method: 'POST' })
+}
+
+/** 哨兵触发记录（GET /api/ontologies/{id}/sentinel-firings?release_id&limit），时间倒序，默认最多 100 条。 */
+export function listSentinelFirings(id: number, releaseId?: number | null, limit?: number): Promise<SentinelFiring[]> {
+  return request<SentinelFiring[]>(`/ontologies/${id}/sentinel-firings${toQuery({ release_id: releaseId, limit })}`)
+}
+
+/** 本体级事实流（GET /api/ontologies/{id}/facts/recent?limit&kind&release_id），时间倒序，默认 limit 30。 */
+export function listRecentFacts(id: number, params: RecentFactsParams = {}): Promise<RecentFact[]> {
+  return request<RecentFact[]>(`/ontologies/${id}/facts/recent${toQuery({ limit: params.limit, kind: params.kind, release_id: params.release_id })}`)
+}
+
+/** 动作执行日志（GET /api/ontologies/{id}/action-logs?limit），时间倒序，默认最近 200 条（含待审批、已批准/已拒绝的决策记录）。 */
+export function listExecutionLogs(id: number, limit?: number): Promise<ActionExecutionLog[]> {
+  return request<ActionExecutionLog[]>(`/ontologies/${id}/action-logs${toQuery({ limit })}`)
+}
+
+/**
+ * 审批裁决（POST /api/ontologies/{id}/action-logs/{log_id}/decision，body { decision, reason, release_id }）。
+ * 批准时另生成一条真正执行的日志（execution_log）并写决策事实；已裁决过 409 decision_already_made；日志不存在 404。
+ * 只有工作区 owner、admin 能裁决，其余 403 ontology_permission_denied。
+ */
+export function decide(id: number, logId: number, payload: DecidePayload): Promise<DecideResult> {
+  return request<DecideResult>(`/ontologies/${id}/action-logs/${logId}/decision`, { method: 'POST', body: JSON.stringify(payload) })
 }

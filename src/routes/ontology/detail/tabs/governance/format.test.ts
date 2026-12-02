@@ -2,30 +2,37 @@ import { describe, expect, it } from 'vitest'
 import {
   buildGovernanceKpis,
   buildPromoteReason,
+  decideFailureReason,
   factKindLabel,
+  factMarkers,
   formatClock,
   formatCount,
   formatDayLabel,
+  formatDecideFailureMessage,
+  formatDecideSuccessMessage,
   formatDecisionValue,
   formatFactSource,
   formatFactValue,
   formatPercent,
+  promoteGuide,
   readableTargetSummary,
+  recommendationNote,
+  type AutonomyGuideLike,
 } from './format'
 
 describe('readableTargetSummary', () => {
   it('拼接类型名与实例标签', () => {
-    expect(readableTargetSummary({ objectTypeName: '设备', objectInstanceLabel: '冲压机 01' })).toBe('设备 · 冲压机 01')
+    expect(readableTargetSummary({ object_type_name: '设备', object_instance_label: '冲压机 01' })).toBe('设备 · 冲压机 01')
   })
 
   it('实例标签已带类型前缀或与类型同名时不重复', () => {
-    expect(readableTargetSummary({ objectTypeName: '设备', objectInstanceLabel: '设备 · 冲压机 01' })).toBe('设备 · 冲压机 01')
-    expect(readableTargetSummary({ objectTypeName: '设备', objectInstanceLabel: '设备' })).toBe('设备')
+    expect(readableTargetSummary({ object_type_name: '设备', object_instance_label: '设备 · 冲压机 01' })).toBe('设备 · 冲压机 01')
+    expect(readableTargetSummary({ object_type_name: '设备', object_instance_label: '设备' })).toBe('设备')
   })
 
   it('缺一项时取另一项，都缺时用兜底文案', () => {
-    expect(readableTargetSummary({ objectInstanceLabel: '冲压机 01' })).toBe('冲压机 01')
-    expect(readableTargetSummary({ objectTypeName: ' 设备 ' })).toBe('设备')
+    expect(readableTargetSummary({ object_instance_label: '冲压机 01' })).toBe('冲压机 01')
+    expect(readableTargetSummary({ object_type_name: ' 设备 ' })).toBe('设备')
     expect(readableTargetSummary({}, '—')).toBe('—')
   })
 })
@@ -109,23 +116,94 @@ describe('buildGovernanceKpis', () => {
 describe('buildPromoteReason', () => {
   it('已达标与未达标给出不同说明', () => {
     const base = { recentCount: 6, recentApprovalRate: 0.5, promoteMinDecisions: 10, promoteRate: 0.9 }
-    expect(buildPromoteReason({ ...base, recommendation: 'promote' })).toContain('已达标')
-    expect(buildPromoteReason({ ...base, recommendation: 'observe' })).toBe('晋升条件：近 10 次批准率 ≥ 90%（当前 6 次 · 50%）')
+    expect(buildPromoteReason({ ...base, recommendation: 'promote' })).toBe('批准率已达标。请在草稿中提高自治等级并重新发布后生效。')
+    expect(buildPromoteReason({ ...base, recommendation: 'observe' })).toBe('晋升条件：近 10 次批准率 ≥ 90%（当前 6 次 / 50%）')
+    expect(buildPromoteReason({ ...base, recentApprovalRate: null, recommendation: null })).toBe('晋升条件：近 10 次批准率 ≥ 90%（当前 6 次 / —）')
+  })
+})
+
+function stat(overrides: Partial<AutonomyGuideLike> = {}): AutonomyGuideLike {
+  return {
+    level: 'L1',
+    recommendation: 'observe',
+    recommendation_reason: '近期决策次数不足',
+    decisions: { recent_count: 4, recent_approval_rate: 0.75 },
+    thresholds: { promote_min_decisions: 10, promote_rate: 0.9 },
+    ...overrides,
+  }
+}
+
+describe('promoteGuide', () => {
+  it('后端建议晋升时才可点，未达标时给出晋升条件', () => {
+    expect(promoteGuide(stat({ recommendation: 'promote' }))).toEqual({
+      enabled: true,
+      hint: '批准率已达标。请在草稿中提高自治等级并重新发布后生效。',
+    })
+    expect(promoteGuide(stat())).toEqual({
+      enabled: false,
+      hint: '晋升条件：近 10 次批准率 ≥ 90%（当前 4 次 / 75%）',
+    })
+  })
+})
+
+describe('recommendationNote', () => {
+  it('L1 行不显示建议原因（改看晋升条件）', () => {
+    expect(recommendationNote(stat())).toBeNull()
+  })
+
+  it('降级建议标红，其余用弱色', () => {
+    expect(recommendationNote(stat({ level: 'L2', recommendation: 'demote', recommendation_reason: '近期拒绝率过高' })))
+      .toEqual({ text: '近期拒绝率过高', tone: 'error' })
+    expect(recommendationNote(stat({ level: 'L0', recommendation: 'observe', recommendation_reason: '哨兵全部静默' })))
+      .toEqual({ text: '哨兵全部静默', tone: 'muted' })
+  })
+
+  it('没有原因时不显示', () => {
+    expect(recommendationNote(stat({ level: 'L2', recommendation_reason: null }))).toBeNull()
+    expect(recommendationNote(stat({ level: 'L2', recommendation_reason: '  ' }))).toBeNull()
+  })
+})
+
+describe('factMarkers', () => {
+  it('按 caused_by / supersedes_id 给出因果、覆盖标记', () => {
+    expect(factMarkers({ caused_by: 'log:12', supersedes_id: 7 })).toEqual([
+      { key: 'caused', label: '因果', tip: '指针 log:12' },
+      { key: 'supersedes', label: '覆盖' },
+    ])
+  })
+
+  it('两个字段都为空时没有标记', () => {
+    expect(factMarkers({})).toEqual([])
+    expect(factMarkers({ caused_by: null, supersedes_id: null })).toEqual([])
   })
 })
 
 describe('时间与标签', () => {
-  it('formatClock 输出本地 HH:mm', () => {
-    expect(formatClock(new Date(2026, 10, 27, 9, 5))).toBe('09:05')
+  it('formatClock 输出本地 HH:mm:ss', () => {
+    expect(formatClock(new Date(2026, 10, 27, 9, 5, 7))).toBe('09:05:07')
   })
 
-  it('formatDayLabel 把 UTC 日期键转成 M/D', () => {
-    expect(formatDayLabel('2026-11-07')).toBe('11/7')
+  it('formatDayLabel 把 UTC 日期键转成 MM-DD', () => {
+    expect(formatDayLabel('2026-11-07')).toBe('11-07')
     expect(formatDayLabel('bad')).toBe('bad')
   })
 
   it('factKindLabel 翻译事实类型', () => {
     expect(factKindLabel('object')).toBe('存在')
     expect(factKindLabel('custom')).toBe('custom')
+  })
+})
+
+describe('裁决反馈', () => {
+  it('失败整句带上服务端原因，句末标点不重复', () => {
+    expect(formatDecideFailureMessage(new Error('该动作已停用。'))).toBe('裁决提交失败：该动作已停用。请刷新待办后重试')
+    expect(formatDecideFailureMessage(null)).toBe('裁决提交失败：未知原因。请刷新待办后重试')
+    expect(decideFailureReason(new Error('目标实例不存在'))).toBe('目标实例不存在')
+    expect(decideFailureReason({})).toBe('未知原因')
+  })
+
+  it('成功提示按批准、拒绝区分', () => {
+    expect(formatDecideSuccessMessage('approved')).toBe('已批准并执行。可在事实流查看记录。')
+    expect(formatDecideSuccessMessage('rejected')).toBe('已拒绝。可在事实流查看记录。')
   })
 })

@@ -6,15 +6,19 @@ import {
   buildFilterChips,
   buildSourceSlices,
   buildTypeSlices,
+  catalogInstanceTotals,
   cellValue,
+  clampPageInput,
   compactFilters,
   coveragePercent,
   findSelectedType,
   formatTypeParam,
   hasMorePages,
   linkEndpointsLabel,
+  pageCount,
   pageRange,
   parseTypeParam,
+  resolveLegacyAction,
   resolveSelection,
   sameSelection,
   serializeFilters,
@@ -23,19 +27,19 @@ import {
 } from './instance-browser'
 
 function objectType(id: string, displayName: string, instanceCount: number) {
-  return { id, name: id, displayName, properties: [], instanceCount, associatedDatasets: [] }
+  return { id, name: id, display_name: displayName, properties: [], instance_count: instanceCount, associated_datasets: [] }
 }
 
 function linkType(id: string, displayName: string, instanceCount: number, sourceObjectTypeId = 'ot-a', targetObjectTypeId = 'ot-b') {
-  return { id, name: id, displayName, sourceObjectTypeId, targetObjectTypeId, properties: [], instanceCount, associatedDatasets: [] }
+  return { id, name: id, display_name: displayName, source_object_type_id: sourceObjectTypeId, target_object_type_id: targetObjectTypeId, properties: [], instance_count: instanceCount, associated_datasets: [] }
 }
 
 function catalogOf(objects: ReturnType<typeof objectType>[], links: ReturnType<typeof linkType>[] = []): InstanceCatalog {
   return {
-    release: { id: 'rel-1', version: 'v1', publishedAt: null },
-    objectTypes: objects,
-    linkTypes: links,
-    legacyProjection: { objectInstances: 0, linkInstances: 0, total: 0, canAdopt: false, recommendedAction: 'none', blockingReasons: [] },
+    release: { id: 101, version: 'v1', published_at: null },
+    object_types: objects,
+    link_types: links,
+    legacy_projection: { object_instances: 0, link_instances: 0, total: 0, can_adopt: false, recommended_action: 'none', blocking_reasons: [] },
   }
 }
 
@@ -81,7 +85,7 @@ describe('resolveSelection', () => {
   })
 
   it('findSelectedType 按种类查找', () => {
-    expect(findSelectedType(catalog, { kind: 'object', id: 'ot-a' })?.displayName).toBe('设备')
+    expect(findSelectedType(catalog, { kind: 'object', id: 'ot-a' })?.display_name).toBe('设备')
     expect(findSelectedType(catalog, { kind: 'link', id: 'ot-a' })).toBeNull()
   })
 })
@@ -89,7 +93,7 @@ describe('resolveSelection', () => {
 describe('linkEndpointsLabel', () => {
   it('用对象类型显示名拼「源 → 目标」，找不到时用 ID', () => {
     const catalog = catalogOf([objectType('ot-a', '产线', 1)])
-    expect(linkEndpointsLabel(catalog, { sourceObjectTypeId: 'ot-a', targetObjectTypeId: 'ot-x' })).toBe('产线 → ot-x')
+    expect(linkEndpointsLabel(catalog, { source_object_type_id: 'ot-a', target_object_type_id: 'ot-x' })).toBe('产线 → ot-x')
   })
 })
 
@@ -124,10 +128,10 @@ describe('过滤条件', () => {
 
 describe('buildDataColumns', () => {
   const properties: SchemaProperty[] = [
-    { id: 'p-note', name: 'note', displayName: '备注', type: 'string' },
-    { id: 'p-health', name: 'health', displayName: '健康分', type: 'number', source: 'computed' },
-    { id: 'p-name', name: 'name', displayName: '名称', type: 'string', required: true },
-    { id: 'p-code', name: 'code', displayName: '编码', type: 'string', required: true },
+    { id: 'p-note', name: 'note', display_name: '备注', type: 'string' },
+    { id: 'p-health', name: 'health', display_name: '健康分', type: 'number', source: 'computed' },
+    { id: 'p-name', name: 'name', display_name: '名称', type: 'string', required: true },
+    { id: 'p-code', name: 'code', display_name: '编码', type: 'string', required: true },
     { id: 'p-status', name: 'status', type: 'string' },
   ]
 
@@ -144,14 +148,14 @@ describe('buildDataColumns', () => {
   })
 
   it('对象表不把实例里的遗留键当列', () => {
-    const rows: ObjectRow[] = [{ id: '1', objectTypeId: 'ot', properties: { legacy: 1 }, computed: {}, createdAt: '', updatedAt: '' }]
+    const rows: ObjectRow[] = [{ id: '1', object_type_id: 'ot', properties: { legacy: 1 }, computed: {}, created_at: '', updated_at: '' }]
     expect(buildDataColumns([], null, rows, 'object')).toEqual([])
   })
 
   it('关系表补上运行字段，且没有主键', () => {
     const rows: LinkRow[] = [
-      { id: 'l1', linkTypeId: 'lt', sourceObjectId: 'a', targetObjectId: 'b', properties: { weight: 1, extra: 'x' } },
-      { id: 'l2', linkTypeId: 'lt', sourceObjectId: 'a', targetObjectId: 'c', properties: { extra: 'y' } },
+      { id: 'l1', link_type_id: 'lt', source_object_id: 'a', target_object_id: 'b', properties: { weight: 1, extra: 'x' } },
+      { id: 'l2', link_type_id: 'lt', source_object_id: 'a', target_object_id: 'c', properties: { extra: 'y' } },
     ]
     const columns = buildDataColumns([{ id: 'p-weight', name: 'weight', required: true }], 'weight', rows, 'link')
     expect(columns.map((column) => [column.name, Boolean(column.primary), Boolean(column.runtime)])).toEqual([
@@ -161,7 +165,7 @@ describe('buildDataColumns', () => {
   })
 
   it('派生列优先取 computed，缺失时回落到 properties', () => {
-    const row: ObjectRow = { id: '1', objectTypeId: 'ot', properties: { health: 50, note: 'n' }, computed: { health: 80 }, createdAt: '', updatedAt: '' }
+    const row: ObjectRow = { id: '1', object_type_id: 'ot', properties: { health: 50, note: 'n' }, computed: { health: 80 }, created_at: '', updated_at: '' }
     expect(cellValue(row, { name: 'health', label: '健康分', computed: true })).toBe(80)
     expect(cellValue({ ...row, computed: {} }, { name: 'health', label: '健康分', computed: true })).toBe(50)
     expect(cellValue(row, { name: 'note', label: '备注' })).toBe('n')
@@ -176,6 +180,24 @@ describe('pageRange', () => {
   })
 })
 
+describe('分页', () => {
+  it('总页数至少 1 页', () => {
+    expect(pageCount(0, 20)).toBe(1)
+    expect(pageCount(20, 20)).toBe(1)
+    expect(pageCount(21, 20)).toBe(2)
+  })
+
+  it('页码输入夹到 1～总页数，不是数字时返回 null', () => {
+    expect(clampPageInput(' 3 ', 5)).toBe(3)
+    expect(clampPageInput('0', 5)).toBe(1)
+    expect(clampPageInput('-2', 5)).toBe(1)
+    expect(clampPageInput('99', 5)).toBe(5)
+    expect(clampPageInput('2.7', 5)).toBe(2)
+    expect(clampPageInput('abc', 5)).toBeNull()
+    expect(clampPageInput('', 5)).toBeNull()
+  })
+})
+
 describe('概览数据桶', () => {
   it('类型分布只取有实例的类型并倒序', () => {
     const catalog = catalogOf([objectType('ot-a', '设备', 3), objectType('ot-b', '空', 0)], [linkType('lt-1', '安装于', 5)])
@@ -185,11 +207,12 @@ describe('概览数据桶', () => {
     ])
   })
 
-  it('类型超过上限时末位合并成「其他」', () => {
+  it('类型超过 8 类时只取前 8 类，其余不显示', () => {
     const objects = Array.from({ length: 10 }, (_, index) => objectType(`ot-${index}`, `类型${index}`, 100 - index))
     const slices = buildTypeSlices(catalogOf(objects))
     expect(slices).toHaveLength(8)
-    expect(slices[7]).toEqual({ key: 'other', label: '其他 3 类', count: 93 + 92 + 91, selection: null })
+    expect(slices.map((slice) => slice.count)).toEqual([100, 99, 98, 97, 96, 95, 94, 93])
+    expect(slices.every((slice) => slice.selection.kind === 'object')).toBe(true)
   })
 
   it('来源构成剔除 0、倒序、转中文', () => {
@@ -200,17 +223,18 @@ describe('概览数据桶', () => {
     expect(buildSourceSlices(undefined)).toEqual([])
   })
 
-  it('来源超过上限时合并', () => {
-    const bySource = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`s${index}`, 9 - index]))
-    const slices = buildSourceSlices(bySource)
-    expect(slices).toHaveLength(8)
-    expect(slices[7]).toMatchObject({ source: null, label: '其他', count: 2 + 1 })
+  it('来源全部列出，不合并成「其他」', () => {
+    const bySource = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`s${index}`, index + 1]))
+    const slices = buildSourceSlices({ ...bySource, empty: 0 })
+    expect(slices).toHaveLength(10)
+    expect(slices[0]).toMatchObject({ source: 's9', count: 10 })
+    expect(slices.some((item) => item.source === 'empty')).toBe(false)
   })
 
   it('近 7 天活跃合计命中、错误、成功、失败', () => {
     expect(activityTotal([
-      { date: '2026-01-01', firings: { fired: 3, error: 1 }, actionRuns: { success: 2, failed: 1 } },
-      { date: '2026-01-02', firings: { fired: 1, error: 0 }, actionRuns: { success: 0, failed: 0 } },
+      { date: '2026-01-01', firings: { fired: 3, error: 1 }, action_runs: { success: 2, failed: 1 } },
+      { date: '2026-01-02', firings: { fired: 1, error: 0 }, action_runs: { success: 0, failed: 0 } },
     ])).toBe(8)
     expect(activityTotal(null)).toBe(0)
   })
@@ -219,11 +243,11 @@ describe('概览数据桶', () => {
 describe('画像字段', () => {
   it('按种类拆分，剔除没有数据的字段', () => {
     const result = splitProfileFields({
-      release: { id: 'r', version: 'v1', publishedAt: null },
+      release: { id: 101, version: 'v1', published_at: null },
       kind: 'object',
       total: 3,
       truncated: false,
-      createdDaily: [],
+      created_daily: [],
       fields: [
         { name: 'status', label: '状态', kind: 'category', coverage: 1, values: [{ value: '运行', count: 2 }] },
         { name: 'empty', label: '空', kind: 'category', coverage: 0, values: [] },
@@ -247,5 +271,29 @@ describe('画像字段', () => {
   it('不足一页即没有更多', () => {
     expect(hasMorePages(20, 20)).toBe(true)
     expect(hasMorePages(7, 20)).toBe(false)
+  })
+})
+
+describe('汇总条', () => {
+  it('对象、关系实例分别累加', () => {
+    const catalog = catalogOf([objectType('a', 'A', 3), objectType('b', 'B', 4)], [linkType('l', 'L', 5)])
+    expect(catalogInstanceTotals(catalog)).toEqual({ objects: 7, links: 5 })
+    expect(catalogInstanceTotals(catalogOf([]))).toEqual({ objects: 0, links: 0 })
+  })
+
+})
+
+describe('resolveLegacyAction', () => {
+  it('能归属且是管理员时给归属，建议发布草稿时给查看数据映射，其余不给', () => {
+    expect(resolveLegacyAction({ can_adopt: true, recommended_action: 'adopt_legacy' }, true)).toBe('adopt')
+    expect(resolveLegacyAction({ can_adopt: false, recommended_action: 'publish_draft' }, true)).toBe('open-mapping')
+    expect(resolveLegacyAction({ can_adopt: false, recommended_action: 'manual_review' }, true)).toBeNull()
+    expect(resolveLegacyAction({ can_adopt: false, recommended_action: 'none' }, true)).toBeNull()
+    expect(resolveLegacyAction(null, true)).toBeNull()
+  })
+
+  it('不是管理员时不给归属，但建议发布草稿时仍给查看数据映射', () => {
+    expect(resolveLegacyAction({ can_adopt: true, recommended_action: 'adopt_legacy' }, false)).toBeNull()
+    expect(resolveLegacyAction({ can_adopt: true, recommended_action: 'publish_draft' }, false)).toBe('open-mapping')
   })
 })

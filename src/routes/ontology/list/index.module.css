@@ -122,6 +122,21 @@
   background: var(--bg-panel);
 }
 
+/* 加载失败：同参考用危险色的底和字 */
+.errorCell {
+  border-color: color-mix(in srgb, var(--status-error) 35%, transparent);
+  background: color-mix(in srgb, var(--status-error) 6%, var(--bg-panel));
+}
+
+.errorCell :global([data-slot='title']),
+.errorCell :global([data-slot='avatar']) {
+  color: var(--status-error);
+}
+
+.errorCell :global([data-slot='avatar']) {
+  background: transparent;
+}
+
 .card {
   display: flex;
   min-width: 0;
@@ -132,13 +147,12 @@
   border-radius: var(--radius-lg);
   background: var(--bg-panel);
   container-type: inline-size;
-  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), translate var(--dur-fast) var(--ease-out);
+  transition: border-color var(--dur-fast) var(--ease-out);
 }
 
+/* 悬停只换描边色，不上浮（取舍 1） */
 .card:hover {
   border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--border));
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--text-primary) 8%, transparent);
-  translate: 0 -2px;
 }
 
 /* ?highlight= 命中卡片：与其他资源卡片同一套 2s 淡出 */
@@ -166,16 +180,45 @@
   gap: var(--space-md);
 }
 
+/*
+ * 本体头像：同参考 OntologyAvatar，每个图标有自己的色调（浅底 + 同色图标）。
+ * 已有令牌的色调直接引用 --status-* / --ui-primary（它们本身就是 Tailwind 亮 600 / 暗 400 档）；
+ * 其余七种按同一规则在这里补齐，亮色主题是默认值，暗色主题在下面覆盖。
+ */
 .avatar {
+  --tone: var(--ui-primary);
+
   display: grid;
   width: 44px;
   height: 44px;
   flex-shrink: 0;
   place-items: center;
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--ui-primary) 9%, var(--bg-panel));
-  color: var(--ui-primary);
+  background: color-mix(in srgb, var(--tone) 10%, var(--bg-panel));
+  color: var(--tone);
 }
+
+.avatar[data-tone='blue'] { --tone: var(--status-info); }
+.avatar[data-tone='emerald'] { --tone: var(--status-success); }
+.avatar[data-tone='orange'] { --tone: var(--status-signal); }
+.avatar[data-tone='amber'] { --tone: var(--status-warning); }
+.avatar[data-tone='violet'] { --tone: var(--status-think); }
+.avatar[data-tone='red'] { --tone: var(--status-error); }
+.avatar[data-tone='rose'] { --tone: #e11d48; }
+.avatar[data-tone='indigo'] { --tone: #4f46e5; }
+.avatar[data-tone='cyan'] { --tone: #0891b2; }
+.avatar[data-tone='yellow'] { --tone: #ca8a04; }
+.avatar[data-tone='sky'] { --tone: #0284c7; }
+.avatar[data-tone='purple'] { --tone: #9333ea; }
+.avatar[data-tone='lime'] { --tone: #4d7c0f; }
+
+:global([data-theme='dark']) .avatar[data-tone='rose'] { --tone: #fb7185; }
+:global([data-theme='dark']) .avatar[data-tone='indigo'] { --tone: #818cf8; }
+:global([data-theme='dark']) .avatar[data-tone='cyan'] { --tone: #22d3ee; }
+:global([data-theme='dark']) .avatar[data-tone='yellow'] { --tone: #facc15; }
+:global([data-theme='dark']) .avatar[data-tone='sky'] { --tone: #38bdf8; }
+:global([data-theme='dark']) .avatar[data-tone='purple'] { --tone: #c084fc; }
+:global([data-theme='dark']) .avatar[data-tone='lime'] { --tone: #a3e635; }
 
 .avatar :global(svg),
 .avatar :global([class*='i-']) {
@@ -283,6 +326,12 @@
   color: var(--text-primary);
 }
 
+.cardDesc:focus-visible {
+  border-radius: var(--radius-control);
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
 .placeholder {
   color: var(--text-dim);
 }
@@ -358,7 +407,17 @@
   color: var(--status-error);
 }
 
-/* 卡片太窄时让出时间，保住操作按钮 */
+/* 同参考：视口窄于 1400px 时不显示时间（悬停提示里仍有）；卡片本身太窄时也让出时间，保住操作按钮 */
+@media (max-width: 1399px) {
+  .time {
+    display: none;
+  }
+
+  .delete {
+    margin-left: auto;
+  }
+}
+
 @container (max-width: 330px) {
   .time {
     display: none;
@@ -406,9 +465,5 @@
   .card,
   .createCard {
     transition: none;
-  }
-
-  .card:hover {
-    translate: none;
   }
 }

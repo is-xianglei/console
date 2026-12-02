@@ -1,0 +1,57 @@
+/* 表格基线（行高、内边距、列宽语义类 col-name / col-time / col-actions）全站单一来源。 */
+@import '@/assets/styles/table-baseline.module.css';
+
+/* 筛选卡 + 列表卡，整页固定高、表格在列表卡内滚动；与组织目录的列表页同一套骨架。 */
+.page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden;
+}
+
+/* 行没有详情可进，不显示可点的手型。 */
+.page .table :global([data-slot='tbody'] > tr) { cursor: default; }
+
+.colCount { width: 96px; }
+
+.name {
+  display: block;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.description {
+  display: block;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dim { color: var(--text-muted); }
+
+.rowActions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+
+.alert { margin: 10px 10px 0; }
+
+.loadingText {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 32px 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 720px) {
+  .page { padding: 12px; gap: 12px; }
+}

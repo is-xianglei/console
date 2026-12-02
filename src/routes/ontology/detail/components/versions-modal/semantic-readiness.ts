@@ -9,7 +9,7 @@ export interface SemanticCountRow {
   count: number
 }
 
-const CANVAS_LABELS: ReadonlyArray<[keyof SemanticOverview['canvasCounts'], string]> = [
+const CANVAS_LABELS: ReadonlyArray<[keyof SemanticOverview['canvas_counts'], string]> = [
   ['objects', '对象'],
   ['actors', '主体'],
   ['behaviors', '行为'],
@@ -19,9 +19,9 @@ const CANVAS_LABELS: ReadonlyArray<[keyof SemanticOverview['canvasCounts'], stri
   ['scenarios', '场景'],
 ]
 
-const STRUCTURE_LABELS: ReadonlyArray<[keyof SemanticOverview['structureCounts'], string]> = [
-  ['objectTypes', '对象实体'],
-  ['linkTypes', '实体关系'],
+const STRUCTURE_LABELS: ReadonlyArray<[keyof SemanticOverview['structure_counts'], string]> = [
+  ['object_types', '对象实体'],
+  ['link_types', '实体关系'],
   ['actions', '执行动作'],
   ['functions', '激活函数'],
   ['sentinels', '哨兵'],
@@ -47,19 +47,19 @@ function toCount(value: unknown): number {
 export function normalizeSemanticOverview(raw: unknown): SemanticOverview | null {
   if (!raw || typeof raw !== 'object') return null
   const value = raw as Partial<SemanticOverview> & Record<string, unknown>
-  const canvas = (value.canvasCounts ?? {}) as Record<string, unknown>
-  const structure = (value.structureCounts ?? {}) as Record<string, unknown>
-  const consistency = (value.consistency ?? {}) as { issueCount?: unknown; byCode?: Record<string, unknown> }
+  const canvas = (value.canvas_counts ?? {}) as Record<string, unknown>
+  const structure = (value.structure_counts ?? {}) as Record<string, unknown>
+  const consistency = (value.consistency ?? {}) as { issue_count?: unknown; by_code?: Record<string, unknown> }
   const byCode: Record<string, number> = {}
-  for (const [code, count] of Object.entries(consistency.byCode ?? {})) {
+  for (const [code, count] of Object.entries(consistency.by_code ?? {})) {
     const normalized = toCount(count)
     if (normalized > 0) byCode[code] = normalized
   }
   return {
-    hasSemanticLayer: Boolean(value.hasSemanticLayer),
-    documentTitle: typeof value.documentTitle === 'string' && value.documentTitle.trim() ? value.documentTitle : null,
-    documentStale: Boolean(value.documentStale),
-    canvasCounts: {
+    has_semantic_layer: Boolean(value.has_semantic_layer),
+    document_title: typeof value.document_title === 'string' && value.document_title.trim() ? value.document_title : null,
+    document_stale: Boolean(value.document_stale),
+    canvas_counts: {
       objects: toCount(canvas.objects),
       actors: toCount(canvas.actors),
       behaviors: toCount(canvas.behaviors),
@@ -68,23 +68,23 @@ export function normalizeSemanticOverview(raw: unknown): SemanticOverview | null
       scenarios: toCount(canvas.scenarios),
       processes: toCount(canvas.processes),
     },
-    structureCounts: {
-      objectTypes: toCount(structure.objectTypes),
-      linkTypes: toCount(structure.linkTypes),
+    structure_counts: {
+      object_types: toCount(structure.object_types),
+      link_types: toCount(structure.link_types),
       actions: toCount(structure.actions),
       functions: toCount(structure.functions),
       sentinels: toCount(structure.sentinels),
     },
-    consistency: { issueCount: toCount(consistency.issueCount), byCode },
+    consistency: { issue_count: toCount(consistency.issue_count), by_code: byCode },
   }
 }
 
 export function canvasCountRows(overview: SemanticOverview): SemanticCountRow[] {
-  return CANVAS_LABELS.map(([key, label]) => ({ key, label, count: toCount(overview.canvasCounts?.[key]) }))
+  return CANVAS_LABELS.map(([key, label]) => ({ key, label, count: toCount(overview.canvas_counts?.[key]) }))
 }
 
 export function structureCountRows(overview: SemanticOverview): SemanticCountRow[] {
-  return STRUCTURE_LABELS.map(([key, label]) => ({ key, label, count: toCount(overview.structureCounts?.[key]) }))
+  return STRUCTURE_LABELS.map(([key, label]) => ({ key, label, count: toCount(overview.structure_counts?.[key]) }))
 }
 
 export interface ConsistencyView {
@@ -94,7 +94,7 @@ export interface ConsistencyView {
 }
 
 export function consistencyView(overview: SemanticOverview): ConsistencyView {
-  const { issueCount, byCode } = overview.consistency
+  const { issue_count: issueCount, by_code: byCode } = overview.consistency
   if (issueCount === 0) return { tone: 'consistent', text: '三面一致', details: [] }
   const details = Object.entries(byCode)
     .map(([code, count]) => ({ code, label: semanticIssueCodeLabel(code), count }))
@@ -108,9 +108,9 @@ export interface DocumentStateView {
 }
 
 export function documentStateView(overview: SemanticOverview): DocumentStateView {
-  const title = overview.documentTitle || '需求文档'
-  if (overview.documentStale) return { tone: 'stale', text: `${title} · 已过期` }
-  if (!overview.documentTitle) return { tone: 'none', text: '尚未生成需求文档' }
+  const title = overview.document_title || '需求文档'
+  if (overview.document_stale) return { tone: 'stale', text: `${title} · 已过期` }
+  if (!overview.document_title) return { tone: 'none', text: '尚未生成需求文档' }
   return { tone: 'ok', text: `${title} · 最新` }
 }
 

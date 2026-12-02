@@ -12,6 +12,7 @@ import MemoryCreateLoader from './memories/create/Loader.vue'
 import MemoryDetailLoader from './memories/detail/Loader.vue'
 import MemoryEditLoader from './memories/edit/Loader.vue'
 import OntologyDetailLoader from './ontology/detail/Loader.vue'
+import OntologyDomainsLoader from './ontology/domains/Loader.vue'
 import OntologyGraphLoader from './ontology/graph/Loader.vue'
 import OntologyListLoader from './ontology/list/Loader.vue'
 import OntologyMappingLoader from './ontology/mapping/Loader.vue'
@@ -249,7 +250,10 @@ const router = createRouter({
           redirect: '/ontology/ontologies',
         },
         {
+          // /new 深链（同参考 /ontologies/new）：同一个列表页，进入后自动打开新建弹窗，关掉或建好后回到列表地址。
+          // 用别名而不是另起一条路由：路由名不变，页面不重挂载；静态段优先于 :id，不会被当成详情。
           path: 'ontology/ontologies',
+          alias: 'ontology/ontologies/new',
           name: 'ontology-list',
           component: OntologyListLoader,
           meta: { requiresAuth: true, platform: true, module: 'ontology' },
@@ -265,6 +269,12 @@ const router = createRouter({
           path: 'ontology/network',
           name: 'ontology-network',
           component: OntologyNetworkLoader,
+          meta: { requiresAuth: true, platform: true, module: 'ontology' },
+        },
+        {
+          path: 'ontology/domains',
+          name: 'ontology-domains',
+          component: OntologyDomainsLoader,
           meta: { requiresAuth: true, platform: true, module: 'ontology' },
         },
         {

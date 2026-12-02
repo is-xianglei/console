@@ -1,38 +1,33 @@
 import type { VersionNode } from '@/interfaces/ontology/model'
 
-// 版本树的纯整形逻辑：总览的「版本演化」图和历史版本弹窗的缩进树共用同一套阶段判定与配色，
-// 两处看到的同一个版本永远是同一种颜色、同一个说法。
+// 版本树的纯整形逻辑。阶段分档照参考项目按场景分两套，互不影响：
+// - 历史版本弹窗（版本行状态字、图例、弹窗里的演化图）：五档，照参考 VersionsTab 的 stageOf / STAGE_META；
+// - 总览「版本演化」卡片：三档，照参考 VersionEvolutionCard 的 stageOf，所有发布版同色。
 
-/** 列表里的阶段：决定状态文字和行上能做的操作。merged = 已晋级成发布版的草稿分支。 */
+/** 历史版本弹窗的五档。merged = 已晋级成发布版的草稿分支（参考叫 archived，文案「已发布的分支」）。 */
 export type VersionStage = 'current' | 'release' | 'draft' | 'trial' | 'merged'
 
-/** 着色只分四组：还在流转的（当前发布 / 草稿 / 试跑）各一色，已经退场的统一灰掉。 */
-export type VersionTone = 'release' | 'draft' | 'trial' | 'superseded'
+/** 图例顺序与文案照参考 VersionsTab 的版本状态图例。 */
+export const VERSION_STAGES: readonly VersionStage[] = ['current', 'release', 'draft', 'trial', 'merged']
 
-export const VERSION_TONES: ReadonlyArray<{ tone: VersionTone; label: string }> = [
-  { tone: 'release', label: '当前发布' },
-  { tone: 'draft', label: '草稿' },
-  { tone: 'trial', label: '试跑' },
-  { tone: 'superseded', label: '已归档' },
-]
+export const VERSION_STAGE_LABEL: Record<VersionStage, string> = {
+  current: '当前发布',
+  release: '历史发布',
+  draft: '草稿态',
+  trial: '试跑态',
+  merged: '已发布的分支',
+}
 
 /** 只引用主题令牌，亮/暗主题自动跟随。 */
-export const VERSION_TONE_COLOR: Record<VersionTone, string> = {
-  release: 'var(--ui-primary)',
+export const VERSION_STAGE_COLOR: Record<VersionStage, string> = {
+  current: 'var(--ui-primary)',
+  release: 'var(--text-dim)',
   draft: 'var(--status-info)',
   trial: 'var(--status-warning)',
-  superseded: 'var(--text-dim)',
+  merged: 'var(--status-think)',
 }
 
-const STAGE_TONE: Record<VersionStage, VersionTone> = {
-  current: 'release',
-  release: 'superseded',
-  draft: 'draft',
-  trial: 'trial',
-  merged: 'superseded',
-}
-
-export function versionStage(node: VersionNode, currentReleaseId: string | null): VersionStage {
+export function versionStage(node: VersionNode, currentReleaseId: number | null): VersionStage {
   if (node.id === currentReleaseId) return 'current'
   if (node.node_kind === 'release') return 'release'
   if (node.lifecycle_status === 'superseded') return 'merged'
@@ -40,33 +35,52 @@ export function versionStage(node: VersionNode, currentReleaseId: string | null)
   return 'draft'
 }
 
-export function stageTone(stage: VersionStage): VersionTone {
-  return STAGE_TONE[stage]
+/** 已发布的分支：状态字统一叫「已发布的分支」，晋升成哪个发布版收进悬停提示（照参考 promotedTooltip）。 */
+export function promotedTooltip(stage: VersionStage, promotedTo?: string | null): string | null {
+  return stage === 'merged' && promotedTo ? `该分支已完成隔离试跑并晋升为正式发布 ${promotedTo}` : null
 }
 
-/** 状态文字。已晋级的分支直接说出它成了哪个发布版，比「已发布的分支」少一次反查。 */
-export function versionStageLabel(stage: VersionStage, promotedTo?: string | null): string {
-  switch (stage) {
-    case 'current':
-      return '当前发布'
-    case 'release':
-      return '已归档'
-    case 'draft':
-      return '草稿'
-    case 'trial':
-      return '试跑'
-    case 'merged':
-      return promotedTo ? `已发布为 ${promotedTo}` : '已归档'
-  }
+/** 总览版本演化的三档：发布版不分当前与历史，superseded 的草稿算试跑态。 */
+export type EvolutionStage = 'draft' | 'trial' | 'release'
+
+export function evolutionStage(node: VersionNode): EvolutionStage {
+  if (node.node_kind === 'release') return 'release'
+  if (node.lifecycle_status === 'trial_ready' || node.lifecycle_status === 'superseded') return 'trial'
+  return 'draft'
 }
+
+/** 节点提示与状态栏里的阶段名。 */
+export const EVOLUTION_STAGE_LABEL: Record<EvolutionStage, string> = {
+  draft: '草稿态',
+  trial: '试跑态',
+  release: '发布态',
+}
+
+/** 总览卡片的图例：草稿 / 试跑 / 发布。 */
+export const EVOLUTION_LEGEND: ReadonlyArray<{ stage: EvolutionStage; label: string }> = [
+  { stage: 'draft', label: '草稿' },
+  { stage: 'trial', label: '试跑' },
+  { stage: 'release', label: '发布' },
+]
 
 /** 草稿分支 id → 它晋级成的发布版号。 */
-export function promotedTargets(versions: readonly VersionNode[]): Map<string, string> {
-  const targets = new Map<string, string>()
+export function promotedTargets(versions: readonly VersionNode[]): Map<number, string> {
+  const targets = new Map<number, string>()
   for (const node of versions) {
     if (node.node_kind === 'release' && node.promoted_from_id) targets.set(node.promoted_from_id, node.version_number)
   }
   return targets
+}
+
+/**
+ * 从历史发布恢复出来的草稿：父版本是发布版，验证基线（base_release_id）却不是它（照参考 VersionsTab 的 recoveryFromVersion）。
+ * 返回父发布版号；不是恢复草稿时返回 null。
+ */
+export function recoverySourceVersion(node: VersionNode, byId: ReadonlyMap<number, VersionNode>): string | null {
+  if (node.node_kind !== 'draft' || !node.parent_version_id || !node.base_release_id) return null
+  const parent = byId.get(node.parent_version_id)
+  if (!parent || parent.node_kind !== 'release' || node.base_release_id === parent.id) return null
+  return parent.version_number
 }
 
 function createdAtOf(node: VersionNode): number {
@@ -91,7 +105,7 @@ export interface VersionTreeItem {
  * 草稿/试跑分支挂在 parent 下面，用层级直接表达「谁由谁派生」。
  * parent 缺失（已删除或从未发布的首个草稿）的节点也提到主干上，不会丢。
  */
-export function buildVersionForest(versions: readonly VersionNode[], currentReleaseId: string | null): VersionTreeItem[] {
+export function buildVersionForest(versions: readonly VersionNode[], currentReleaseId: number | null): VersionTreeItem[] {
   const sorted = [...versions].sort(compareVersions)
   const known = new Set(sorted.map((node) => node.id))
   const items = new Map(sorted.map((node) => [node.id, { node, stage: versionStage(node, currentReleaseId), children: [] as VersionTreeItem[] }]))
@@ -109,8 +123,9 @@ export type VersionEdgeKind = 'main' | 'branch' | 'merge'
 
 export interface VersionGraphEdge {
   id: string
-  source: string
-  target: string
+  /** 版本 ID。 */
+  source: number
+  target: number
   /** main = 发布版之间的主干；branch = 派生出草稿；merge = 草稿晋级成发布版。 */
   kind: VersionEdgeKind
 }
@@ -119,7 +134,7 @@ export function versionGraphEdges(versions: readonly VersionNode[]): VersionGrap
   const byId = new Map(versions.map((node) => [node.id, node]))
   const edges: VersionGraphEdge[] = []
   const seen = new Set<string>()
-  const push = (source: string, target: string, kind: VersionEdgeKind) => {
+  const push = (source: number, target: number, kind: VersionEdgeKind) => {
     const key = `${source}->${target}`
     if (source === target || seen.has(key)) return
     seen.add(key)
@@ -134,10 +149,13 @@ export function versionGraphEdges(versions: readonly VersionNode[]): VersionGrap
 }
 
 export interface VersionLaneNode {
-  id: string
+  /** 版本 ID；交给 cytoscape 时再转成字符串。 */
+  id: number
   node: VersionNode
+  /** 历史版本弹窗的五档 */
   stage: VersionStage
-  tone: VersionTone
+  /** 总览版本演化的三档 */
+  evolution: EvolutionStage
   /** 时间列：每个版本独占一列，按创建时间从左往右。 */
   col: number
   /** 泳道：发布版在 0 号主干，分支在上（正）下（负）交替展开。 */
@@ -162,13 +180,13 @@ export interface VersionLaneOptions {
  */
 export function layoutVersionLanes(
   versions: readonly VersionNode[],
-  currentReleaseId: string | null,
+  currentReleaseId: number | null,
   options: VersionLaneOptions = {},
 ): VersionLaneLayout {
   const { colGap = 88, laneGap = 54 } = options
   const sorted = [...versions].sort(compareVersions)
-  const laneById = new Map<string, number>()
-  const siblingCount = new Map<string, number>()
+  const laneById = new Map<number, number>()
+  const siblingCount = new Map<number | '__root__', number>()
   const nodes = sorted.map((node, col): VersionLaneNode => {
     let lane = 0
     if (node.node_kind !== 'release') {
@@ -186,20 +204,22 @@ export function layoutVersionLanes(
     laneById.set(node.id, lane)
     const stage = versionStage(node, currentReleaseId)
     // 0 写成 +0：y = -0 在快照里和 0 不相等
-    return { id: node.id, node, stage, tone: stageTone(stage), col, lane, position: { x: col * colGap, y: lane === 0 ? 0 : -lane * laneGap } }
+    return { id: node.id, node, stage, evolution: evolutionStage(node), col, lane, position: { x: col * colGap, y: lane === 0 ? 0 : -lane * laneGap } }
   })
   return { nodes, edges: versionGraphEdges(sorted) }
 }
 
-/** 播放时逐个版本出现，每一步配一句话说清这个版本是怎么来的。 */
-export function versionStepText(item: VersionLaneNode, byId: ReadonlyMap<string, VersionNode>): string {
-  const { node, stage } = item
-  const current = stage === 'current' ? '（当前发布）' : ''
+/** 播放时逐个版本出现，每一步配一句话说清这个版本是怎么来的。只用于总览，阶段按三档判定，文案照参考 VersionEvolutionCard 的 steps。 */
+export function versionStepText(item: VersionLaneNode, byId: ReadonlyMap<number, VersionNode>): string {
+  const { node, stage, evolution } = item
+  const current = stage === 'current' ? '（当前运行版本）' : ''
   if (node.node_kind === 'release') {
     const promoted = node.promoted_from_id ? byId.get(node.promoted_from_id)?.version_number : undefined
-    return promoted ? `${promoted} 通过试跑，发布为 ${node.version_number}${current}` : `${node.version_number} 建立发布基线${current}`
+    return promoted
+      ? `${promoted} 完成验证并晋级，发布 ${node.version_number}${current}`
+      : `${node.version_number} 建立稳定发布基线${current}`
   }
-  if (stage === 'trial') return `${node.version_number} 完成试跑，等待发布`
+  if (evolution === 'trial') return `${node.version_number} 已完成隔离试跑，等待发布决策`
   const parent = node.parent_version_id ? byId.get(node.parent_version_id)?.version_number : undefined
-  return parent ? `${node.version_number} 从 ${parent} 派生` : `${node.version_number} 新建草稿`
+  return `${node.version_number}${parent ? ` 从 ${parent}` : ''} 派生，进入草稿态`
 }

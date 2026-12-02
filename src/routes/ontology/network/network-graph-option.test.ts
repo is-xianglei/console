@@ -20,21 +20,21 @@ const light = buildChartTheme('light')
 const dark = buildChartTheme('dark')
 
 const sections: Pick<NetworkOntologySection, 'id' | 'name'>[] = [
-  { id: 'o1', name: '设备运维' },
-  { id: 'o2', name: '质量追溯' },
+  { id: 1, name: '设备运维' },
+  { id: 2, name: '质量追溯' },
 ]
-const colors = new Map([['o1', light.series[0]!,], ['o2', light.series[1]!]])
+const colors = new Map([[1, light.series[0]!,], [2, light.series[1]!]])
 
 function makeNode(overrides: Partial<NetworkGraphNode>): NetworkGraphNode {
-  return { id: 'o1:instance:i1', entityId: 'i1', kind: 'instance', label: '节点', ontologyId: 'o1', ontologyName: '设备运维', ...overrides }
+  return { id: 'o1:instance:i1', entity_id: 'i1', kind: 'instance', label: '节点', ontology_id: 1, ontology_name: '设备运维', ...overrides }
 }
 
 const nodes: NetworkGraphNode[] = [
-  makeNode({ id: 'o1:type:t1', entityId: 't1', kind: 'object_type', label: '设备', technicalName: 'device' }),
-  makeNode({ id: 'o2:type:t2', entityId: 't2', kind: 'object_type', label: '批次', ontologyId: 'o2', ontologyName: '质量追溯' }),
-  makeNode({ id: 'o1:instance:i1', entityId: 'i1', label: '1#泵', objectTypeId: 't1', objectTypeLabel: '设备' }),
-  makeNode({ id: 'o1:instance:i2', entityId: 'i2', label: '2#泵', objectTypeId: 't1', objectTypeLabel: '设备' }),
-  makeNode({ id: 'o1:instance:i3', entityId: 'i3', label: '孤立实例' }),
+  makeNode({ id: 'o1:type:t1', entity_id: 't1', kind: 'object_type', label: '设备', technical_name: 'device' }),
+  makeNode({ id: 'o2:type:t2', entity_id: 't2', kind: 'object_type', label: '批次', ontology_id: 2, ontology_name: '质量追溯' }),
+  makeNode({ id: 'o1:instance:i1', entity_id: 'i1', label: '1#泵', object_type_id: 't1', object_type_label: '设备' }),
+  makeNode({ id: 'o1:instance:i2', entity_id: 'i2', label: '2#泵', object_type_id: 't1', object_type_label: '设备' }),
+  makeNode({ id: 'o1:instance:i3', entity_id: 'i3', label: '孤立实例' }),
 ]
 const edges: NetworkGraphEdge[] = [
   { id: 'o1:link:l1', kind: 'relation', source: 'o1:instance:i1', target: 'o1:instance:i2', label: '并行' },
@@ -96,6 +96,17 @@ describe('withAlpha / escapeHtml', () => {
   })
 })
 
+describe('网络 10 色', () => {
+  it('前 8 色就是共享分类色，第 9、10 色只追加在后面', () => {
+    for (const theme of [light, dark]) {
+      expect(theme.series).toHaveLength(8)
+      expect(theme.seriesExtended).toHaveLength(10)
+      expect(theme.seriesExtended.slice(0, 8)).toEqual([...theme.series])
+      expect(new Set(theme.seriesExtended).size).toBe(10)
+    }
+  })
+})
+
 describe('baseEdgeStyle', () => {
   it('schema_relation / relation 实线带箭头且有曲率', () => {
     for (const kind of ['relation', 'schema_relation'] as const) {
@@ -124,7 +135,7 @@ describe('hasActiveAnalysis', () => {
     expect(hasActiveAnalysis({})).toBe(false)
     expect(hasActiveAnalysis({ changeNodeId: 'o1:instance:i1' })).toBe(true)
     expect(hasActiveAnalysis({ indirectImpactIds: new Set(['a']) })).toBe(true)
-    expect(hasActiveAnalysis({ impactEdgeIds: new Set(['e']) })).toBe(false)
+    expect(hasActiveAnalysis({ pathEdgeIds: new Set(['e']) })).toBe(false)
   })
 })
 
@@ -215,10 +226,11 @@ describe('buildNetworkGraphOption', () => {
     expect(bridge.lineStyle.type).toEqual([6, 5])
   })
 
-  it('结构边与桥接边悬停时显示关系名', () => {
+  it('只有实例关系边与桥接边悬停时显示标签（同参考）', () => {
     const links = linkMap(seriesOf(build()))
-    expect(links.get('o1:schema:s1')!.emphasis.label.show).toBe(true)
+    expect(links.get('o1:link:l1')!.emphasis.label.show).toBe(true)
     expect(links.get('bridge:x')!.emphasis.label.show).toBe(true)
+    expect(links.get('o1:schema:s1')!.emphasis.label.show).toBe(false)
     expect(links.get('o1:contains:c2')!.emphasis.label.show).toBe(false)
   })
 
@@ -228,7 +240,7 @@ describe('buildNetworkGraphOption', () => {
     expect(series.blur.itemStyle.opacity).toBeCloseTo(0.15)
   })
 
-  it('路径高亮：路径节点蓝描边、路径边加粗为蓝，其余压暗', () => {
+  it('路径高亮：路径节点蓝描边、路径边加粗为蓝，其余压暗，桥接边不压暗', () => {
     const series = seriesOf(build({
       highlight: { pathNodeIds: new Set(['o1:instance:i1']), pathEdgeIds: new Set(['o1:link:l1']) },
     }))
@@ -240,16 +252,27 @@ describe('buildNetworkGraphOption', () => {
     expect(links.get('o1:link:l1')!.lineStyle.color).toBe(light.status.info)
     expect(links.get('o1:link:l1')!.lineStyle.width).toBe(3.2)
     expect(links.get('o1:contains:c2')!.lineStyle.opacity).toBe(0.06)
+    expect(links.get('o1:schema:s1')!.lineStyle.opacity).toBe(0.06)
+    expect(links.get('bridge:x')!.lineStyle.opacity).toBe(baseEdgeStyle('bridge').opacity)
     expect(series.emphasis.focus).toBe('none')
   })
 
-  it('推演高亮：变更紫、直接橙、间接红虚线，影响边橙', () => {
+  it('分析态下不在路径上的实例关系边一律染橙（路径模式也一样）', () => {
+    const extra: NetworkGraphEdge = { id: 'o1:link:l2', kind: 'relation', source: 'o1:instance:i2', target: 'o1:instance:i3', label: '并行' }
+    const links = linkMap(seriesOf(build({
+      edges: [...edges, extra],
+      highlight: { pathNodeIds: new Set(['o1:instance:i1']), pathEdgeIds: new Set(['o1:link:l1']) },
+    })))
+    expect(links.get('o1:link:l2')!.lineStyle.color).toBe(light.status.warning)
+    expect(links.get('o1:link:l2')!.lineStyle.width).toBe(2.6)
+  })
+
+  it('推演高亮：变更紫、直接橙、间接红虚线，关系边橙', () => {
     const series = seriesOf(build({
       highlight: {
         changeNodeId: 'o1:instance:i1',
         directImpactIds: new Set(['o1:instance:i2']),
         indirectImpactIds: new Set(['o1:instance:i3']),
-        impactEdgeIds: new Set(['o1:link:l1']),
       },
     }))
     const byId = nodeMap(series)
@@ -275,7 +298,7 @@ describe('buildNetworkGraphOption', () => {
   it('暗色主题换整套颜色', () => {
     const series = seriesOf(build({
       theme: dark,
-      colors: new Map([['o1', dark.series[0]!], ['o2', dark.series[1]!]]),
+      colors: new Map([[1, dark.series[0]!], [2, dark.series[1]!]]),
     }))
     const byId = nodeMap(series)
     expect(byId.get('o1:type:t1')!.itemStyle.color).toBe(dark.series[0])
@@ -285,7 +308,7 @@ describe('buildNetworkGraphOption', () => {
   it('传入画布尺寸时追加两个不绘制的角点，把外接框锁成视图盒', () => {
     // 一行的三个类型：不外接框比视图盒扁得多，ECharts 会纵向拉伸 sy ≠ sx，圆变椭圆。
     const rowNodes = ['a', 'b', 'c'].map((id) => makeNode({
-      id: `o1:type:${id}`, entityId: id, kind: 'object_type', objectTypeId: id, label: id,
+      id: `o1:type:${id}`, entity_id: id, kind: 'object_type', object_type_id: id, label: id,
     }))
     const viewSize = { width: 1200, height: 800 }
     const box = networkViewBox(viewSize.width, viewSize.height, NETWORK_VIEW_INSETS)
@@ -346,5 +369,11 @@ describe('buildNetworkGraphOption', () => {
       .toBe('&lt;b&gt;1#泵&lt;/b&gt;<br/>设备 · 实例')
     expect(option.tooltip.formatter({ dataType: 'edge', data: { edgeLabel: '安装于' } })).toBe('安装于')
     expect(option.tooltip.formatter({ dataType: 'node', data: { id: `${NETWORK_VIEW_PIN_ID_PREFIX}0` } })).toBe('')
+  })
+
+  it('tooltip 的类型一栏：实例写「实例」，不写对象类型名（同参考）', () => {
+    const byId = nodeMap(seriesOf(build())) as unknown as Map<string, { nodeKindName: string }>
+    expect(byId.get('o1:instance:i1')!.nodeKindName).toBe('实例')
+    expect(byId.get('o1:type:t1')!.nodeKindName).toBe('对象类型')
   })
 })
