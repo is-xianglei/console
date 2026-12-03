@@ -36,6 +36,9 @@ const commandItems = [
   { label: '本体管理', meta: 'ONTOLOGY', icon: 'network', to: '/ontology/ontologies' },
   { label: '本体网络', meta: 'ONTOLOGY', icon: 'share-2', to: '/ontology/network' },
   { label: '领域管理', meta: 'ONTOLOGY', icon: 'tags', to: '/ontology/domains' },
+  { label: '数据流水线', meta: 'DATA INTEGRATION', icon: 'git-branch', to: '/data/pipelines' },
+  { label: '数据任务池', meta: 'DATA INTEGRATION', icon: 'repeat', to: '/data/pipelines/sync-tasks' },
+  { label: '数据资产湖', meta: 'DATA INTEGRATION', icon: 'table-2', to: '/data/structured' },
   { label: '策略与护栏', meta: 'GOVERNANCE', icon: 'shield', to: '/platform/governance/policies' },
   { label: '运行追踪', meta: 'OBSERVABILITY', icon: 'route', to: '/platform/governance/traces' },
   { label: '审计日志', meta: 'OBSERVABILITY', icon: 'scroll-text', to: '/platform/governance/audits' },
@@ -63,7 +66,7 @@ const moduleContext = computed<PlatformModuleKey | null>(() => {
   if (route.path.startsWith('/skills')) return 'build'
   if (route.meta.platform === true) {
     const module = String(route.meta.module ?? route.params.module ?? '')
-    return module === 'build' || module === 'governance' || module === 'organization' || module === 'ontology' ? module : null
+    return module === 'build' || module === 'governance' || module === 'organization' || module === 'ontology' || module === 'data' ? module : null
   }
   if (route.name !== 'platform-resource') return null
   const module = String(route.params.module)

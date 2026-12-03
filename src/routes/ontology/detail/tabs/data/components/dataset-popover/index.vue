@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import type { AssociatedDataset } from '@/interfaces/ontology/model'
 
-/** 关联数据集：标题栏 + 逐个数据集，可用性用图标底色区分；数据资产湖不在 console 里，所以不做跳转。 */
+/** 关联数据集：标题栏 + 逐个数据集，可用性用图标底色区分；可用的数据集能跳到数据资产湖对应标签查看。 */
 defineOptions({ name: 'DatasetPopover' })
 
 defineProps<{
@@ -20,10 +22,17 @@ const KIND_LABEL: Record<string, string> = {
 function kindText(dataset: AssociatedDataset): string {
   return dataset.kind ? KIND_LABEL[dataset.kind] ?? dataset.kind : '历史数据集'
 }
+
+const open = ref(false)
+
+/** 成品数据集落在成品标签，其余落在人工标签，并带上 dataset 深链。 */
+function lakeLink(dataset: AssociatedDataset): RouteLocationRaw {
+  return { name: 'data-structured', query: { tab: dataset.kind === 'curated' ? 'curated' : 'raw', dataset: String(dataset.id) } }
+}
 </script>
 
 <template>
-  <UPopover :content="{ align: 'start' }">
+  <UPopover v-model:open="open" :content="{ align: 'start' }">
     <UButton
       :label="`关联 ${datasets.length} 个数据集`"
       icon="i-lucide-database"
@@ -49,6 +58,18 @@ function kindText(dataset: AssociatedDataset): string {
                 <span v-for="role in dataset.roles" :key="role" :class="$style.role">{{ role }}</span>
               </span>
             </span>
+            <UTooltip v-if="dataset.available" :text="`在数据资产湖中查看“${dataset.name}”`">
+              <UButton
+                :to="lakeLink(dataset)"
+                icon="i-lucide-arrow-up-right"
+                color="neutral"
+                variant="outline"
+                square
+                :class="$style.open"
+                :aria-label="`在数据资产湖中查看${dataset.name}`"
+                @click="open = false"
+              />
+            </UTooltip>
           </li>
         </ul>
         <div v-else :class="$style.empty">
@@ -139,8 +160,13 @@ function kindText(dataset: AssociatedDataset): string {
 .text {
   display: flex;
   min-width: 0;
+  flex: 1;
   flex-direction: column;
   gap: 4px;
+}
+
+.open {
+  flex-shrink: 0;
 }
 
 .name {

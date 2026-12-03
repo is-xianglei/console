@@ -1,0 +1,275 @@
+/* 审核详情：头部、状态带、提示条、视图切换、底栏固定，中间主体区滚动。尺寸同维护数据弹窗。 */
+.dialog {
+  width: min(96vw, 1440px);
+  max-width: none;
+  height: 78vh;
+  min-height: min(520px, calc(100dvh - 2rem));
+  max-height: min(760px, calc(100dvh - 2rem));
+}
+
+.confirm {
+  width: min(92vw, 26rem);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.headIcon {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+}
+
+.headIcon :global(svg) {
+  width: 15px;
+  height: 15px;
+}
+
+.headMain {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.headLine {
+  display: flex;
+  min-width: 0;
+  min-height: 32px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.title {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.version {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.subtitle {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+/* ===== 状态带：待审核警告色、已拒绝错误色、已批准成功色 ===== */
+
+.band {
+  --tone: var(--status-warning);
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 20px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+  color: var(--tone);
+  font-size: var(--fs-sm);
+}
+
+.band[data-tone='error'] { --tone: var(--status-error); }
+.band[data-tone='success'] { --tone: var(--status-success); }
+
+.band b {
+  font-weight: 600;
+}
+
+.bandIcon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.messages {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: 12px 20px 0;
+}
+
+/* ===== 视图切换 ===== */
+
+.views {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.viewTab {
+  border-radius: 999px;
+}
+
+.viewCount {
+  margin-left: 4px;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.viewLabelIcon {
+  width: 14px;
+  height: 14px;
+  color: var(--ui-primary);
+}
+
+.viewLabelIcon[data-tone='error'] {
+  color: var(--status-error);
+}
+
+/* ===== 主体 ===== */
+
+.body {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  padding: 12px 20px;
+}
+
+/* 审核影响：没有内边距，整块滚动 */
+.body[data-flush] {
+  overflow: auto;
+  padding: 0;
+}
+
+.state {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.failed {
+  height: 100%;
+  justify-content: center;
+}
+
+.failedText {
+  color: var(--status-error);
+}
+
+.placeholder {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+/* ===== 底栏 ===== */
+
+.footer {
+  display: flex;
+  min-height: 64px;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.footerMain {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.pageSize {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pageSizeSelect {
+  width: 84px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pageText {
+  min-width: 208px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.dirty {
+  color: var(--status-warning);
+  font-weight: 500;
+}
+
+.decision {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: auto;
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+}

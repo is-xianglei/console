@@ -1,0 +1,263 @@
+/* 审核详情里的三种表（只读全量、可编辑全量、更新行前后对比）共用的表格样式。
+ * separate 边框模型：吸顶表头、吸左的序号列横滚时边框跟着格子走；吸附格子用不透明底色。 */
+
+.frame {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+
+/* 撑满主体区域：自己纵横双向滚动 */
+.frame[data-fill] {
+  height: 100%;
+  overflow: auto;
+}
+
+.empty {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 24px;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.empty[data-fill] {
+  height: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+.grid {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-xs);
+}
+
+.grid th {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  min-width: 150px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.grid td {
+  max-width: 320px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+}
+
+/* 悬停只作用于普通行，新增 / 删除 / 前后对比行保留各自底色 */
+.grid tbody tr:not([data-highlight], [data-side]):hover td {
+  background: var(--bg-surface);
+}
+
+/* 序号列吸左 */
+.grid .indexCol {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  width: 48px;
+  min-width: 48px;
+  padding: 10px 12px;
+  border-right: 1px solid var(--border);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  user-select: none;
+}
+
+.grid th.indexCol {
+  z-index: 3;
+  font-weight: 400;
+}
+
+.cellText {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dim {
+  color: var(--text-dim);
+}
+
+/* 主键列：警告色浅底、等宽字体 */
+.grid td[data-pk] {
+  background: color-mix(in srgb, var(--status-warning) 8%, var(--bg-panel));
+  font-family: var(--font-code);
+}
+
+/* 审核影响里的新增 / 删除行：整行成功色 / 错误色浅底 */
+.grid tr[data-highlight='add'] td {
+  background: color-mix(in srgb, var(--status-success) 8%, var(--bg-panel));
+}
+
+.grid tr[data-highlight='del'] td {
+  background: color-mix(in srgb, var(--status-error) 8%, var(--bg-panel));
+}
+
+/* ===== 可编辑表 ===== */
+
+.grid td.editCell {
+  max-width: 360px;
+  padding: 6px 8px;
+}
+
+.grid td.editCell[data-changed] {
+  background: color-mix(in srgb, var(--status-warning) 8%, var(--bg-panel));
+}
+
+.pkValue {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.pkIcon {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  color: var(--status-warning);
+}
+
+.input {
+  display: block;
+  width: 100%;
+  min-width: 150px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  outline: none;
+  transition: border-color var(--dur-fast), background var(--dur-fast);
+}
+
+.input:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--bg-panel);
+}
+
+.input:focus-visible {
+  border-color: var(--ui-primary);
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary) 25%, transparent);
+}
+
+.input:disabled {
+  background: var(--bg-surface);
+  color: var(--text-dim);
+  cursor: not-allowed;
+}
+
+/* 改过的格子：警告色底、警告色框、加粗 */
+.input[data-changed] {
+  border-color: color-mix(in srgb, var(--status-warning) 45%, transparent);
+  background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+  font-weight: 600;
+}
+
+/* ===== 更新行前后对比 ===== */
+
+.frame[data-tone='warning'] {
+  border-color: color-mix(in srgb, var(--status-warning) 35%, transparent);
+}
+
+.grid .compareCol {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  min-width: 170px;
+  max-width: 200px;
+  border-right: 1px solid color-mix(in srgb, var(--status-warning) 35%, transparent);
+  vertical-align: top;
+}
+
+.grid th.compareCol {
+  z-index: 3;
+  color: var(--text-muted);
+}
+
+.grid tr[data-side='before'] td {
+  background: color-mix(in srgb, var(--status-error) 6%, var(--bg-panel));
+  color: var(--text-muted);
+}
+
+.grid tr[data-side='after'] td {
+  border-bottom-color: color-mix(in srgb, var(--status-warning) 35%, transparent);
+  background: color-mix(in srgb, var(--status-success) 6%, var(--bg-panel));
+  color: var(--text-muted);
+}
+
+/* 更新前的变更值：错误色、删除线 */
+.grid tr[data-side='before'] td[data-changed] {
+  background: color-mix(in srgb, var(--status-error) 12%, var(--bg-panel));
+  color: var(--status-error);
+}
+
+.grid tr[data-side='before'] td[data-changed] .cellText {
+  text-decoration: line-through;
+}
+
+/* 更新后的变更值：成功色、加粗、内描边 */
+.grid tr[data-side='after'] td[data-changed] {
+  background: color-mix(in srgb, var(--status-success) 14%, var(--bg-panel));
+  box-shadow: inset 0 0 0 1px var(--status-success);
+  color: var(--status-success);
+  font-weight: 600;
+}
+
+.grid td.mono {
+  font-family: var(--font-code);
+}
+
+.changedMark {
+  display: block;
+  margin-top: 2px;
+  color: var(--status-success);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+}
+
+.sideMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.sideIndex {
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+}
+
+.changedList {
+  display: block;
+  max-width: 150px;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--status-error);
+  font-size: var(--fs-micro);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

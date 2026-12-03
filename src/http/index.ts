@@ -4,6 +4,9 @@ import type { ApiResponse } from '../interfaces/common/api'
  *  生产期同源部署也走 /api。需要改基址时只动这里。 */
 const BASE = '/api'
 
+/** 对外暴露的接口前缀：免登录的公开接口、XHR 上传等不走 request() 的调用也从这里取。 */
+export const API_BASE = BASE
+
 /** API 调用异常:携带后端 ErrorBody 的 code/message/details */
 export class ApiError extends Error {
   code: string
@@ -142,6 +145,62 @@ export async function request<T>(path: string, init?: ConsoleRequestInit): Promi
   if (!resp.ok || body.error) throw errorFromBody(body, resp.status)
 
   return body.data as T
+}
+
+/** 带上传进度的请求配置。 */
+export interface UploadOptions {
+  /** 缺省 POST。 */
+  method?: string
+  /** 上传进度 0～100（整数）；浏览器算不出总长时不回调。 */
+  onProgress?: (percent: number) => void
+  /** 中止上传（如关闭弹窗）；中止后 reject 一个 name 为 AbortError 的错误。 */
+  signal?: AbortSignal
+}
+
+/**
+ * 带上传进度的 multipart 请求：fetch 拿不到上传进度，这里改用 XMLHttpRequest。
+ * 鉴权头与 request() 一致（localStorage 的 auth_token），响应同样拆 {data, error, request_id} 外壳，
+ * 失败抛 ApiError；不做网络重试，避免重复提交。
+ */
+export function requestUpload<T>(path: string, body: FormData, options: UploadOptions = {}): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const abortError = () => Object.assign(new Error('上传已取消'), { name: 'AbortError' })
+    if (options.signal?.aborted) {
+      reject(abortError())
+      return
+    }
+
+    xhr.open(options.method ?? 'POST', BASE + path)
+    const token = localStorage.getItem('auth_token')
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+
+    xhr.upload.onprogress = (event: ProgressEvent) => {
+      if (!event.lengthComputable || !event.total || !options.onProgress) return
+      options.onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)))
+    }
+    xhr.onload = () => {
+      const status = xhr.status
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(xhr.responseText)
+      } catch {
+        // 非 JSON 响应：不能让解析异常覆盖原始状态码。
+        const ok = status >= 200 && status < 300
+        reject(ok ? new ApiError('响应不是合法 JSON', 'PARSE_ERROR', status) : new ApiError(`HTTP ${status}`, 'HTTP_ERROR', status))
+        return
+      }
+      if (status < 200 || status >= 300 || (isRecord(parsed) && parsed.error)) {
+        reject(errorFromBody(parsed, status))
+        return
+      }
+      resolve((isRecord(parsed) ? parsed.data : null) as T)
+    }
+    xhr.onerror = () => reject(new ApiError('网络请求失败', 'NETWORK_ERROR', 0))
+    xhr.onabort = () => reject(abortError())
+    options.signal?.addEventListener('abort', () => xhr.abort(), { once: true })
+    xhr.send(body)
+  })
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

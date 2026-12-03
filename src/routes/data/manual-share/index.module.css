@@ -1,0 +1,390 @@
+/* 公开分享页：不套外壳，整页自己纵向滚动（全局 body 是 overflow: hidden）。 */
+.screen {
+  height: 100%;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.center {
+  display: grid;
+  min-height: 100%;
+  place-items: center;
+  padding: 24px;
+}
+
+.opening {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-base);
+}
+
+.failCard {
+  display: flex;
+  max-width: 448px;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  text-align: center;
+}
+
+.failIcon {
+  width: 24px;
+  height: 24px;
+  color: var(--status-error);
+}
+
+.failTitle {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.failText {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-base);
+}
+
+.homeLink {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--status-success);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+
+.homeLink:hover {
+  text-decoration: underline;
+}
+
+.homeLink :global(svg) {
+  width: 12px;
+  height: 12px;
+}
+
+/* ===== 页头 ===== */
+
+.header {
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.headerInner {
+  display: flex;
+  max-width: var(--page-content-max);
+  align-items: center;
+  gap: 12px;
+  margin: 0 auto;
+  padding: 12px 20px;
+}
+
+.brand {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-lg);
+  background: var(--status-success);
+  color: var(--ui-text-inverted);
+}
+
+.brand :global(svg) {
+  width: 17px;
+  height: 17px;
+}
+
+.headText {
+  min-width: 0;
+  flex: 1;
+}
+
+.name {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+/* ===== 主体 ===== */
+
+.main {
+  display: flex;
+  max-width: var(--page-content-max);
+  flex-direction: column;
+  gap: var(--space-md);
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.tableCard,
+.progressCard {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pkInfo {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+/* 横向在这里滚动；纵向随整页滚动 */
+.tableArea {
+  overflow: auto;
+  padding: 16px;
+}
+
+.grid {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-sm);
+}
+
+.grid th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-align: center;
+}
+
+.colHead {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.type {
+  color: var(--text-dim);
+  font-weight: 400;
+}
+
+.grid td {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.indexCol {
+  padding: 0 8px;
+  border-right: 1px solid var(--border);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.grid th.indexCol {
+  border-right: 1px solid var(--border);
+  font-weight: 400;
+}
+
+.actionCol {
+  width: 40px;
+  padding: 0 8px;
+  text-align: center;
+}
+
+.cell {
+  padding: 0;
+  text-align: center;
+}
+
+.cell input,
+.readonly {
+  width: 100%;
+  min-width: 8rem;
+  padding: 8px 12px;
+  text-align: center;
+}
+
+.cell input {
+  display: block;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  outline: none;
+}
+
+.cell input:focus {
+  background: color-mix(in srgb, var(--status-success) 10%, transparent);
+}
+
+.cell input:disabled {
+  cursor: not-allowed;
+}
+
+.cell input::placeholder {
+  color: var(--status-warning);
+}
+
+.cell[data-changed] input {
+  background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+  color: var(--status-warning);
+}
+
+.grid tr[data-deleted] td {
+  opacity: 0.4;
+}
+
+.grid tr[data-insert] td {
+  background: color-mix(in srgb, var(--status-success) 8%, transparent);
+}
+
+.grid tr[data-insert] .indexCol {
+  color: var(--status-success);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.range {
+  font-variant-numeric: tabular-nums;
+}
+
+.pageSize {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pageSizeSelect {
+  width: 76px;
+}
+
+.dirty {
+  color: var(--status-warning);
+}
+
+.submit {
+  margin-left: auto;
+}
+
+/* ===== 审批进度 ===== */
+
+.progressCard {
+  padding: 16px;
+}
+
+.progressTitle {
+  margin: 0 0 12px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.muted {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.changeIcon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
+  --tone: var(--status-warning);
+}
+
+.changeIcon[data-status='approved'] { --tone: var(--status-success); }
+.changeIcon[data-status='rejected'] { --tone: var(--status-error); }
+
+.changeIcon :global(svg) {
+  width: 14px;
+  height: 14px;
+}
+
+.changeStatus {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.changeMeta {
+  margin: 4px 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.changeComment {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.confirm {
+  width: min(92vw, 26rem);
+}
+
+@media (max-width: 640px) {
+  .headerInner { flex-wrap: wrap; }
+  .main { padding: 12px; }
+}

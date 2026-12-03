@@ -1,0 +1,292 @@
+/* 脚本页：整页不滚动，左右两个面板 + 拖拽手柄，面板内部各自滚动；窄于两栏最小宽度时整体横向滚动。 */
+.page {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.loading {
+  margin: 0;
+  padding: 32px;
+  color: var(--text-dim);
+  font-size: var(--fs-base);
+  text-align: center;
+}
+
+.fallback {
+  margin: auto;
+}
+
+.warnIcon {
+  color: var(--status-warning);
+}
+
+.split {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+
+.panelHead {
+  display: flex;
+  height: 56px;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.headIcon {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--accent-agent-dim);
+  color: var(--ui-primary);
+}
+
+.headIcon[data-tone='info'] {
+  background: color-mix(in srgb, var(--status-info) 14%, transparent);
+  color: var(--status-info);
+}
+
+.headIcon :global(svg) {
+  width: 16px;
+  height: 16px;
+}
+
+.headText {
+  min-width: 0;
+  flex: 1;
+}
+
+.titleLine {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  flex: none;
+}
+
+.pill {
+  border-radius: var(--radius-pill);
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.help {
+  width: 320px;
+  padding: 16px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+}
+
+.helpTitle {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+
+.helpList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 16px;
+  list-style: disc;
+}
+
+.helpList code {
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-code);
+}
+
+/* 已发布（警告色）/ 恢复草稿（信息色）提示条 */
+.strip {
+  --tone: var(--status-warning);
+
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+  color: var(--tone);
+  font-size: var(--fs-sm);
+}
+
+.strip[data-tone='info'] {
+  --tone: var(--status-info);
+}
+
+.strip > :global(svg) {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.stripText {
+  min-width: 0;
+  flex: 1;
+}
+
+.editor {
+  min-height: 0;
+  flex: 1;
+}
+
+.toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.status,
+.dirty {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.dirty {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--status-warning);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--status-warning);
+}
+
+.shortcuts {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.shortcuts :global(svg) {
+  width: 12px;
+  height: 12px;
+}
+
+.shortcuts kbd {
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  font-family: var(--font-code);
+}
+
+@media (min-width: 1024px) {
+  .shortcuts { display: flex; }
+}
+
+.handle {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  outline: none;
+  touch-action: none;
+}
+
+.handleBar {
+  width: 4px;
+  height: 64px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-active);
+  transition: background var(--dur-fast);
+}
+
+.handle:hover .handleBar,
+.handle:active .handleBar,
+.handle:focus-visible .handleBar {
+  background: var(--ui-primary);
+}
+
+.elapsed {
+  flex: none;
+  color: var(--text-dim);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.output {
+  min-height: 0;
+  flex: 1;
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--bg-surface);
+}
+
+.confirm {
+  width: min(92vw, 28rem);
+}

@@ -16,9 +16,9 @@ const OVERVIEW_PAGE_SIZE = 200
 
 // 成品数据集（kind=curated）走审核：approved / pending_review / rejected；人工数据集（source=upload|manual）无审核。
 
-/** 成品数据集列表（GET /api/datasets/curated）。 */
+/** 成品数据集全量（GET /api/curated，不带 paginated 时返回数组）；分页列表见 data-integration/curated。 */
 export function listCurated(): Promise<CuratedDataset[]> {
-  return request<CuratedDataset[]>('/datasets/curated')
+  return request<CuratedDataset[]>('/curated')
 }
 
 /**

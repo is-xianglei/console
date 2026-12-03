@@ -1261,23 +1261,80 @@ export interface MappingApplyResult {
   sentinel_dispatch: { evaluated: number; fired: number }
 }
 
+/** Python 流水线的脚本定义：只由脚本保存接口（PUT /pipelines/{id}/script）写入。 */
+export interface PipelinePythonDefinition {
+  script?: string
+  saved_at?: string | null
+  /** 保存时前 50 行输出的列。 */
+  output_columns?: string[]
+}
+
+/**
+ * n8n 流水线的托管定义（D3b，设计稿 N1）：{workflow_id, webhook_path, managed_contract, revision}，后两项发布时写入。
+ * 工作流 ID 统一读 workflow_id；n8n_workflow_id 是参考项目的旧键（参考列表页读它是缺陷），只为兼容保留类型。
+ */
+export interface PipelineN8nDefinition {
+  steward_id?: number | string | null
+  workflow_id?: string | null
+  n8n_workflow_id?: string | null
+  webhook_path?: string | null
+  managed_contract?: Record<string, unknown> | null
+  revision?: Record<string, unknown> | null
+  expected_columns?: string[] | null
+  [key: string]: unknown
+}
+
+/** 流水线引擎定义：engine 为 python / n8n，其余值按未知引擎处理。 */
+export interface PipelineDefinition {
+  engine?: string | null
+  nodes?: unknown[]
+  edges?: unknown[]
+  python?: PipelinePythonDefinition
+  n8n?: PipelineN8nDefinition
+}
+
+/** 流水线字段契约的一项（照参考 lake_gate）：原始列 → 入湖列名、名称、类型、主键、允许空。 */
+export interface PipelineColumnDefinition {
+  source_key: string
+  field_key: string
+  field_name: string
+  /** string / integer / float / boolean / timestamp / json。 */
+  field_type: string
+  is_primary_key: boolean
+  nullable: boolean
+}
+
+/**
+ * 流水线（GET /api/pipelines 与 /api/pipelines/{id}）。本体页、资产湖只用到基本字段，
+ * 数据流水线页额外读 definition、column_definitions、task_count、last_run_* 等；新字段全是可选，老调用方不受影响。
+ */
 export interface Pipeline {
   id: number
   name: string
   domain?: string
   description?: string
   source_dataset_id?: number | null
+  route?: string | null
+  spec?: Record<string, unknown>
+  definition?: PipelineDefinition | null
+  /** draft / published / archived。 */
   status: string
-  engine?: 'n8n' | 'python'
+  /** 等于 definition.engine。 */
+  engine?: string | null
   enabled?: boolean
+  column_definitions?: PipelineColumnDefinition[] | null
+  branch?: string
+  /** 发布版本号。 */
   version?: number
   target_curated_ids?: number[]
+  /** 关联的数据任务数。 */
   task_count?: number
   created_at?: string | null
   updated_at?: string | null
-  last_run_status?: string
+  /** 最近一次运行；没有运行记录时不出现或为 null。 */
+  last_run_status?: string | null
   last_run_at?: string | null
-  last_run_error?: string
+  last_run_error?: string | null
 }
 
 // ============================================================

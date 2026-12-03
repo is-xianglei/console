@@ -1,0 +1,146 @@
+/* 试运行样本表与分页表共用：外框圆角、内部滚动、表头吸顶、固定列宽、单元格单行省略、附件卡。 */
+.box {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+
+.head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.headIcon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--text-dim);
+}
+
+.title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.headActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.outputSelect {
+  width: 104px;
+}
+
+.scroll {
+  max-height: 400px;
+  overflow: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fs-sm);
+}
+
+.indexCol { width: 52px; }
+.dataCol { width: 168px; }
+
+.table th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  overflow: hidden;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table td {
+  overflow: hidden;
+  padding: 6px 12px;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table tbody tr + tr td {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.table tbody tr:hover td {
+  background: var(--bg-surface);
+}
+
+.index {
+  color: var(--text-dim) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.null {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+/* 附件卡纵向排列，占满固定列宽（168px 减去内边距）。 */
+.fileRefs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.emptyCell {
+  padding: 32px 12px !important;
+  color: var(--text-dim) !important;
+  text-align: center;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 40px 12px;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.state[data-tone='error'] {
+  color: var(--status-error);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}

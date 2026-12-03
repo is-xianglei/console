@@ -1,0 +1,185 @@
+/* 表格基线（行高、内边距、列宽语义类）全站单一来源。 */
+@import '@/assets/styles/table-baseline.module.css';
+
+/* 卡片撑满内容区：筛选与提示条固定，表格区是唯一滚动区，分页永远可见 */
+.card {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: 12px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.pipelineSelect {
+  width: 192px;
+  max-width: 100%;
+}
+
+.taskSelect {
+  width: 176px;
+  max-width: 100%;
+}
+
+.statusSelect {
+  width: 144px;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  padding: 0;
+  border-bottom-width: 0;
+  overflow: auto;
+}
+
+.footer {
+  flex: none;
+  padding: 0;
+}
+
+.alert {
+  flex: none;
+  margin: 12px;
+  width: auto;
+}
+
+/* 整行不可点，入口在「查看」与行数 */
+.table :global([data-slot='tbody'] > tr) { cursor: default; }
+
+/* 名称列占剩余宽度，其余定宽；操作列固定在右侧 */
+.table { --table-min-width: 1040px; }
+.colName { width: auto; }
+.colPipeline { width: 180px; }
+.colDomain { width: 96px; text-align: center; }
+.colRows { width: 132px; text-align: center; }
+.colQuality { width: 80px; text-align: center; }
+.colActions { width: 236px; text-align: center; }
+.center { text-align: center; }
+
+.name {
+  display: block;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pipeline {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+}
+
+/* 来源流水线链接：品牌色下划线 */
+.pipelineLink {
+  color: var(--ui-primary);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ui-primary) 45%, transparent);
+  text-underline-offset: 3px;
+}
+
+.pipelineLink:hover {
+  text-decoration-color: var(--ui-primary);
+}
+
+.pipelineLink:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+.pipelineIcon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* 行数：点状下划线，点开审核详情 */
+.rowsLink {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-decoration: underline dotted var(--text-dim);
+  text-underline-offset: 3px;
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+}
+
+.number[data-tone='success'] { color: var(--status-success); }
+.number[data-tone='warning'] { color: var(--status-warning); }
+.number[data-tone='error'] { color: var(--status-error); }
+
+.time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dim { color: var(--text-dim); }
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.loadingText {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 32px 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.confirm {
+  width: min(92vw, 28rem);
+}
+
+@media (max-width: 640px) {
+  .pipelineSelect,
+  .taskSelect,
+  .statusSelect { width: 100%; }
+  .actions { margin-left: 0; }
+}

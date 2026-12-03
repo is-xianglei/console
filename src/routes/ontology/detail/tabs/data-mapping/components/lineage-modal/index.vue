@@ -64,6 +64,11 @@ const workspaceLink = computed(() => ({
   query: { focus: `${props.row.kind === 'object' ? 'object' : 'link'}:${props.row.selection.id}` },
 }))
 
+/** 在数据资产湖里查看来源数据集：按数据集类型带上 tab（参考只带 dataset，人工数据集会落到成品标签）。 */
+function lakeLink(dataset: MappingDataset) {
+  return { name: 'data-structured', query: { tab: dataset.source === 'curated' ? 'curated' : 'raw', dataset: String(dataset.id) } }
+}
+
 /** 改映射要在草稿里做：去当前发布的图谱页，由那里的「基于此版本开始修改」建草稿。 */
 const graphLink = computed(() => ({ name: 'ontology-graph', params: { id: props.ontologyId } }))
 
@@ -195,6 +200,17 @@ function confirmReconcile() {
                     :aria-label="`预览数据源 ${dataset.name}`"
                     :disabled="isReviewIssue(dataset.review)"
                     @click="emit('preview', dataset)"
+                  />
+                </UTooltip>
+                <UTooltip :text="`在数据管理中查看 ${dataset.name}`">
+                  <UButton
+                    :to="lakeLink(dataset)"
+                    icon="i-lucide-external-link"
+                    color="neutral"
+                    variant="ghost"
+                    size="sm"
+                    square
+                    :aria-label="`在数据管理中查看 ${dataset.name}`"
                   />
                 </UTooltip>
               </div>
