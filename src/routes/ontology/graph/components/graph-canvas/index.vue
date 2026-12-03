@@ -50,6 +50,8 @@ const edgeTypes = markRaw({ link: LinkEdge })
 let fitted = false
 /** 自动布局后等节点重新测量完再贴合，直接用测量尺寸算包围盒。 */
 let fitAfterLayout = false
+/** 画布首次贴合完成前先不显示：默认视口在左上角，直接播贴合动画会看到内容从角落滑到中间。 */
+const ready = ref(false)
 /** 节点重建后恢复选中，避免编辑结构时选中态丢失。 */
 let pendingSelection: ElementRef | null = null
 
@@ -255,7 +257,7 @@ function onNodesInitialized() {
  * 自己算包围盒再设视口。内置 fitView 依赖刚重建节点的测量缓存，
  * 自动布局后常常按旧尺寸换算，节点会被裁在视口外。
  */
-function fitAll() {
+function fitAll(animate = true) {
   const el = canvasRef.value
   if (!el) return
   const boxes: Array<{ x: number; y: number; width: number; height: number }> = []
@@ -272,7 +274,11 @@ function fitAll() {
   }
   const width = el.clientWidth
   const height = el.clientHeight
-  if (!boxes.length || !width || !height) return
+  if (!boxes.length || !width || !height) {
+    // 没有对象可贴合（空图）：画布照常显示，只是没什么可定位的
+    if (!boxes.length) ready.value = true
+    return
+  }
   const minX = Math.min(...boxes.map((box) => box.x))
   const minY = Math.min(...boxes.map((box) => box.y))
   const maxX = Math.max(...boxes.map((box) => box.x + box.width))
@@ -280,7 +286,14 @@ function fitAll() {
   // 数字 padding 的单位是像素：左侧让出工具栏、底部让出阶段条
   const padding = { top: 40, right: 48, bottom: 72, left: 72 }
   const viewport = getViewportForBounds({ x: minX, y: minY, width: maxX - minX, height: maxY - minY }, width, height, 0.1, 0.9, padding)
-  void setViewport(viewport, { duration: 200 })
+  if (ready.value && animate) {
+    void setViewport(viewport, { duration: 200 })
+    return
+  }
+  // 首次贴合直接落位，贴合完成后再显示画布，省掉「从左上角滑到中间」的动画
+  void setViewport(viewport, { duration: 0 }).then(() => {
+    ready.value = true
+  })
 }
 
 /** 搜索/校验定位：把目标元素移到视口中心。 */
@@ -373,7 +386,7 @@ const menuItems = computed(() => {
       },
     },
     { label: '自动布局', icon: 'i-lucide-layout-grid', onSelect: () => store.autoLayout('dagre', 'LR') },
-    { label: '显示全部', icon: 'i-lucide-crosshair', onSelect: fitAll },
+    { label: '显示全部', icon: 'i-lucide-crosshair', onSelect: () => fitAll() },
   ]
 })
 
@@ -394,7 +407,7 @@ defineExpose({ focusElement, fitAll })
           v-model:edges="edges"
           :node-types="nodeTypes"
           :edge-types="edgeTypes"
-          :class="$style.flow"
+          :class="[$style.flow, { [$style.hidden]: !ready }]"
           :connection-mode="ConnectionMode.Loose"
           :nodes-draggable="true"
           :nodes-connectable="store.editable.value"

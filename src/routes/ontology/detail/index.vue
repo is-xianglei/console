@@ -172,18 +172,6 @@ function goToList() {
   void router.push({ name: 'ontology-list' })
 }
 
-const HEADER_ACTIONS = [
-  { key: 'graph', icon: 'i-lucide-network', label: '查看当前发布图谱' },
-  { key: 'mapping', icon: 'i-lucide-workflow', label: '打开数据映射工作台' },
-  { key: 'versions', icon: 'i-lucide-history', label: '查看历史版本' },
-] as const
-
-function onHeaderAction(key: (typeof HEADER_ACTIONS)[number]['key']) {
-  if (key === 'graph') openGraph()
-  else if (key === 'mapping') openMapping()
-  else openVersions()
-}
-
 watch(ontologyId, () => {
   if (route.params.id) void load()
 }, { immediate: true })
@@ -243,16 +231,16 @@ watch(ontologyId, () => {
                   </template>
                 </UTabs>
               </div>
-              <div :class="$style.actions">
-                <UTooltip text="当前最新发布版本" :content="{ side: 'bottom' }">
-                  <span :class="$style.version">{{ versionLabel }}</span>
-                </UTooltip>
-                <UTooltip v-for="action in HEADER_ACTIONS" :key="action.key" :text="action.label" :content="{ side: 'bottom' }">
-                  <UButton :icon="action.icon" color="primary" size="lg" square :aria-label="action.label" @click="onHeaderAction(action.key)" />
-                </UTooltip>
-                <UTooltip :text="exporting ? '正在导出本体结构' : '导出本体结构'" :content="{ side: 'bottom' }">
-                  <UButton icon="i-lucide-download" color="primary" size="lg" square :loading="exporting" :aria-label="exporting ? '正在导出本体结构' : '导出本体结构'" @click="onExport" />
-                </UTooltip>
+              <!-- 操作组（偏离参考的纯图标）：外观和左边标签栏同一个胶囊，里面是带文字的普通按钮、没有选中态；
+                   版本号与历史版本合成一个按钮 -->
+              <div :class="$style.toolbar" role="group" aria-label="本体操作">
+                <UButton icon="i-lucide-history" color="neutral" variant="ghost" :class="$style.tool" @click="openVersions()">
+                  版本 <span :class="$style.versionNo">{{ versionLabel }}</span>
+                </UButton>
+                <span :class="$style.toolDivider" aria-hidden="true"></span>
+                <UButton icon="i-lucide-network" label="图谱" color="neutral" variant="ghost" :class="$style.tool" @click="openGraph" />
+                <UButton icon="i-lucide-workflow" label="映射工作台" color="neutral" variant="ghost" :class="$style.tool" @click="openMapping" />
+                <UButton icon="i-lucide-download" label="导出" color="neutral" variant="ghost" :class="$style.tool" :loading="exporting" @click="onExport" />
               </div>
             </div>
           </UCard>

@@ -6,6 +6,10 @@
   width: 100%;
   height: 100%;
 }
+/* 首次贴合视口前藏住（只隐藏不改布局，节点照常测量） */
+.hidden {
+  visibility: hidden;
+}
 .empty {
   position: absolute;
   inset: 0;

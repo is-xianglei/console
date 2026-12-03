@@ -315,7 +315,10 @@ async function onImportFile(value: unknown) {
       <div ref="gridRef" :class="$style.grid" :aria-busy="showSkeleton">
         <article :class="$style.createCard">
           <span :class="$style.createIcon" aria-hidden="true"><UIcon name="i-lucide-plus" /></span>
-          <h2 :class="$style.createTitle">新建本体</h2>
+          <div :class="$style.createText">
+            <h2 :class="$style.createTitle">新建本体</h2>
+            <p :class="$style.createHint">快速创建本体模型</p>
+          </div>
           <div :class="$style.createActions">
             <UButton label="立即创建" color="primary" variant="outline" @click="openCreate" />
             <UFileUpload

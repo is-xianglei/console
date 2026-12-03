@@ -157,11 +157,13 @@ function onSelect(event: Event, item: TreeItem) {
   font-weight: 600;
 }
 
+/* 树项是 button，默认文字居中；两行宽度不同会错开，这里改回左对齐 */
 .typeText {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 1px;
+  text-align: start;
 }
 
 .typeLabel,

@@ -92,11 +92,24 @@
   height: 26px;
 }
 
+.createText {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
 .createTitle {
   margin: 0;
   color: var(--text-primary);
   font-size: var(--fs-lg);
   font-weight: 600;
+}
+
+.createHint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .createActions {
@@ -343,11 +356,12 @@
   margin: 0;
 }
 
+/* 指标块和底栏按钮用比卡片高一级的底：--ui-bg-muted 在深色主题下和卡片同色，会整块消失 */
 .metrics > div {
   min-width: 0;
   padding: 10px 2px;
   border-radius: var(--radius-lg);
-  background: var(--ui-bg-muted);
+  background: var(--bg-surface);
   text-align: center;
 }
 
@@ -378,9 +392,8 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-/* 亮色主题下 Nuxt UI 的 elevated 底色就是白色，soft 按钮会和卡片融在一起，这里换成 muted 底 */
 .footButton {
-  background: var(--ui-bg-muted);
+  background: var(--bg-surface);
 }
 
 .footButton:hover {
