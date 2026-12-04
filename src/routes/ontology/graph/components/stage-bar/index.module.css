@@ -4,8 +4,10 @@
   left: 50%;
   z-index: 6;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
+  width: max-content;
   max-width: calc(100% - 2 * var(--space-md));
   padding: 4px 10px;
   transform: translateX(-50%);
@@ -15,7 +17,8 @@
   box-shadow: 0 2px 12px rgb(0 0 0 / 10%);
   color: var(--text-secondary);
   font-size: var(--fs-xs);
-  white-space: nowrap;
+  justify-content: center;
+  white-space: normal;
 }
 .state {
   color: var(--text-dim);

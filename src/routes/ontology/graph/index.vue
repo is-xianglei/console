@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useToast } from '@nuxt/ui/composables'
 import { useUnsavedGuard } from '@/hooks/useFormHelpers'
@@ -19,23 +19,41 @@ import RuntimeMenu from './components/runtime-menu/index.vue'
 
 defineOptions({ name: 'OntologyGraphPage' })
 
+const props = withDefaults(defineProps<{
+  embedded?: boolean
+  ontologyId?: number
+  versionId?: number | null
+  refreshKey?: number
+  readOnly?: boolean
+}>(), { embedded: false, refreshKey: 0, readOnly: false })
+const emit = defineEmits<{
+  mapping: []
+  saved: []
+  dirtyChange: [dirty: boolean]
+}>()
+
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
-const workspace = useGraphWorkspace()
+const workspace = useGraphWorkspace({ readOnly: () => props.readOnly })
 
+const rootRef = ref<HTMLElement | null>(null)
 const canvasRef = ref<InstanceType<typeof GraphCanvas> | null>(null)
 const runtimeMenuRef = ref<InstanceType<typeof RuntimeMenu> | null>(null)
+const active = ref(true)
+let refreshPending = false
 
 // 模板里频繁读状态，解构后可直接用（模板会自动脱 ref）
 const { loading, loadError, saveError } = workspace
 
 // 路由里的 ID 是字符串，接口要 number
 const ontologyId = computed(() => {
+  if (props.embedded) return props.ontologyId ?? Number.NaN
   const value = route.params.id
   return Number(Array.isArray(value) ? value[0] : value)
 })
 const versionId = computed(() => {
+  if (props.embedded) return props.versionId ?? null
   const value = route.query.versionId
   return typeof value === 'string' && value !== '' ? Number(value) : null
 })
@@ -53,11 +71,20 @@ const importError = ref('')
 
 // ---------- 加载 ----------
 async function load() {
-  if (!route.params.id) return
+  if (!Number.isFinite(ontologyId.value) || ontologyId.value <= 0) return
+  refreshPending = false
   await workspace.load(ontologyId.value, versionId.value)
 }
 
 watch([ontologyId, versionId], () => void load(), { immediate: true })
+watch(() => props.refreshKey, () => {
+  refreshPending = true
+  if (active.value && !workspace.dirty.value && !workspace.panel.value) void load()
+})
+watch(workspace.dirty, (dirty) => emit('dirtyChange', dirty), { immediate: true })
+watch(workspace.panel, (panel) => {
+  if (!panel && refreshPending && active.value && !workspace.dirty.value) void load()
+})
 
 const missingRelease = computed(() => workspace.loadError.value?.missingRelease ?? false)
 
@@ -65,7 +92,7 @@ const missingRelease = computed(() => workspace.loadError.value?.missingRelease 
 const detailTarget = computed(() => ({ name: 'ontology-detail', params: { id: ontologyId.value }, query: { tab: 'design' } }))
 /** 确认放弃修改后置真，避免对目标路由再次拦截。 */
 const leaving = ref(false)
-const guardDirty = computed(() => !leaving.value && workspace.dirty.value)
+const guardDirty = computed(() => !props.embedded && !leaving.value && workspace.dirty.value)
 const guard = useUnsavedGuard(guardDirty, {
   navigate: (target) => void router.push(target as Parameters<typeof router.push>[0]),
   onConfirm: () => {
@@ -90,6 +117,10 @@ function backToVersions() {
 }
 
 function openMapping() {
+  if (props.embedded) {
+    emit('mapping')
+    return
+  }
   void router.push({
     name: 'ontology-mapping',
     params: { id: ontologyId.value },
@@ -101,7 +132,10 @@ function openMapping() {
 async function save() {
   // 成功由头部按钮显示「已保存到数据库」（照参考 SaveButton），不再另弹提示
   const ok = await workspace.save()
-  if (ok) return
+  if (ok) {
+    emit('saved')
+    return
+  }
   if (workspace.saveStatus.value === 'error') {
     toast.add({ title: saveError.value || '保存失败', color: 'error' })
   }
@@ -118,6 +152,7 @@ const forceSaveOpen = ref(false)
 async function confirmForceSave() {
   forceSaveOpen.value = false
   const ok = await workspace.save({ force: true })
+  if (ok) emit('saved')
   if (!ok && workspace.saveStatus.value === 'error') {
     toast.add({ title: saveError.value || '保存失败', color: 'error' })
   }
@@ -134,6 +169,10 @@ async function confirmReload() {
 
 // ---------- 草稿 ----------
 async function startEditing() {
+  if (props.embedded) {
+    backToVersions()
+    return
+  }
   const current = workspace.workspace.value
   if (!current || creatingDraft.value) return
   creatingDraft.value = true
@@ -247,7 +286,10 @@ function confirmImport() {
 
 // ---------- 快捷键 ----------
 function onKeydown(event: KeyboardEvent) {
+  if (!active.value || event.isComposing || event.keyCode === 229) return
   const target = event.target
+  // 嵌入在线配置后，快捷键只作用于当前画布，不能接管旁边的对话输入。
+  if (props.embedded && (!(target instanceof Node) || !rootRef.value?.contains(target))) return
   const inEditable = target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable="true"]'))
   const mod = event.metaKey || event.ctrlKey
   const key = event.key.toLowerCase()
@@ -294,16 +336,34 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
+function focusWorkspace(event: PointerEvent) {
+  if (!props.embedded || !(event.target instanceof Element)) return
+  if (event.target.closest('input, textarea, select, button, a, [contenteditable="true"], [role="combobox"]')) return
+  rootRef.value?.focus({ preventScroll: true })
+}
+
+function activate() {
+  active.value = true
+  window.addEventListener('keydown', onKeydown)
+  if (refreshPending && !workspace.dirty.value && !workspace.panel.value) void load()
+}
+
+onMounted(activate)
+onActivated(activate)
+onDeactivated(() => {
+  active.value = false
+  window.removeEventListener('keydown', onKeydown)
+})
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
-  <div :class="$style.page">
+  <div ref="rootRef" :class="[$style.page, { [$style.embedded]: embedded }]" :tabindex="embedded ? 0 : undefined" @pointerdown="focusWorkspace">
     <GraphHeader
       v-if="!loading && !loadError"
       :workspace="workspace"
       :active-list="drawerKind"
+      :compact="embedded"
       @mapping="openMapping"
       @focus="focusElement"
       @save="save"
@@ -342,6 +402,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         />
         <GraphToolbar
           :workspace="workspace"
+          :embedded="embedded"
           @create="createElement"
           @search="searchOpen = true"
           @export-json="exportJson"
@@ -349,7 +410,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           @reload="reloadOpen = true"
           @back="goDetail"
         />
-        <StageBar :workspace="workspace" :creating-draft="creatingDraft" @start-edit="startEditing" @back-to-versions="backToVersions" />
+        <StageBar :workspace="workspace" :creating-draft="creatingDraft" :embedded="embedded" @start-edit="startEditing" @back-to-versions="backToVersions" />
         <RuntimeMenu ref="runtimeMenuRef" :workspace="workspace" />
       </div>
 

@@ -18,6 +18,13 @@
   flex-direction: column;
   gap: 2px;
 }
+.embedded {
+  max-block-size: calc(100% - 96px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.embedded > * { flex-shrink: 0; }
 .divider {
   height: 1px;
   margin: 3px 4px;

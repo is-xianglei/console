@@ -11,6 +11,8 @@ const props = defineProps<{
   workspace: GraphWorkspaceStore
   /** 当前打开的列表：对应的统计按钮显示激活态，再点一次收起（照参考 Header）。 */
   activeList: Exclude<ElementKind, 'sentinel'> | null
+  /** 在线配置中仅保留画布右上方的保存、校验，不重复整页标题。 */
+  compact?: boolean
 }>()
 const emit = defineEmits<{
   mapping: []
@@ -49,8 +51,8 @@ const updatedText = computed(() => formatDateTime(store.ontology.value?.updated_
 </script>
 
 <template>
-  <header :class="$style.header">
-    <div :class="$style.left">
+  <header :class="[$style.header, { [$style.compact]: compact }]">
+    <div v-if="!compact" :class="$style.left">
       <span :class="$style.logo" aria-hidden="true">
         <UIcon name="i-lucide-file-text" />
       </span>
@@ -60,7 +62,7 @@ const updatedText = computed(() => formatDateTime(store.ontology.value?.updated_
       </span>
     </div>
 
-    <div :class="$style.stats">
+    <div v-if="!compact" :class="$style.stats">
       <button
         v-for="item in stats"
         :key="item.kind"
@@ -77,7 +79,7 @@ const updatedText = computed(() => formatDateTime(store.ontology.value?.updated_
     </div>
 
     <div :class="$style.actions">
-      <UTooltip text="查看对象、关系与数据资产湖的映射">
+      <UTooltip v-if="!compact" text="查看对象、关系与数据资产湖的映射">
         <UButton icon="i-lucide-database" label="数据映射" color="neutral" variant="outline" size="sm" @click="emit('mapping')" />
       </UTooltip>
       <span v-if="!store.editable.value" :class="$style.stage">{{ stageLabel }}</span>
@@ -115,7 +117,7 @@ const updatedText = computed(() => formatDateTime(store.ontology.value?.updated_
         </span>
       </template>
 
-      <span :class="$style.updated">
+      <span v-if="!compact" :class="$style.updated">
         <UIcon name="i-lucide-clock" />
         更新于 {{ updatedText }}
       </span>

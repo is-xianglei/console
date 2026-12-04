@@ -80,7 +80,7 @@ function toLoadError(error: unknown): LoadError {
   return { message: error instanceof Error ? error.message : '加载失败', code: 'unknown', missingRelease: false, notFound: false }
 }
 
-export function useGraphWorkspace() {
+export function useGraphWorkspace(options?: { readOnly?: () => boolean }) {
   const ontology = shallowRef<OntologyDetail | null>(null)
   const workspace = shallowRef<OntologyWorkspace | null>(null)
   const structure = shallowRef<GraphStructure>(EMPTY_STRUCTURE)
@@ -123,7 +123,7 @@ export function useGraphWorkspace() {
 
   const dirty = computed(() => dirtyFlag.value)
   const mode = computed(() => workspace.value?.workspace_mode ?? 'release')
-  const editable = computed(() => Boolean(workspace.value?.editable))
+  const editable = computed(() => Boolean(workspace.value?.editable) && !options?.readOnly?.())
   /** 当前发布既可能是 runtime 投影，也可能是 release 快照，两者都承载正式运行数据。 */
   const isCurrent = computed(() => Boolean(workspace.value?.is_current_release))
   const isRuntime = computed(() => mode.value === 'runtime' || (mode.value === 'release' && isCurrent.value))

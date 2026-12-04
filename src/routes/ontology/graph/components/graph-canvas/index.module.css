@@ -50,6 +50,17 @@
   border-radius: var(--radius-md);
   overflow: hidden;
 }
+.zoomBadge {
+  margin: 0 var(--space-sm) 68px 0;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 .canvasInner {
   position: absolute;
   inset: 0;

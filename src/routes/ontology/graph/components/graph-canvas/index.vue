@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 import {
   Background,
   ConnectionMode,
   Controls,
   MarkerType,
   MiniMap,
+  Panel,
   VueFlow,
   setupVueFlow,
   type Edge,
@@ -42,18 +44,39 @@ const FALLBACK_HEIGHT = 220
 const FALLBACK_WIDTH = NODE_WIDTH
 
 const canvasRef = ref<HTMLElement | null>(null)
+const canvasSize = ref({ width: 0, height: 0 })
+const showMiniMap = computed(() => canvasSize.value.width >= 620 && canvasSize.value.height >= 340)
+const compactMiniMap = computed(() => canvasSize.value.width < 960 || canvasSize.value.height < 520)
 const nodes = shallowRef<Node<ObjectNodeData, 'object'>[]>([])
 const edges = shallowRef<Edge<LinkEdgeData, 'link'>[]>([])
 const nodeTypes = markRaw({ object: ObjectNode })
 const edgeTypes = markRaw({ link: LinkEdge })
+const zoom = ref(1)
 
 let fitted = false
+let resizeFrame = 0
+let lastVisibleSize = { width: 0, height: 0 }
 /** 自动布局后等节点重新测量完再贴合，直接用测量尺寸算包围盒。 */
 let fitAfterLayout = false
 /** 画布首次贴合完成前先不显示：默认视口在左上角，直接播贴合动画会看到内容从角落滑到中间。 */
 const ready = ref(false)
 /** 节点重建后恢复选中，避免编辑结构时选中态丢失。 */
 let pendingSelection: ElementRef | null = null
+
+useResizeObserver(canvasRef, ([entry]) => {
+  if (!entry) return
+  const width = Math.round(entry.contentRect.width)
+  const height = Math.round(entry.contentRect.height)
+  // 缓存页签临时离开文档时会变为零，保留上次可见尺寸和用户视角。
+  if (width <= 0 || height <= 0) return
+  canvasSize.value = { width, height }
+  const changed = lastVisibleSize.width > 0
+    && (width !== lastVisibleSize.width || height !== lastVisibleSize.height)
+  lastVisibleSize = { width, height }
+  if (!changed || !fitted) return
+  cancelAnimationFrame(resizeFrame)
+  resizeFrame = requestAnimationFrame(() => fitAll(false))
+})
 
 function toBoxes(overrides?: Record<string, { x: number; y: number }>): NodeBox[] {
   return store.structure.value.objectTypes.map((item) => {
@@ -250,14 +273,16 @@ function onNodesInitialized() {
   }
   if (fitted) return
   fitted = true
-  fitAll()
+  // 宽屏保持原来的 100% 初始视角，嵌入小工作区则完整展示节点。
+  const compact = (canvasRef.value?.clientWidth ?? 0) < 960 || (canvasRef.value?.clientHeight ?? 0) < 480
+  fitAll(false, compact ? undefined : 1)
 }
 
 /**
  * 自己算包围盒再设视口。内置 fitView 依赖刚重建节点的测量缓存，
  * 自动布局后常常按旧尺寸换算，节点会被裁在视口外。
  */
-function fitAll(animate = true) {
+function fitAll(animate = true, forceZoom?: number) {
   const el = canvasRef.value
   if (!el) return
   const boxes: Array<{ x: number; y: number; width: number; height: number }> = []
@@ -284,8 +309,13 @@ function fitAll(animate = true) {
   const maxX = Math.max(...boxes.map((box) => box.x + box.width))
   const maxY = Math.max(...boxes.map((box) => box.y + box.height))
   // 数字 padding 的单位是像素：左侧让出工具栏、底部让出阶段条
-  const padding = { top: 40, right: 48, bottom: 72, left: 72 }
-  const viewport = getViewportForBounds({ x: minX, y: minY, width: maxX - minX, height: maxY - minY }, width, height, 0.1, 0.9, padding)
+  const compact = width < 620 || height < 340
+  const padding = compact
+    ? { top: 52, right: 24, bottom: 64, left: 64 }
+    : { top: 40, right: 48, bottom: 72, left: 72 }
+  const viewport = forceZoom !== undefined
+    ? { x: (width - padding.left - padding.right) / 2 - forceZoom * (minX + maxX) / 2, y: (height - padding.top - padding.bottom) / 2 - forceZoom * (minY + maxY) / 2, zoom: forceZoom }
+    : getViewportForBounds({ x: minX, y: minY, width: maxX - minX, height: maxY - minY }, width, height, 0.1, 0.9, padding)
   if (ready.value && animate) {
     void setViewport(viewport, { duration: 200 })
     return
@@ -392,8 +422,13 @@ const menuItems = computed(() => {
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(dragFrame)
+  cancelAnimationFrame(resizeFrame)
   clearTimeout(topologyTimer)
 })
+
+function onViewportChange({ zoom: z }: { zoom: number }) {
+  zoom.value = z
+}
 
 defineExpose({ focusElement, fitAll })
 </script>
@@ -432,10 +467,12 @@ defineExpose({ focusElement, fitAll })
           @pane-click="onPaneClick"
           @pane-context-menu="onPaneContextMenu"
           @nodes-initialized="onNodesInitialized"
+          @viewport-change="onViewportChange"
         >
           <Background :gap="24" :size="1" />
-          <MiniMap :class="$style.minimap" pannable zoomable :node-border-radius="4" :width="160" :height="110" />
+          <MiniMap v-if="showMiniMap" :class="$style.minimap" pannable zoomable :node-border-radius="4" :width="compactMiniMap ? 120 : 160" :height="compactMiniMap ? 80 : 110" />
           <Controls :class="$style.controls" :show-interactive="false" position="bottom-left" />
+          <Panel position="bottom-left" :class="$style.zoomBadge">{{ Math.round(zoom * 100) }}%</Panel>
         </VueFlow>
       </div>
     </UContextMenu>

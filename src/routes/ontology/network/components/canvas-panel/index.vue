@@ -77,6 +77,7 @@ function onClear() {
           <UTooltip text="缩小画布">
             <UButton color="neutral" variant="ghost" icon="i-lucide-zoom-out" square aria-label="缩小画布" :disabled="!showCanvas" @click="explorer.canvas.value?.zoomBy(1 / ZOOM_STEP)" />
           </UTooltip>
+          <span v-if="showCanvas" :class="$style.zoomBadge">{{ Math.round((explorer.canvas.value?.zoom ?? 1) * 100) }}%</span>
           <UTooltip text="适应画布">
             <UButton color="neutral" variant="ghost" icon="i-lucide-locate-fixed" square aria-label="适应画布" :disabled="!showCanvas" @click="explorer.canvas.value?.fit()" />
           </UTooltip>

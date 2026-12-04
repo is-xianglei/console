@@ -6,6 +6,7 @@ import {
   Controls,
   MarkerType,
   MiniMap,
+  Panel,
   VueFlow,
   setupVueFlow,
   type EdgeMouseEvent,
@@ -75,6 +76,7 @@ const LEVEL_ITEMS = [
 const { fitView, getNodes, getViewport, setViewport, getInternalNode } = setupVueFlow<StructureNode, StructureEdge>()
 
 const level = ref<'1' | '2'>('1')
+const zoom = ref(1)
 const levelValue = computed(() => Number(level.value) as 1 | 2)
 const nodes = shallowRef<StructureNode[]>([])
 const edges = shallowRef<StructureEdge[]>([])
@@ -154,8 +156,20 @@ function rebuild(fit: boolean) {
   if (fit) fitCanvas()
 }
 
-/** 等节点完成测量再适配：Vue Flow 靠 ResizeObserver 量卡片尺寸，立即 fit 会读到 0。 */
-function fitCanvas(duration = 0) {
+/** 等节点完成测量再适配：Vue Flow 靠 ResizeObserver 量卡片尺寸，立即 fit 会读到 0。zoom100=true 时以 100% 居中不缩放（首次打开）。 */
+function fitCanvas(duration = 0, zoom100 = false) {
+  if (zoom100) {
+    window.setTimeout(() => {
+      const all = getNodes.value
+      if (!all.length) return
+      const xs = all.map((n) => n.position.x)
+      const ys = all.map((n) => n.position.y)
+      const centerX = (Math.min(...xs) + Math.max(...xs)) / 2
+      const centerY = (Math.min(...ys) + Math.max(...ys)) / 2
+      void setViewport({ x: -centerX + (canvasRef.value?.clientWidth ?? 800) / 2, y: -centerY + (canvasRef.value?.clientHeight ?? 600) / 2, zoom: 1 }, { duration })
+    }, 80)
+    return
+  }
   window.setTimeout(() => void fitView({ ...FIT_OPTIONS, duration }), 80)
 }
 
@@ -186,7 +200,7 @@ function yieldToPanel(ids: string[]) {
 // 节点重置与视口适配只跟随「版本 × 层级」：保存成功并入 overlay 时显示坐标没变，不重建
 watch(() => `${props.workspace.versionId}:${level.value}`, () => rebuild(ready.value), { immediate: true })
 watch(ready, (value) => {
-  if (value) fitCanvas()
+  if (value) fitCanvas(0, true)
 })
 
 // 换发布版本：详情、搜索、函数和哨兵的高亮一起清掉，旧版本的待保存坐标丢弃
@@ -459,6 +473,10 @@ function onInit() {
   ready.value = true
 }
 
+function onViewportChange({ zoom: z }: { zoom: number }) {
+  zoom.value = z
+}
+
 // ===== 生命周期：切标签立即提交未保存布局；Esc 关面板 =====
 let listening = false
 
@@ -663,9 +681,11 @@ function minimapColor(node: { data?: unknown }) {
         @node-drag="onDrag"
         @node-drag-stop="onDragStop"
         @init="onInit"
+        @viewport-change="onViewportChange"
       >
         <Background :gap="22" :size="1.2" color="var(--ui-border-muted)" />
         <Controls :show-interactive="false" position="top-left" :fit-view-options="FIT_OPTIONS" />
+        <Panel position="top-left" :class="$style.zoomBadge">{{ Math.round(zoom * 100) }}%</Panel>
         <MiniMap
           position="bottom-left"
           pannable

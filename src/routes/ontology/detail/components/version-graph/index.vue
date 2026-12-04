@@ -81,6 +81,7 @@ const playing = ref(false)
 const mode = ref<'focus' | 'full'>('full')
 const hoveredId = ref<number | null>(null)
 const extent = ref<{ x: number; y: number; width: number; height: number } | null>(null)
+const currentHalo = ref<{ left: string; top: string; width: string; height: string } | null>(null)
 
 let stepTimer: ReturnType<typeof setTimeout> | undefined
 let finishTimer: ReturnType<typeof setTimeout> | undefined
@@ -171,9 +172,25 @@ function syncExtent() {
   cancelAnimationFrame(frame)
   frame = requestAnimationFrame(() => {
     const instance = cy.value
-    if (!instance || !instance.width()) return
+    if (!instance || !instance.width() || !instance.height()) {
+      currentHalo.value = null
+      return
+    }
     const box = instance.extent()
     extent.value = { x: box.x1, y: box.y1, width: box.w, height: box.h }
+    const current = instance.nodes('.stage-current, .current').first()
+    if (current.empty() || current.hidden() || current.hasClass('dimmed')) {
+      currentHalo.value = null
+      return
+    }
+    const position = current.renderedPosition()
+    const diameter = current.renderedOuterWidth() + 10 * instance.zoom()
+    currentHalo.value = {
+      left: `${position.x}px`,
+      top: `${position.y}px`,
+      width: `${diameter}px`,
+      height: `${diameter}px`,
+    }
   })
 }
 
@@ -193,6 +210,7 @@ function applyVisibility() {
       if (item.stage === 'current') instance.getElementById(CURRENT_TAG_ID).toggleClass('hidden', index >= step)
     })
   })
+  syncExtent()
 }
 
 function applyHighlight() {
@@ -223,7 +241,22 @@ function rebuild() {
   // 等容器量出尺寸再适配；被 KeepAlive 停用时宽度为 0，等 ResizeObserver 再补
   requestAnimationFrame(() => {
     if (selected.value) focusNode(selected.value, false)
-    else fit(false)
+    else {
+      // 首次打开以 100% 居中
+      const instance = cy.value
+      if (instance && instance.width()) {
+        const visible = instance.nodes(':visible')
+        if (!visible.empty()) {
+          const box = visible.boundingBox({})
+          const zoom = 1
+          moveTo({ zoom, pan: { x: instance.width() / 2 - zoom * (box.x1 + box.x2) / 2, y: instance.height() / 2 - zoom * (box.y1 + box.y2) / 2 } }, false)
+        } else {
+          fit(false)
+        }
+      } else {
+        fit(false)
+      }
+    }
     syncExtent()
   })
 }
@@ -442,6 +475,11 @@ useResizeObserver(containerRef, (entries) => {
   <div :class="$style.root">
     <div :class="$style.stage" :style="{ minHeight: `${minHeight}px` }">
       <div ref="containerRef" :class="$style.canvas" role="img" aria-label="本体版本分支演化图"></div>
+
+      <!-- 仅光晕呼吸，节点与文字保持稳定；位置复用画布视口同步。 -->
+      <div v-if="currentHalo" :class="$style.currentHalo" :style="currentHalo" aria-hidden="true">
+        <span :class="$style.currentHaloGlow"></span>
+      </div>
 
       <div
         :class="$style.minimap"

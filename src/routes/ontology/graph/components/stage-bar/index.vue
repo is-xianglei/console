@@ -4,7 +4,7 @@ import type { GraphWorkspaceStore } from '../../store'
 
 defineOptions({ name: 'OntologyStageBar' })
 
-const props = defineProps<{ workspace: GraphWorkspaceStore; creatingDraft: boolean }>()
+const props = defineProps<{ workspace: GraphWorkspaceStore; creatingDraft: boolean; embedded?: boolean }>()
 const emit = defineEmits<{ startEdit: []; backToVersions: [] }>()
 
 const store = props.workspace
@@ -14,7 +14,7 @@ const stageText = computed(() => {
   if (store.isRuntime.value) return `当前发布 ${version} · 只读`
   switch (store.mode.value) {
     case 'draft':
-      return `草稿 ${version} · 编辑中`
+      return `草稿 ${version} · ${store.editable.value ? '编辑中' : '只读'}`
     case 'trial':
       return `试跑态 ${version} · 只读`
     case 'archived':
@@ -37,7 +37,7 @@ const layoutText = computed(() => {
     <span :class="store.editable.value ? $style.state : ''">{{ stageText }}</span>
     <span :class="$style.sep" />
     <!-- 照参考：当前发布可基于此版本开始修改，其余阶段（草稿、试跑、历史发布、归档）返回版本演进 -->
-    <button v-if="store.isRuntime.value" type="button" :class="$style.link" :disabled="creatingDraft" @click="emit('startEdit')">
+    <button v-if="store.isRuntime.value && !embedded" type="button" :class="$style.link" :disabled="creatingDraft" @click="emit('startEdit')">
       {{ creatingDraft ? '正在创建草稿' : '基于此版本开始修改' }}
     </button>
     <button v-else type="button" :class="$style.link" @click="emit('backToVersions')">返回版本演进</button>

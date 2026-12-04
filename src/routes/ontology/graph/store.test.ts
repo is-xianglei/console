@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import type { ObjectType, OntologyWorkspace } from '@/interfaces/ontology/model'
 import { ApiError } from '@/http'
 import { blankObjectType } from './model'
@@ -78,6 +79,22 @@ afterEach(() => {
 })
 
 describe('未保存修改（照参考 isDirty）', () => {
+  it('在线配置只读上下文不开放草稿编辑和保存，状态变化后恢复现有能力', async () => {
+    const readOnly = ref(true)
+    const store = useGraphWorkspace({ readOnly: () => readOnly.value })
+    await store.load(1, 7)
+    expect(store.editable.value).toBe(false)
+    store.openCreate('object')
+    expect(store.panel.value).toBeNull()
+    expect(await store.save()).toBe(false)
+    expect(saveVersionWorkspace).not.toHaveBeenCalled()
+
+    readOnly.value = false
+    expect(store.editable.value).toBe(true)
+    store.openCreate('object')
+    expect(store.panel.value?.mode).toBe('create')
+  })
+
   it('结构有过编辑就算未保存，撤销回原状也不清', async () => {
     const store = await loaded()
     expect(store.dirty.value).toBe(false)

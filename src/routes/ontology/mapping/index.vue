@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/http'
 import * as datasetsApi from '@/http/ontology/datasets'
@@ -39,6 +39,20 @@ import {
 
 defineOptions({ name: 'OntologyMappingPage' })
 
+const props = withDefaults(defineProps<{
+  embedded?: boolean
+  ontologyId?: number
+  versionId?: number | null
+  refreshKey?: number
+  readOnly?: boolean
+}>(), { embedded: false, versionId: null, refreshKey: 0, readOnly: false })
+
+const emit = defineEmits<{
+  saved: []
+  dirtyChange: [dirty: boolean]
+  model: []
+}>()
+
 interface MappingState extends MappingWorkspaceInput {
   name: string
   version: string
@@ -60,8 +74,10 @@ const route = useRoute()
 const router = useRouter()
 
 // 路由里的 ID 是字符串，接口要 number
-const ontologyId = computed(() => Number(route.params.id))
-const requestedVersionId = computed(() => (typeof route.query.versionId === 'string' && route.query.versionId ? Number(route.query.versionId) : null))
+const ontologyId = computed(() => props.embedded ? props.ontologyId ?? NaN : Number(route.params.id))
+const requestedVersionId = computed(() => props.embedded ? props.versionId : (typeof route.query.versionId === 'string' && route.query.versionId ? Number(route.query.versionId) : null))
+const active = ref(true)
+let pendingRefresh = false
 
 const state = ref<MappingState | null>(null)
 const ontologyName = ref('')
@@ -90,7 +106,7 @@ const leftOpen = ref(false)
 const rightOpen = ref(false)
 const canvasRef = ref<InstanceType<typeof MappingCanvas> | null>(null)
 
-const editable = computed(() => state.value?.editable === true)
+const editable = computed(() => state.value?.editable === true && !props.readOnly)
 
 /**
  * 同参考：加节点、删节点、连线增删、清空画布、切换自动灌入都算未保存改动，加载和保存成功后清零。
@@ -98,6 +114,7 @@ const editable = computed(() => state.value?.editable === true)
  */
 const changed = ref(false)
 const dirty = computed(() => editable.value && changed.value)
+watch(dirty, (value) => emit('dirtyChange', value), { immediate: true })
 
 function markChanged() {
   changed.value = true
@@ -111,7 +128,7 @@ const graphTarget = computed(() => ({
   params: { id: ontologyId.value },
   query: requestedVersionId.value ? { versionId: requestedVersionId.value } : {},
 }))
-const guard = useUnsavedGuard(dirty, {
+const guard = useUnsavedGuard(computed(() => !props.embedded && dirty.value), {
   navigate: (target) => void router.push(target as Parameters<typeof router.push>[0]),
   // 确认放弃后清掉改动标记，否则跳转时路由守卫会再拦一次
   onConfirm: () => { changed.value = false },
@@ -136,7 +153,7 @@ const searchAll = computed({
   },
 })
 
-const headTitle = computed(() => `${ontologyName.value || state.value?.name || '本体'} · 数据映射`)
+const headTitle = computed(() => props.embedded ? '数据映射' : `${ontologyName.value || state.value?.name || '本体'} · 数据映射`)
 const previewDataset = computed(() => datasets.value.find((item) => item.id === previewDatasetId.value) ?? null)
 
 // ---------- 加载 ----------
@@ -166,7 +183,7 @@ function rebuildCanvas() {
   edges.value = built.edges
   autoApply.value = built.autoApply
   // 同参考：可编辑时发现历史映射没写稳定身份列，直接标为未保存，保存时由 planMappingSave 补上 __primary_key__
-  const migrations = current.editable ? built.primaryKeyMigrations : 0
+  const migrations = editable.value ? built.primaryKeyMigrations : 0
   changed.value = migrations > 0
   if (migrations > 0) notice.value = { tone: 'warn', text: `检测到 ${migrations} 个历史对象映射可补齐稳定身份列，请保存一次完成兼容升级。` }
 }
@@ -184,22 +201,33 @@ async function loadDatasets(workspace: MappingWorkspaceInput) {
       return []
     }
   }))
-  datasets.value = base.map((item, index) => ({ ...item, columns: schemas[index] ?? [] }))
+  return base.map((item, index) => ({ ...item, columns: schemas[index] ?? [] }))
 }
 
 let loadSeq = 0
 
-async function load() {
+async function load(background = false) {
   const id = ontologyId.value
-  if (!route.params.id) return
+  if (!Number.isFinite(id) || id <= 0) {
+    loading.value = false
+    loadError.value = '请先将当前会话绑定到本体版本。'
+    return
+  }
+  if (background && (loading.value || dirty.value || saving.value || !active.value)) {
+    pendingRefresh = true
+    return
+  }
+  pendingRefresh = false
   const seq = ++loadSeq
-  loading.value = true
-  loadError.value = null
-  missingRelease.value = false
-  conflict.value = null
-  notice.value = null
-  saveIssues.value = []
-  previewDatasetId.value = null
+  if (!background) {
+    loading.value = true
+    loadError.value = null
+    missingRelease.value = false
+    conflict.value = null
+    notice.value = null
+    saveIssues.value = []
+    previewDatasetId.value = null
+  }
   try {
     const [workspaceResult, detailResult] = await Promise.allSettled([
       requestedVersionId.value
@@ -211,6 +239,10 @@ async function load() {
     if (detailResult.status === 'fulfilled') ontologyName.value = detailResult.value.name
     if (workspaceResult.status === 'rejected') {
       const error = workspaceResult.reason
+      if (background && state.value) {
+        notice.value = { tone: 'warn', text: '映射更新读取失败，当前画布已保留。请稍后重试。' }
+        return
+      }
       if (error instanceof ApiError && error.code === 'current_release_missing') {
         missingRelease.value = true
         return
@@ -218,22 +250,42 @@ async function load() {
       loadError.value = error instanceof Error ? error.message : '映射工作台加载失败'
       return
     }
-    applyWorkspace(workspaceResult.value)
-    await loadDatasets(workspaceResult.value)
+    if (background && (dirty.value || saving.value || !active.value)) {
+      pendingRefresh = true
+      return
+    }
+    // 自己保存后也会收到会话刷新；版本未变时保留未连线节点、聚焦与视口。
+    if (background && state.value?.version_id === workspaceResult.value.version_id && state.value.revision === workspaceResult.value.revision) {
+      applyWorkspace(workspaceResult.value)
+      return
+    }
+    const nextDatasets = await loadDatasets(workspaceResult.value)
     if (seq !== loadSeq) return
+    if (background && (dirty.value || saving.value || !active.value)) {
+      pendingRefresh = true
+      return
+    }
+    applyWorkspace(workspaceResult.value)
+    datasets.value = nextDatasets
+    conflict.value = null
+    loadError.value = null
+    missingRelease.value = false
+    saveIssues.value = []
+    previewDatasetId.value = null
     rebuildCanvas()
   } catch (error) {
     if (seq !== loadSeq) return
-    loadError.value = error instanceof Error ? error.message : '映射工作台加载失败'
+    if (background && state.value) notice.value = { tone: 'warn', text: '映射更新读取失败，当前画布已保留。请稍后重试。' }
+    else loadError.value = error instanceof Error ? error.message : '映射工作台加载失败'
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (seq === loadSeq && !background) loading.value = false
   }
   // 画布在 loading 结束后才挂载，视口要等它渲染出来再居中
   if (seq !== loadSeq || !state.value) return
   await nextTick()
-  canvasRef.value?.fit()
+  if (active.value) canvasRef.value?.fit(!props.embedded)
   // 同参考：focus 指向的元素已在画布上才高亮，未配置的元素不在画布上，静默忽略
-  const focusId = focusToNodeId(route.query.focus)
+  const focusId = props.embedded ? null : focusToNodeId(route.query.focus)
   if (focusId && nodeIdSet.value.has(focusId)) canvasRef.value?.highlightNode(focusId)
 }
 
@@ -411,6 +463,7 @@ async function save() {
     // 同参考：画布保持原样（没连线的节点也留着），只清掉改动标记
     changed.value = false
     notice.value = { tone: 'good', text: `草稿映射已保存：${plan.mappings.length} 个对象映射、${plan.linkMappings.length} 个关系映射。` }
+    emit('saved')
   } catch (error) {
     // 409 另有「草稿已被其他人更新」横幅和重新加载按钮
     if (error instanceof ApiError && error.code === 'conflict') {
@@ -433,6 +486,10 @@ function back() {
 }
 
 function openModelStructure() {
+  if (props.embedded) {
+    emit('model')
+    return
+  }
   requestLeave(graphTarget.value)
 }
 
@@ -440,25 +497,43 @@ function goVersions() {
   void router.push(versionsTarget.value)
 }
 
-watch(ontologyId, () => {
+watch([ontologyId, requestedVersionId], () => {
   state.value = null
   nodes.value = []
   edges.value = []
   datasets.value = []
+  changed.value = false
   void load()
 })
-watch(requestedVersionId, () => void load())
+watch(() => props.refreshKey, () => {
+  if (props.embedded) void load(true)
+})
+watch([dirty, saving, loading], () => {
+  if (pendingRefresh && !loading.value && !dirty.value && !saving.value && active.value) void load(true)
+})
+
+onActivated(() => {
+  active.value = true
+  if (pendingRefresh && !dirty.value && !saving.value) void load(true)
+})
+onDeactivated(() => { active.value = false })
 
 onMounted(() => void load())
 </script>
 
 <template>
-  <div :class="$style.page">
+  <div :class="[$style.page, { [$style.embedded]: embedded }]">
     <header :class="$style.header">
-      <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" square aria-label="返回本体详情" @click="back" />
-      <h1 :class="$style.title">{{ headTitle }}</h1>
+      <UButton v-if="!embedded" icon="i-lucide-arrow-left" color="neutral" variant="ghost" square aria-label="返回本体详情" @click="back" />
+      <div :class="$style.brand">
+        <UIcon v-if="embedded" name="i-lucide-link" :class="$style.brandIcon" />
+        <div :class="$style.brandText">
+          <h1 :class="$style.title">{{ headTitle }}</h1>
+          <p v-if="embedded" :class="$style.subtitle">{{ editable ? '草稿可编辑' : '只读查看' }} · 对象实体、实体关系与数据资产字段映射</p>
+        </div>
+      </div>
       <UBadge
-        v-if="state"
+        v-if="state && !embedded"
         :label="`${state.version} ${MODE_LABEL[state.workspace_mode]}`"
         :color="state.editable ? 'primary' : 'neutral'"
         variant="subtle"
@@ -469,7 +544,7 @@ onMounted(() => void load())
       </div>
 
       <div :class="$style.actions">
-        <UTooltip v-if="state" text="返回模型结构">
+        <UTooltip v-if="state && !embedded" text="返回模型结构">
           <UButton
             icon="i-lucide-boxes"
             label="模型结构"
@@ -483,22 +558,28 @@ onMounted(() => void load())
           :class="$style.panelToggle"
           icon="i-lucide-database"
           label="数据资产湖"
+          aria-label="切换数据资产湖"
           color="neutral"
           variant="ghost"
           size="sm"
+          :aria-expanded="leftOpen"
+          :ui="{ label: $style.secondaryActionLabel }"
           @click="leftOpen = !leftOpen"
         />
         <UButton
           :class="$style.panelToggle"
           icon="i-lucide-boxes"
           label="本体清单"
+          aria-label="切换本体清单"
           color="neutral"
           variant="ghost"
           size="sm"
+          :aria-expanded="rightOpen"
+          :ui="{ label: $style.secondaryActionLabel }"
           @click="rightOpen = !rightOpen"
         />
-        <UButton v-if="state" icon="i-lucide-layout-grid" label="自动布局" color="neutral" variant="outline" size="sm" :disabled="!nodes.length" @click="applyAutoLayout" />
-        <UButton v-if="editable" icon="i-lucide-trash-2" label="清空画布" color="neutral" variant="outline" size="sm" :disabled="!nodes.length" @click="confirmClear" />
+        <UButton v-if="state" icon="i-lucide-layout-grid" label="自动布局" aria-label="自动布局" color="neutral" variant="outline" size="sm" :ui="{ label: $style.secondaryActionLabel }" :disabled="!nodes.length" @click="applyAutoLayout" />
+        <UButton v-if="editable" icon="i-lucide-trash-2" label="清空画布" aria-label="清空画布" color="neutral" variant="outline" size="sm" :ui="{ label: $style.secondaryActionLabel }" :disabled="!nodes.length" @click="confirmClear" />
         <UButton
           v-if="editable"
           icon="i-lucide-save"
@@ -575,7 +656,7 @@ onMounted(() => void load())
       >
         <template #actions>
           <UButton icon="i-lucide-history" label="打开历史版本" color="primary" variant="outline" @click="goVersions" />
-          <UButton icon="i-lucide-arrow-left" label="返回本体详情" color="neutral" variant="ghost" @click="router.push(detailTarget)" />
+          <UButton v-if="!embedded" icon="i-lucide-arrow-left" label="返回本体详情" color="neutral" variant="ghost" @click="router.push(detailTarget)" />
         </template>
       </UEmpty>
     </div>
@@ -583,8 +664,8 @@ onMounted(() => void load())
     <div v-else-if="loadError" :class="$style.state">
       <UEmpty variant="naked" icon="i-lucide-cloud-off" title="映射工作台加载失败" :description="loadError">
         <template #actions>
-          <UButton icon="i-lucide-refresh-cw" label="重试" color="neutral" variant="outline" @click="load" />
-          <UButton icon="i-lucide-arrow-left" label="返回本体详情" color="neutral" variant="ghost" @click="router.push(detailTarget)" />
+          <UButton icon="i-lucide-refresh-cw" label="重试" color="neutral" variant="outline" @click="load()" />
+          <UButton v-if="!embedded" icon="i-lucide-arrow-left" label="返回本体详情" color="neutral" variant="ghost" @click="router.push(detailTarget)" />
         </template>
       </UEmpty>
     </div>
@@ -612,6 +693,8 @@ onMounted(() => void load())
             :editable="editable"
             :preview-dataset-id="previewDatasetId"
             :dirty="dirty"
+            :active="active"
+            :fit-on-init="embedded"
             @preview="togglePreview"
             @layout="persistLayout"
             @change="markChanged"

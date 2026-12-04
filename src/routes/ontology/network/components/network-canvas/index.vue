@@ -48,6 +48,7 @@ const theme = useChartTheme()
 const hostRef = ref<HTMLElement | null>(null)
 const viewport = shallowRef<{ width: number; height: number } | null>(null)
 const arranged = shallowRef<{ positions: Map<string, Point>; center: [number, number] } | null>(null)
+const zoom = ref(1)
 
 // 用户平移 / 缩放后的视图只存在 echarts 实例里；重建 option 时读回来，避免选中、高亮变化让视图跳回原位。
 let userRoamed = false
@@ -118,7 +119,11 @@ function bindChart(chart: ECharts) {
     const id = (params.data as { id?: string } | undefined)?.id ?? params.name
     if (id && !isNetworkViewPin(id)) emit('select', id)
   })
-  chart.on('graphroam', () => { userRoamed = true })
+  chart.on('graphroam', () => {
+    userRoamed = true
+    const view = readView(chart)
+    if (view) zoom.value = view.zoom
+  })
   const zr = chart.getZr()
   zr.on('mousedown', (event: { offsetX: number; offsetY: number }) => { pointerDown = { x: event.offsetX, y: event.offsetY } })
   zr.on('click', (event: { target?: unknown; offsetX: number; offsetY: number }) => {
@@ -166,12 +171,15 @@ const api: NetworkCanvasApi = {
     if (!chart || !layout) return
     const view = readView(chart) ?? { zoom: 1, center: layout.center }
     userRoamed = true
-    applyView({ zoom: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.zoom * factor)), center: view.center })
+    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.zoom * factor))
+    zoom.value = next
+    applyView({ zoom: next, center: view.center })
   },
   fit() {
     const layout = arranged.value
     if (!layout) return
     userRoamed = false
+    zoom.value = 1
     applyView({ zoom: 1, center: layout.center })
   },
   focusNode(nodeId) {
@@ -180,11 +188,13 @@ const api: NetworkCanvasApi = {
     if (!chart || !target) return
     const view = readView(chart)
     userRoamed = true
-    applyView({ zoom: Math.max(view?.zoom ?? 1, FOCUS_ZOOM), center: [target.x, target.y] })
+    const next = Math.max(view?.zoom ?? 1, FOCUS_ZOOM)
+    zoom.value = Math.min(next, ZOOM_MAX)
+    applyView({ zoom: next, center: [target.x, target.y] })
   },
 }
 
-defineExpose(api)
+defineExpose({ ...api, zoom })
 
 onMounted(() => {
   measure()

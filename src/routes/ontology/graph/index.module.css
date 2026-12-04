@@ -7,11 +7,20 @@
   background: var(--bg-deep);
   color: var(--text-primary);
 }
+.embedded {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  container: embedded-graph / inline-size;
+}
+.embedded:focus { outline: none; }
+.embedded:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: -2px; }
 .main {
   position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
+  min-width: 0;
 }
 .canvasSlot {
   position: relative;

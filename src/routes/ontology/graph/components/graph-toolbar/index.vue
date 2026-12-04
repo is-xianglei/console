@@ -5,7 +5,7 @@ import type { GraphWorkspaceStore } from '../../store'
 
 defineOptions({ name: 'OntologyGraphToolbar' })
 
-const props = defineProps<{ workspace: GraphWorkspaceStore }>()
+const props = defineProps<{ workspace: GraphWorkspaceStore; embedded?: boolean }>()
 const emit = defineEmits<{
   create: [kind: 'object' | 'link' | 'action' | 'function']
   search: []
@@ -69,7 +69,7 @@ const disabledReason = computed(() => {
 </script>
 
 <template>
-  <div :class="$style.bar" role="toolbar" aria-label="图谱工具">
+  <div :class="[$style.bar, { [$style.embedded]: embedded }]" role="toolbar" aria-label="图谱工具">
     <UTooltip
       v-for="tool in CREATE_TOOLS"
       :key="tool.kind"

@@ -10,6 +10,21 @@
   background: var(--bg-deep);
   flex: none;
 }
+.compact {
+  position: absolute;
+  inset-block-start: var(--space-sm);
+  inset-inline-end: var(--space-sm);
+  z-index: 10;
+  display: flex;
+  height: auto;
+  max-inline-size: calc(100% - 72px);
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+.compact .actions { flex-wrap: wrap; gap: 6px; }
+.compact .saveTag { flex-shrink: 1; flex-wrap: wrap; white-space: normal; }
 .left {
   display: flex;
   align-items: center;

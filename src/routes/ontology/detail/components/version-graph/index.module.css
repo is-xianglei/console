@@ -22,6 +22,38 @@
   inset: 0;
 }
 
+.currentHalo {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.currentHaloGlow {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 45%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(circle, transparent 38%, color-mix(in srgb, var(--ui-primary) 22%, transparent) 68%, transparent 74%);
+  opacity: 0.45;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: current-breathe 2.8s ease-in-out infinite;
+  }
+}
+
+@keyframes current-breathe {
+  0%, 100% {
+    transform: scale(0.94);
+    opacity: 0.25;
+  }
+
+  50% {
+    transform: scale(1.16);
+    opacity: 0.75;
+  }
+}
+
 .minimap {
   position: absolute;
   top: var(--space-sm);
