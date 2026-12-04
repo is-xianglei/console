@@ -20,6 +20,7 @@ import MemoryDetailLoader from './memories/detail/Loader.vue'
 import MemoryEditLoader from './memories/edit/Loader.vue'
 import OntologyDetailLoader from './ontology/detail/Loader.vue'
 import OntologyDomainsLoader from './ontology/domains/Loader.vue'
+import OntologyExploreLoader from './ontology/explore/Loader.vue'
 import OntologyGraphLoader from './ontology/graph/Loader.vue'
 import OntologyListLoader from './ontology/list/Loader.vue'
 import OntologyMappingLoader from './ontology/mapping/Loader.vue'
@@ -74,6 +75,13 @@ const router = createRouter({
       path: '/ontology/ontologies/:id/mapping',
       name: 'ontology-mapping',
       component: OntologyMappingLoader,
+      meta: { requiresAuth: true },
+    },
+    {
+      // 业务澄清 / 在线配置工作台：全屏，不套外壳，入口在版本演进的草稿行
+      path: '/ontology/explore',
+      name: 'ontology-explore',
+      component: OntologyExploreLoader,
       meta: { requiresAuth: true },
     },
     {

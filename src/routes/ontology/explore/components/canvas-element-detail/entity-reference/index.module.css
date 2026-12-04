@@ -1,0 +1,27 @@
+.reference {
+  --model-color: var(--ui-primary);
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--model-color) 35%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--model-color) 10%, var(--bg-panel));
+  color: var(--model-color);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  text-align: start;
+}
+.reference > span { overflow-wrap: anywhere; }
+.reference > :first-child,
+.reference > :last-child:not(:nth-child(2)) { flex: none; }
+.reference:hover { background: color-mix(in srgb, var(--model-color) 18%, var(--bg-panel)); }
+.reference:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.reference[data-kind='objects'] { --model-color: var(--status-info); }
+.reference[data-kind='actors'],
+.reference[data-kind='processes'] { --model-color: var(--status-think); }
+.reference[data-kind='events'] { --model-color: var(--status-warning); }
+.reference[data-kind='rules'] { --model-color: var(--status-error); }
+.reference[data-kind='scenarios'] { --model-color: var(--status-success); }
+.unresolved { border-style: dashed; background: var(--bg-panel); color: var(--text-muted); cursor: default; }

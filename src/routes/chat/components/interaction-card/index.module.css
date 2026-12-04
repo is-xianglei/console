@@ -3,6 +3,161 @@
   animation: global(entry-appear) 180ms ease-out;
 }
 
+.questionBody {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border-top-color: var(--border-subtle);
+}
+
+.questionFooter {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 10px;
+  background: var(--bg-panel);
+}
+
+.questionForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.questionTabs {
+  min-width: 0;
+  gap: 0;
+}
+
+.questionTabList {
+  justify-content: flex-start;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 12px 0;
+  margin-bottom: 0;
+  border-color: var(--border-subtle);
+}
+
+.questionTabIndicator {
+  bottom: 0;
+  height: 2px;
+}
+
+.questionTabTrigger {
+  flex: none;
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+.answeredIcon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--ui-primary);
+}
+
+.questionBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+}
+
+.questionBlock + .questionBlock {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.questionHeading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.questionHint {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.questionPrompt {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.optionList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.optionItem {
+  min-width: 0;
+  padding: 9px 10px;
+  border-color: var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--bg-deep);
+}
+
+.optionItem:hover {
+  border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--border));
+  background: color-mix(in srgb, var(--ui-primary) 5%, var(--bg-deep));
+}
+
+.optionItem:has([data-state='checked']) {
+  border-color: color-mix(in srgb, var(--ui-primary) 65%, var(--border));
+  background: color-mix(in srgb, var(--ui-primary) 10%, var(--bg-deep));
+}
+
+.optionCopy {
+  min-width: 0;
+}
+
+.optionLabel {
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+.optionDescription {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+.otherAnswerField {
+  margin-top: 2px;
+}
+
+.otherAnswerInput {
+  width: 100%;
+}
+
+.questionError {
+  margin: 0;
+  color: var(--status-error);
+  font-size: var(--fs-xs);
+}
+
+.questionActionSpacer {
+  flex: 1;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .stack {
   display: flex;
   flex-direction: column;
@@ -36,16 +191,6 @@
   font-size: var(--fs-sm);
 }
 
-.custom {
-  margin-top: 6px;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .planMeta {
   color: var(--text-muted);
   font-size: var(--fs-micro);
@@ -76,4 +221,16 @@
 }
 .result[data-cancelled] {
   color: var(--text-muted);
+}
+
+@media (max-width: 560px) {
+  .questionBlock {
+    padding-inline: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
 }

@@ -16,6 +16,12 @@ const props = defineProps<{
 
 const failed = computed(() => props.tag === 'ERROR')
 const running = computed(() => !props.done && !failed.value)
+const isQuestionTool = computed(() => /^AskUserQuestion\(/i.test(props.fn))
+const displayName = computed(() => {
+  if (!isQuestionTool.value) return props.fn
+  if (failed.value) return '澄清问题未完成'
+  return running.value ? '整理澄清问题' : '澄清问题已准备好'
+})
 
 const TAG_ICON: Record<CliTag, string> = {
   START: 'i-lucide-play',
@@ -40,7 +46,7 @@ const suffix = computed(() =>
 
 <template>
   <UChatTool
-    :text="fn"
+    :text="displayName"
     :suffix="suffix"
     :icon="icon"
     :streaming="running"

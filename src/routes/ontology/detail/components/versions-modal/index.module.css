@@ -301,12 +301,68 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: var(--space-xs);
+  gap: 6px;
+}
+
+.actionButton {
+  min-height: 28px;
+  flex-shrink: 0;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px var(--space-sm);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+}
+
+.secondaryAction {
+  background: color-mix(in srgb, var(--ui-bg-elevated) 35%, transparent);
+  color: var(--ui-text-muted);
+}
+
+.secondaryAction:hover:not(:disabled),
+.secondaryAction:focus-visible {
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text);
+}
+
+.moreAction {
+  min-width: 28px;
+  padding-inline: 0;
+  color: var(--ui-text-muted);
+}
+
+.moreAction:hover,
+.moreAction:focus-visible,
+.moreAction[data-state='open'] {
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text);
+}
+
+@media (pointer: coarse) {
+  .actionButton {
+    min-height: 44px;
+  }
+
+  .moreAction {
+    min-width: 44px;
+  }
 }
 
 @media (max-width: 760px) {
   .row {
     flex-wrap: wrap;
+  }
+
+  .identity {
+    flex-basis: 100%;
+  }
+
+  .actions {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    margin-left: auto;
   }
 
   .description {

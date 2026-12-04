@@ -35,6 +35,7 @@ const open = defineModel<boolean>('open', { default: false })
 
 const router = useRouter()
 const toast = useToast()
+const actionButtonUi = { leadingIcon: 'size-3.5', label: 'whitespace-nowrap' }
 
 const tree = ref<VersionTree | null>(null)
 const loading = ref(false)
@@ -185,6 +186,14 @@ function openMapping(node: VersionNode) {
     name: 'ontology-mapping',
     params: { id: props.ontologyId },
     query: { versionId: node.id },
+  })
+}
+
+/** 草稿行的在线配置：绑定这个编辑中草稿进入业务澄清工作台（D7 合并入口）。 */
+function openExplore(node: VersionNode) {
+  void router.push({
+    name: 'ontology-explore',
+    query: { ontologyId: String(props.ontologyId), versionId: String(node.id) },
   })
 }
 
@@ -463,23 +472,62 @@ function menuItems(row: Row): MenuItem[] {
               <span :class="$style.actions">
                 <template v-if="row.item.stage === 'draft'">
                   <UButton
-                    label="转为试跑态"
-                    color="primary"
+                    label="在线配置"
+                    icon="i-lucide-sliders-horizontal"
+                    color="neutral"
                     variant="outline"
                     size="xs"
+                    :class="[$style.actionButton, $style.secondaryAction]"
+                    :ui="actionButtonUi"
+                    @click="openExplore(row.item.node)"
+                  />
+                  <UButton
+                    label="开始试跑"
+                    icon="i-lucide-play"
+                    color="neutral"
+                    variant="outline"
+                    size="xs"
+                    :class="[$style.actionButton, $style.secondaryAction]"
+                    :ui="actionButtonUi"
                     :loading="busyId === row.item.node.id"
                     :disabled="busyId !== null"
                     @click="requestTrial(row.item.node)"
                   />
                 </template>
                 <template v-else-if="row.item.stage === 'trial'">
-                  <UButton label="转为发布态" color="primary" variant="outline" size="xs" :disabled="busyId !== null" @click="requestReview(row.item.node)" />
-                  <UButton label="打开编辑器" color="neutral" variant="ghost" size="xs" @click="openEditor(row.item.node)" />
-                  <UButton label="数据映射" color="neutral" variant="ghost" size="xs" @click="openMapping(row.item.node)" />
+                  <UButton
+                    label="发布版本"
+                    icon="i-lucide-upload"
+                    color="primary"
+                    variant="soft"
+                    size="xs"
+                    :class="$style.actionButton"
+                    :ui="actionButtonUi"
+                    :disabled="busyId !== null"
+                    @click="requestReview(row.item.node)"
+                  />
                 </template>
-                <template v-else>
-                  <UButton label="打开编辑器" color="neutral" variant="ghost" size="xs" @click="openEditor(row.item.node)" />
-                  <UButton label="数据映射" color="neutral" variant="ghost" size="xs" @click="openMapping(row.item.node)" />
+                <template v-if="row.item.stage !== 'draft'">
+                  <UButton
+                    label="打开编辑器"
+                    icon="i-lucide-box"
+                    color="neutral"
+                    variant="outline"
+                    size="xs"
+                    :class="[$style.actionButton, $style.secondaryAction]"
+                    :ui="actionButtonUi"
+                    @click="openEditor(row.item.node)"
+                  />
+                  <UButton
+                    label="数据映射"
+                    icon="i-lucide-git-compare-arrows"
+                    color="neutral"
+                    variant="outline"
+                    size="xs"
+                    :class="[$style.actionButton, $style.secondaryAction]"
+                    :ui="actionButtonUi"
+                    @click="openMapping(row.item.node)"
+                  />
                 </template>
                 <UDropdownMenu :items="menuItems(row)" :content="{ align: 'end' }" size="sm">
                   <template #item-label="{ item }">
@@ -491,6 +539,8 @@ function menuItems(row: Row): MenuItem[] {
                     variant="ghost"
                     size="xs"
                     square
+                    :class="[$style.actionButton, $style.moreAction]"
+                    :ui="actionButtonUi"
                     :aria-label="`${row.item.node.version_number} 更多操作`"
                   />
                 </UDropdownMenu>

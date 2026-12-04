@@ -271,7 +271,12 @@ function candidateValue(conflict: RuntimeStateConflict): string {
             </UAccordion>
           </section>
 
-          <SemanticReadinessSection v-if="impact.semantic_overview" :overview="impact.semantic_overview" />
+          <SemanticReadinessSection
+            v-if="impact.semantic_overview && node"
+            :overview="impact.semantic_overview"
+            :ontology-id="ontologyId"
+            :version-id="node.id"
+          />
 
           <section :class="$style.section">
             <h3 :class="$style.sectionTitle">结构影响</h3>

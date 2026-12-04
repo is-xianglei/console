@@ -1,0 +1,60 @@
+.panel {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--bg-deep);
+  color: var(--text-primary);
+}
+.summaries {
+  flex: none;
+  max-height: 42%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg-panel);
+}
+.summarySection { border-bottom: 1px solid var(--border); }
+.summaryToggle {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  text-align: start;
+  cursor: pointer;
+}
+.summaryToggle:hover { background: var(--bg-hover); }
+.summaryToggle:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: -2px; }
+.summaryTitle { flex: none; color: var(--text-primary); font-weight: 600; }
+.leading { flex: none; color: var(--ui-primary); font-size: 15px; }
+.summaryNote { min-width: 0; color: var(--text-muted); overflow-wrap: anywhere; }
+.chevron { flex: none; margin-inline-start: auto; color: var(--text-dim); }
+.consistencyRow { display: flex; min-width: 0; align-items: center; padding-inline-end: 6px; }
+.consistencyRow > .summaryToggle { flex: 1; }
+.consistencyRow > :last-child { flex: none; }
+.summaryBody { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 12px 12px 35px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.6; }
+.summaryBody p { margin: 0; overflow-wrap: anywhere; }
+.countRow { display: flex; flex-wrap: wrap; gap: 5px 12px; }
+.countRow b { color: var(--text-primary); font-weight: 500; font-variant-numeric: tabular-nums; }
+.rowLabel { color: var(--text-dim); }
+.warning { color: var(--status-warning); }
+.success { color: var(--status-success); }
+.issueList { display: flex; width: 100%; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.issueList li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); overflow-wrap: anywhere; }
+.issueList strong { color: var(--text-primary); font-weight: 500; }
+.pipelineHint { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-xs); }
+.pipelineHint > span { flex: 1; }
+.workspace { position: relative; min-width: 0; min-height: 0; flex: 1; }
+.empty { display: grid; min-height: 0; flex: 1; align-content: center; justify-items: center; gap: 10px; padding: 20px; color: var(--text-muted); font-size: var(--fs-sm); text-align: center; }
+.empty > :first-child { font-size: 26px; }
+.empty p { max-width: 40ch; margin: 0; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
