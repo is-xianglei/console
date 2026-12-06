@@ -63,7 +63,8 @@ export function structureOf(workspace: OntologyWorkspace): GraphStructure {
     linkTypes: workspace.link_types,
     actions: workspace.actions,
     functions: workspace.functions,
-    sentinels: workspace.sentinels,
+    // 旧版本或不完整的接口数据可能省略 bindings；画布对象详情与级联逻辑都按数组读取。
+    sentinels: workspace.sentinels.map((item) => ({ ...item, bindings: item.bindings ?? [] })),
     mappings: workspace.mappings,
     linkMappings: workspace.link_mappings,
   }
@@ -516,9 +517,9 @@ function cascadeOf(structure: GraphStructure, ref: ElementRef): Cascade {
   for (const item of structure.linkMappings) if (item.link_type_id && result.linkTypes.has(item.link_type_id)) result.linkMappings.add(item.id)
   // 绑定范围或连接路径里引用了被删对象/关系的哨兵无法再求值，一起删除
   for (const item of structure.sentinels) {
-    const boundObject = item.bindings.some((binding) => result.objectTypes.has(binding.object_type_id))
+    const boundObject = (item.bindings ?? []).some((binding) => result.objectTypes.has(binding.object_type_id))
       || (item.pattern?.stages ?? []).some((stage) => result.objectTypes.has(stage.object_type_id))
-    const boundLink = item.links.some((link) => result.linkTypes.has(link.link_type_id))
+    const boundLink = (item.links ?? []).some((link) => result.linkTypes.has(link.link_type_id))
     if (boundObject || boundLink) result.sentinels.add(item.id)
   }
   return result

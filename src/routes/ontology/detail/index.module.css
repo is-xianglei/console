@@ -71,6 +71,10 @@
   gap: var(--space-md);
 }
 
+.back {
+  flex-shrink: 0;
+}
+
 .name {
   max-width: 240px;
   flex-shrink: 1;

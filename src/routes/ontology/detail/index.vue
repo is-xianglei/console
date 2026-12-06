@@ -169,6 +169,11 @@ function openMapping() {
 }
 
 function goToList() {
+  const previous = window.history.state?.back
+  if (typeof previous === 'string' && previous.includes('/ontology/ontologies')) {
+    void router.back()
+    return
+  }
   void router.push({ name: 'ontology-list' })
 }
 
@@ -202,6 +207,8 @@ watch(ontologyId, () => {
           <UCard variant="outline" :ui="{ body: 'p-0 sm:p-0' }">
             <div :class="$style.headerInner">
               <div :class="$style.nav">
+                <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" :class="$style.back" @click="goToList" />
+                <span :class="$style.divider" aria-hidden="true"></span>
                 <UTooltip :text="`${ontology.name} · 点击返回本体总览`" :content="{ side: 'bottom', align: 'start' }">
                   <button type="button" :class="$style.name" @click="selectTab('overview')">{{ ontology.name }}</button>
                 </UTooltip>

@@ -28,6 +28,7 @@ import {
   removeProperty,
   sanitizeIdentifier,
   suggestLinkNames,
+  structureOf,
   uniqueName,
   validationFailureMessage,
   type GraphStructure,
@@ -135,6 +136,16 @@ describe('命名', () => {
 
   it('建议关系名直接拼两端对象名（照参考），自环也能给出名称', () => {
     expect(suggestLinkNames(fixture(), 'device', 'device')).toEqual({ name: 'device_to_device', displayName: 'device → device' })
+  })
+})
+
+describe('结构兼容', () => {
+  it('缺少哨兵 bindings 时按空数组归一化', () => {
+    const result = structureOf({
+      object_types: [], link_types: [], actions: [], functions: [],
+      sentinels: [{ id: 's', bindings: undefined } as never], mappings: [], link_mappings: [],
+    } as never)
+    expect(result.sentinels[0]?.bindings).toEqual([])
   })
 })
 

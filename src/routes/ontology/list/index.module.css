@@ -161,11 +161,17 @@
   background: var(--bg-panel);
   container-type: inline-size;
   transition: border-color var(--dur-fast) var(--ease-out);
+  cursor: pointer;
 }
 
 /* 悬停只换描边色，不上浮（取舍 1） */
 .card:hover {
   border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--border));
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
 }
 
 /* ?highlight= 命中卡片：与其他资源卡片同一套 2s 淡出 */

@@ -18,7 +18,9 @@ const relatedFunctions = computed(() =>
   props.store.structure.value.functions.filter((item) => item.target_object_type_id === props.objectTypeId && item.function_type !== 'action_validation'),
 )
 const relatedSentinels = computed(() =>
-  props.store.structure.value.sentinels.filter((item) => item.bindings.some((binding) => binding.object_type_id === props.objectTypeId)),
+  props.store.structure.value.sentinels.filter((item) =>
+    (item.bindings ?? []).some((binding) => binding.object_type_id === props.objectTypeId),
+  ),
 )
 
 const SENTINEL_TONE: Record<string, string> = {

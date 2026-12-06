@@ -1000,5 +1000,7 @@ export function objectFunctions(
 
 /** 对象依赖的哨兵：绑定范围里包含该对象的哨兵。 */
 export function objectSentinels(workspace: Pick<StructureWorkspace, 'sentinels'>, objectId: string): StructureSentinel[] {
-  return workspace.sentinels.filter((sentinel) => sentinel.bindings.some((binding) => binding.object_type_id === objectId))
+  return workspace.sentinels.filter((sentinel) =>
+    (sentinel.bindings ?? []).some((binding) => binding.object_type_id === objectId),
+  )
 }

@@ -156,6 +156,11 @@ function goToDetail(item: OntologyListItem) {
   void router.push({ name: 'ontology-detail', params: { id: item.id } })
 }
 
+function onCardKeydown(event: KeyboardEvent, item: OntologyListItem) {
+  if (event.target !== event.currentTarget) return
+  goToDetail(item)
+}
+
 function openCreate() {
   editTarget.value = null
   formOpen.value = true
@@ -368,12 +373,17 @@ async function onImportFile(value: unknown) {
             :key="item.id"
             :data-ontology-id="item.id"
             :class="[$style.card, highlight === String(item.id) && $style.highlighted]"
+            role="link"
+            tabindex="0"
+            :aria-label="`查看本体 ${item.name} 详情`"
+            @click="goToDetail(item)"
+            @keydown.enter.space.prevent="onCardKeydown($event, item)"
           >
             <div :class="$style.cardBody">
               <div :class="$style.cardHead">
                 <span :class="$style.avatar" :data-tone="ontologyIconTone(item.icon)" aria-hidden="true"><UIcon :name="ontologyIcon(item.icon)" /></span>
                 <div :class="$style.cardTitle">
-                  <button type="button" :class="$style.cardName" :title="item.name" @click="goToDetail(item)">{{ item.name }}</button>
+                  <button type="button" :class="$style.cardName" :title="item.name" @click.stop="goToDetail(item)">{{ item.name }}</button>
                   <div :class="$style.badges">
                     <span :class="$style.domainBadge" :title="item.domain || undefined">{{ item.domain || '未设置领域' }}</span>
                     <span v-if="item.current_release_version" :class="$style.versionBadge">{{ item.current_release_version }}</span>
@@ -385,7 +395,7 @@ async function onImportFile(value: unknown) {
                 type="button"
                 :class="[$style.cardDesc, { [$style.placeholder]: !descriptionOf(item) }]"
                 :title="descriptionOf(item) || '暂无描述'"
-                @click="goToDetail(item)"
+                @click.stop="goToDetail(item)"
               >
                 {{ descriptionOf(item) || '暂无描述' }}
               </button>
@@ -397,8 +407,8 @@ async function onImportFile(value: unknown) {
               </dl>
             </div>
             <footer :class="$style.cardFoot">
-              <UButton icon="i-lucide-eye" label="查看" color="neutral" variant="soft" size="xs" :class="$style.footButton" :aria-label="`查看本体 ${item.name} 详情`" @click="goToDetail(item)" />
-              <UButton icon="i-lucide-pencil" label="编辑" color="neutral" variant="soft" size="xs" :class="$style.footButton" :aria-label="`编辑本体 ${item.name}`" @click="openEdit(item)" />
+              <UButton icon="i-lucide-eye" label="查看" color="neutral" variant="soft" size="xs" :class="$style.footButton" :aria-label="`查看本体 ${item.name} 详情`" @click.stop="goToDetail(item)" />
+              <UButton icon="i-lucide-pencil" label="编辑" color="neutral" variant="soft" size="xs" :class="$style.footButton" :aria-label="`编辑本体 ${item.name}`" @click.stop="openEdit(item)" />
               <UTooltip :text="timeTitle(item)">
                 <span :class="$style.time">{{ timeText(item) }}</span>
               </UTooltip>
@@ -411,7 +421,7 @@ async function onImportFile(value: unknown) {
                   square
                   :class="$style.delete"
                   :aria-label="`删除本体 ${item.name}`"
-                  @click="pendingDelete = item"
+                  @click.stop="pendingDelete = item"
                 />
               </UTooltip>
             </footer>
