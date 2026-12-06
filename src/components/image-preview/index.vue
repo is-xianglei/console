@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
-import { ZOOM_STEP, fitTransform, wheelScale, zoomTransform, type ViewTransform } from '../../image-viewport'
+import { MIN_SCALE, ZOOM_STEP, fitTransform, wheelScale, zoomTransform, type ViewTransform } from './viewport'
 
-defineOptions({ name: 'OntologyDocImagePreview' })
+defineOptions({ name: 'ImagePreview' })
 
 const props = defineProps<{
   src: string
@@ -18,6 +18,7 @@ const open = defineModel<boolean>('open', { default: false })
 const viewportRef = ref<HTMLElement | null>(null)
 const view = ref<ViewTransform>({ scale: 1, x: 0, y: 0 })
 const dragging = ref(false)
+const minimumScale = ref(MIN_SCALE)
 /** 用户缩放或拖动过：之后视口尺寸变化不再自动适配，免得打断查看。 */
 let interacted = false
 let drag: { pointerId: number; startX: number; startY: number; originX: number; originY: number } | null = null
@@ -27,7 +28,10 @@ function fit() {
   const el = viewportRef.value
   if (!el) return
   const next = fitTransform({ width: el.clientWidth, height: el.clientHeight }, { width: props.width, height: props.height })
-  if (next) view.value = next
+  if (next) {
+    minimumScale.value = Math.min(MIN_SCALE, next.scale)
+    view.value = next
+  }
 }
 
 function reset() {
@@ -39,8 +43,10 @@ watch(viewportRef, (el) => {
   if (el) reset()
 }, { flush: 'post' })
 
-watch(() => [props.src, props.width, props.height], () => {
-  void nextTick(reset)
+watch(() => [props.src, props.width, props.height, open.value], () => {
+  drag = null
+  dragging.value = false
+  if (open.value) void nextTick(reset)
 })
 
 useResizeObserver(viewportRef, () => {
@@ -56,7 +62,7 @@ function zoomAt(nextScale: number, clientX?: number, clientY?: number) {
     x: clientX == null ? el.clientWidth / 2 : clientX - rect.left,
     y: clientY == null ? el.clientHeight / 2 : clientY - rect.top,
   }
-  view.value = zoomTransform(view.value, nextScale, point)
+  view.value = zoomTransform(view.value, nextScale, point, minimumScale.value)
 }
 
 function onWheel(event: WheelEvent) {
@@ -102,7 +108,15 @@ function onKeyDown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="label" :ui="{ content: $style.content, body: $style.body }">
+  <UModal
+    v-model:open="open"
+    :title="label"
+    description="滚轮缩放，拖动平移；双击或点击适应窗口查看全图。"
+    :ui="{ content: $style.content, body: $style.body }"
+  >
+    <template #close="{ ui }">
+      <UButton icon="i-lucide-x" color="neutral" variant="ghost" square aria-label="关闭预览" :class="ui.close()" />
+    </template>
     <template #body>
       <div
         ref="viewportRef"
@@ -134,7 +148,7 @@ function onKeyDown(event: KeyboardEvent) {
           <UTooltip text="缩小（-）">
             <UButton icon="i-lucide-minus" color="neutral" variant="ghost" size="xs" square aria-label="缩小" @click="zoomAt(view.scale / ZOOM_STEP)" />
           </UTooltip>
-          <span :class="$style.percent">{{ Math.round(view.scale * 100) }}%</span>
+          <span :class="$style.percent">{{ view.scale < 0.01 ? (view.scale * 100).toFixed(2) : Math.round(view.scale * 100) }}%</span>
           <UTooltip text="放大（+）">
             <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="xs" square aria-label="放大" @click="zoomAt(view.scale * ZOOM_STEP)" />
           </UTooltip>
@@ -147,81 +161,4 @@ function onKeyDown(event: KeyboardEvent) {
   </UModal>
 </template>
 
-<style module>
-.content {
-  width: min(1200px, 96vw);
-  max-width: none;
-  height: min(92vh, 900px);
-}
-
-.body {
-  display: flex;
-  min-height: 0;
-  padding: var(--space-md);
-  overflow: hidden;
-  background: var(--bg-surface);
-}
-
-/* 拖动平移、滚轮缩放：触摸手势交给脚本，拖动时不选中文字 */
-.viewport {
-  position: relative;
-  isolation: isolate;
-  min-height: 320px;
-  flex: 1;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: var(--bg-panel);
-  outline: none;
-  cursor: grab;
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-.viewport:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--ui-primary);
-}
-
-.dragging {
-  cursor: grabbing;
-}
-
-.stage {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
-  will-change: transform;
-}
-
-.image {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.toolbar {
-  position: absolute;
-  top: var(--space-sm);
-  right: var(--space-sm);
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-panel);
-  cursor: default;
-}
-
-.percent {
-  width: 44px;
-  color: var(--text-muted);
-  font-family: var(--font-data);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-</style>
+<style module src="./index.module.css"></style>

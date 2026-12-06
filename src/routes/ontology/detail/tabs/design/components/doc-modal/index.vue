@@ -5,7 +5,7 @@ import type { VersionSemanticLayer } from '@/interfaces/ontology/model'
 import { renderMarkdown } from '@/utils'
 import { activeSectionAt, splitMarkdownSections, tocSections } from '../../doc-sections'
 import { DOC_IMAGE_ATTR, decorateDocImages, imageLabel } from '../../doc-images'
-import ImagePreview from '../image-preview/index.vue'
+import ImagePreview from '@/components/image-preview/index.vue'
 
 defineOptions({ name: 'OntologyStructureDocModal' })
 
