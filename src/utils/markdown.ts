@@ -49,6 +49,31 @@ const md: MarkdownIt = new MarkdownIt({
   },
 })
 
+/** 标准 Mermaid 围栏，以及 Agent 偶尔使用的 erDiagram 围栏。 */
+export function mermaidSource(code: string, language: string): string | null {
+  const lang = language.trim().split(/\s+/)[0]?.toLowerCase()
+  if (lang === 'mermaid') return code.trim()
+  if (lang === 'erdiagram') return /^\s*erDiagram\b/.test(code) ? code.trim() : `erDiagram\n${code.trim()}`
+  return null
+}
+
+const defaultFence = md.renderer.rules.fence!
+md.renderer.rules.fence = (tokens, index, options, env, renderer) => {
+  const token = tokens[index]
+  const source = env?.mermaid ? mermaidSource(token.content, token.info) : null
+  const code = defaultFence(tokens, index, options, env, renderer)
+  if (source === null) return code
+  // 这里只生成受控外壳与转义原文；图表加载、流式等待和错误回退交给客户端组件。
+  return `<figure data-mermaid-source="${md.utils.escapeHtml(source)}" data-mermaid-state="source">`
+    + '<button type="button" data-mermaid-preview aria-label="查看大图" aria-haspopup="dialog">'
+    + '<span data-mermaid-svg></span>'
+    + '<span data-mermaid-hint aria-hidden="true"><i class="icon icon-maximize-2"></i>查看大图</span>'
+    + '</button>'
+    + `<div data-mermaid-code>${code}</div>`
+    + '<figcaption data-mermaid-error role="status">图表暂时无法显示，已保留原始代码。</figcaption>'
+    + '</figure>\n'
+}
+
 // 外链统一新窗口打开并加 rel 安全属性
 const defaultLinkOpen =
   md.renderer.rules.link_open ??
@@ -64,7 +89,7 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
  * 把 markdown 文本渲染为 HTML。
  * 流式场景:每次传入当前累积文本即可,markdown-it 对半截语法健壮、不抛错。
  */
-export function renderMarkdown(text: string): string {
+export function renderMarkdown(text: string, options?: { mermaid?: boolean }): string {
   if (!text) return ''
-  return md.render(text)
+  return md.render(text, options)
 }

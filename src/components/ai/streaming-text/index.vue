@@ -7,7 +7,7 @@
  */
 import { usePreferredReducedMotion } from '@vueuse/core'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { renderMarkdown } from '@/utils'
+import MarkdownContent from '@/components/markdown-content/index.vue'
 import { advancePacer, createPacer, initialPacer, retargetPacer, revealedLength } from './pacer'
 
 defineOptions({ name: 'StreamingText' })
@@ -29,7 +29,7 @@ const reducedMotion = usePreferredReducedMotion()
 const replayOnMount = props.streaming && reducedMotion.value !== 'reduce'
 let pacer = initialPacer(props.text.length, replayOnMount)
 let renderedText = replayOnMount ? '' : props.text
-const html = shallowRef(renderMarkdown(renderedText))
+const content = shallowRef(renderedText)
 let lastRenderAt = performance.now()
 
 /* 是否还有已收到但未揭示的字：决定光标常亮还是闪烁 */
@@ -49,7 +49,7 @@ function renderNow() {
   lastRenderAt = performance.now()
   if (next === renderedText) return
   renderedText = next
-  html.value = renderMarkdown(next)
+  content.value = next
 }
 
 /* 节流重渲：距上次不足间隔时排一个定时器，到点渲染当时的最新前缀 */
@@ -128,7 +128,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div :class="$style['streaming-text']">
-    <div class="md" v-html="html"></div>
+    <MarkdownContent :text="content" :defer-diagrams="showCaret" />
     <span v-if="showCaret" :class="[$style.caret, { [$style['caret-steady']]: revealing }]" aria-hidden="true"></span>
   </div>
 </template>
