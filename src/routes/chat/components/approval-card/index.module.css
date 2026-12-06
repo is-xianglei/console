@@ -1,23 +1,192 @@
-/* 审批卡：沿用 UChatTool 的 card 变体，正文只放理由与裁决结果。 */
+/* 审批卡：让风险、调用内容和裁决动作形成清晰的纵向层级。 */
 .card {
   animation: global(entry-appear) 180ms ease-out;
+  container-type: inline-size;
+}
+
+.body {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border-top-color: var(--border-subtle);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+}
+
+.statusLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.statusHint {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.source {
+  margin-top: -2px;
 }
 
 .reason {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sectionLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.sectionLabel :global(svg) {
+  width: 15px;
+  height: 15px;
+  color: var(--text-muted);
+}
+
+.sectionMeta {
+  padding: 2px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-family: var(--font-code);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+
+.command,
+.json {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--bg-deep);
+  color: var(--text-secondary);
+  font-family: var(--font-code);
+  font-size: var(--fs-sm);
   line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.command {
+  max-height: 104px;
+  padding: 10px 12px;
+  color: var(--text-primary);
+}
+
+.json {
+  max-height: 220px;
+  padding: 10px 12px;
 }
 
 .resolved {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 8px 0 0;
+  margin: 0;
   color: var(--status-success);
   font-size: var(--fs-sm);
 }
+
 .resolved[data-denied] {
   color: var(--status-error);
+}
+
+.footer {
+  display: block;
+  min-height: 0;
+  padding: 10px 16px;
+  border-top-color: var(--border-subtle);
+  background: var(--bg-panel);
+}
+
+.actionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+
+.actionHint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.actionHint :global(svg) {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+@container (max-width: 680px) {
+  .actionRow {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .stack {
+    padding-inline: 12px;
+  }
+
+  .footer {
+    padding-inline: 12px;
+  }
+
+  .actions :global(button) {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
 }

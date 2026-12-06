@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, useId } from 'vue'
+import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
 import { useToast } from '@nuxt/ui/composables'
 import type {
   EnterPlanModeResolutionRequest,
@@ -10,7 +10,7 @@ import type {
 } from '@/interfaces/console/api'
 import type { InteractionQuestion, InteractionStatus, SseInteraction } from '@/interfaces/console/model'
 import { useConsoleStore } from '@/stores/console'
-import { toolCardFields } from '@/utils/sse-reducer'
+import { mcpToolRef } from '@/utils/mcp-tool'
 import McpSourceBadge from '../mcp-source-badge/index.vue'
 
 defineOptions({ name: 'InteractionCard' })
@@ -31,6 +31,9 @@ const inputError = ref('')
 const questionsSubmitAttempted = ref(false)
 const activeQuestion = ref('0')
 const questionFormId = `interaction-answers-${useId()}`
+const cardId = `interaction-${useId()}`
+const commandLabelId = `${cardId}-command-label`
+const inputLabelId = `${cardId}-input-label`
 interface QuestionTab {
   label: string
   value: string
@@ -55,6 +58,14 @@ const toolInputJson = ref(
 )
 
 const pending = computed(() => props.status === 'pending')
+const open = ref(pending.value)
+watch(
+  () => props.status,
+  (status) => {
+    open.value = status === 'pending'
+  },
+  { immediate: true },
+)
 const title = computed(() => {
   switch (props.interaction.kind) {
     case 'tool_approval': return '工具调用审批'
@@ -74,11 +85,28 @@ const icon = computed(() => {
   }
 })
 const suffix = computed(() => props.interaction.kind === 'user_question' ? undefined : props.interaction.kind)
-/** MCP 工具去掉 mcp__{server_key}__ 前缀，来源单独用徽标标出。 */
-const toolSignature = computed(() => {
-  if (props.interaction.kind !== 'tool_approval') return { fn: '' }
+const toolName = computed(() => {
+  if (props.interaction.kind !== 'tool_approval') return ''
   const tool = props.interaction.request_payload.tool
-  return toolCardFields(tool.name, tool.input, tool.source)
+  return mcpToolRef(tool.name, tool.source)?.toolName ?? tool.name
+})
+const toolServer = computed(() => {
+  if (props.interaction.kind !== 'tool_approval') return undefined
+  const tool = props.interaction.request_payload.tool
+  return mcpToolRef(tool.name, tool.source)?.serverKey
+})
+const toolCommand = computed(() => {
+  if (props.interaction.kind !== 'tool_approval') return ''
+  const input = props.interaction.request_payload.tool.input
+  const args = Object.entries(input)
+    .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
+    .join(', ')
+  return `${toolName.value}(${args})`
+})
+const toolInputEditable = computed(() => props.interaction.kind === 'tool_approval' && props.interaction.request_payload.can_update_input)
+const toolStatusHint = computed(() => {
+  if (pending.value) return '执行前需要你的明确授权'
+  return props.status === 'cancelled' ? '这次工具调用已取消' : '这次工具调用已完成裁决'
 })
 
 function submit(payload: InteractionResolutionRequest, label: string) {
@@ -192,25 +220,48 @@ async function onCancelRun() {
 <template>
   <UChatTool
     :text="title"
-    :suffix="suffix"
+    :suffix="interaction.kind === 'tool_approval' ? toolName : suffix"
     :icon="icon"
     :error="status === 'cancelled'"
     variant="card"
     chevron="leading"
-    :default-open="pending"
+    :open="open"
     :class="$style.card"
-    :ui="interaction.kind === 'user_question' ? { body: $style.questionBody, actions: $style.questionFooter } : undefined"
+    @update:open="open = $event"
+    :ui="interaction.kind === 'user_question'
+      ? { body: $style.questionBody, actions: $style.questionFooter }
+      : interaction.kind === 'tool_approval'
+        ? { body: $style.approvalBody, actions: $style.approvalFooter }
+        : undefined"
   >
     <template #default>
       <div v-if="interaction.kind === 'tool_approval'" :class="$style.stack">
-        <div :class="$style.signatureRow">
-          <McpSourceBadge v-if="toolSignature.mcp" :server-key="toolSignature.mcp" />
-          <code :class="$style.signature">{{ toolSignature.fn }}</code>
+        <div :class="$style.statusLine">
+          <UBadge v-if="pending" color="warning" variant="subtle" icon="i-lucide-shield-alert">需要确认</UBadge>
+          <UBadge v-else-if="status === 'cancelled'" color="neutral" variant="subtle" icon="i-lucide-circle-x">已取消</UBadge>
+          <UBadge v-else color="success" variant="subtle" icon="i-lucide-circle-check">已处理</UBadge>
+          <span :class="$style.statusHint">{{ toolStatusHint }}</span>
         </div>
-        <p :class="$style.text">{{ interaction.request_payload.reason }}</p>
-        <UFormField v-if="interaction.request_payload.can_update_input" label="调用参数 JSON">
-          <UTextarea v-model="toolInputJson" :class="$style.code" autoresize :maxrows="10" />
-        </UFormField>
+        <div v-if="toolServer" :class="$style.source">
+          <McpSourceBadge :server-key="toolServer" />
+        </div>
+        <p :class="$style.text">{{ interaction.request_payload.reason || '该工具调用可能修改工作区或访问外部资源。' }}</p>
+        <section :class="$style.section" :aria-labelledby="commandLabelId">
+          <div :id="commandLabelId" :class="$style.sectionLabel">
+            <UIcon name="i-lucide-terminal" aria-hidden="true" />
+            <span>即将执行</span>
+          </div>
+          <pre :class="$style.command"><code>{{ toolCommand }}</code></pre>
+        </section>
+        <section :class="$style.section" :aria-labelledby="inputLabelId">
+          <div :id="inputLabelId" :class="$style.sectionLabel">
+            <UIcon name="i-lucide-braces" aria-hidden="true" />
+            <span>调用参数</span>
+            <span :class="$style.sectionMeta">JSON</span>
+          </div>
+          <UTextarea v-if="toolInputEditable" v-model="toolInputJson" :class="$style.code" autoresize :maxrows="10" aria-label="调用参数 JSON" />
+          <pre v-else :class="$style.json"><code>{{ toolInputJson }}</code></pre>
+        </section>
         <UAlert v-if="inputError" color="error" variant="subtle" :description="inputError" />
       </div>
 
@@ -313,9 +364,18 @@ async function onCancelRun() {
 
     <template v-if="pending" #actions>
       <template v-if="interaction.kind === 'tool_approval'">
-        <UButton size="xs" icon="i-lucide-check" label="允许一次" :loading="state.busy" @click="onToolDecision('allow_once')" />
-        <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-check-check" label="始终允许" :disabled="state.busy" @click="onToolDecision('always_allow')" />
-        <UButton size="xs" color="error" variant="outline" icon="i-lucide-x" label="拒绝" :disabled="state.busy" @click="onToolDecision('deny')" />
+        <div :class="$style.actionRow">
+          <div :class="$style.actionHint">
+            <UIcon name="i-lucide-lock-keyhole" aria-hidden="true" />
+            <span>确认后才会执行此调用</span>
+          </div>
+          <div :class="$style.actions" role="group" aria-label="工具调用审批操作">
+            <UButton size="sm" icon="i-lucide-check" label="允许一次" :loading="state.busy" @click="onToolDecision('allow_once')" />
+            <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-check-check" label="始终允许" :disabled="state.busy" @click="onToolDecision('always_allow')" />
+            <UButton size="sm" color="error" variant="outline" icon="i-lucide-x" label="拒绝" :disabled="state.busy" @click="onToolDecision('deny')" />
+            <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-circle-stop" label="取消本次运行" :disabled="state.busy" @click="onCancelRun" />
+          </div>
+        </div>
       </template>
       <template v-else-if="interaction.kind === 'enter_plan_mode' || interaction.kind === 'exit_plan_mode'">
         <UButton size="xs" icon="i-lucide-check" :label="interaction.kind === 'enter_plan_mode' ? '进入规划模式' : '批准执行'" :loading="state.busy" @click="onPlanDecision('approve')" />
@@ -327,7 +387,7 @@ async function onCancelRun() {
         <UButton type="button" size="xs" color="neutral" variant="outline" label="暂不回答" :disabled="state.busy" @click="onQuestionCancel" />
         <UButton type="submit" :form="questionFormId" size="xs" icon="i-lucide-send" label="提交回答" :loading="state.busy" />
       </template>
-      <UButton v-if="interaction.kind !== 'user_question'" size="xs" color="neutral" variant="ghost" icon="i-lucide-circle-stop" label="取消本次运行" :disabled="state.busy" @click="onCancelRun" />
+      <UButton v-if="interaction.kind !== 'user_question' && interaction.kind !== 'tool_approval'" size="xs" color="neutral" variant="ghost" icon="i-lucide-circle-stop" label="取消本次运行" :disabled="state.busy" @click="onCancelRun" />
     </template>
   </UChatTool>
 </template>

@@ -18,6 +18,21 @@
   background: var(--bg-panel);
 }
 
+.approvalBody {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border-top-color: var(--border-subtle);
+}
+
+.approvalFooter {
+  display: block;
+  min-height: 0;
+  padding: 10px 16px;
+  border-top-color: var(--border-subtle);
+  background: var(--bg-panel);
+}
+
 .questionForm {
   display: flex;
   flex-direction: column;
@@ -165,11 +180,92 @@
   min-width: 0;
 }
 
+.approvalBody .stack {
+  gap: 12px;
+  padding: 14px 16px 16px;
+}
+
+.statusLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.statusHint {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.source {
+  margin-top: -2px;
+}
+
 .text {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--fs-sm);
   line-height: 1.55;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sectionLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.sectionLabel :global(svg) {
+  width: 15px;
+  height: 15px;
+  color: var(--text-muted);
+}
+
+.sectionMeta {
+  padding: 2px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-family: var(--font-code);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+}
+
+.command,
+.json {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--bg-deep);
+  color: var(--text-secondary);
+  font-family: var(--font-code);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.command {
+  max-height: 104px;
+  padding: 10px 12px;
+  color: var(--text-primary);
+}
+
+.json {
+  max-height: 220px;
+  padding: 10px 12px;
 }
 
 .signatureRow {
@@ -187,8 +283,71 @@
 }
 
 .code :global(textarea) {
+  width: 100%;
+  max-height: 220px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-color: var(--border-subtle);
+  background: var(--bg-deep);
   font-family: var(--font-data);
   font-size: var(--fs-sm);
+}
+
+.actionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+
+.actionHint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.actionHint :global(svg) {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 680px) {
+  .actionRow {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .approvalBody .stack,
+  .approvalFooter {
+    padding-inline: 12px;
+  }
+
+  .actions :global(button) {
+    flex: 1 1 auto;
+  }
 }
 
 .planMeta {
