@@ -119,13 +119,13 @@ describe('数据集', () => {
   })
 
   it('在线编辑版本冲突与删除被引用：抛 ApiError，带后端文案与 details', async () => {
-    responder = () => envelope(null, 409, { code: 'conflict', message: '数据已更新到 v4（你正在编辑的是 v3），请刷新后重新修改', details: { current_version_no: 4 } })
+    responder = () => envelope(null, 409, { error_code: 'conflict', message: '数据已更新到 v4（你正在编辑的是 v3），请刷新后重新修改', details: { current_version_no: 4 } })
     await expect(editRows(7, { base_version_no: 3, updates: [], inserts: [{ values: {} }], deletes: [] })).rejects.toMatchObject({
       status: 409,
       message: '数据已更新到 v4（你正在编辑的是 v3），请刷新后重新修改',
       details: { current_version_no: 4 },
     })
-    responder = () => envelope(null, 409, { code: 'conflict', message: '被引用', details: { consumers: [{ id: 1, name: 'p', status: 'draft' }], mappings: [] } })
+    responder = () => envelope(null, 409, { error_code: 'conflict', message: '被引用', details: { consumers: [{ id: 1, name: 'p', status: 'draft' }], mappings: [] } })
     const error = await deleteDataset(7).catch((reason: unknown) => reason)
     expect(error).toBeInstanceOf(ApiError)
     expect((error as ApiError).details.consumers).toHaveLength(1)
@@ -196,7 +196,7 @@ describe('成品数据集', () => {
     expect(lastCall()).toMatchObject({ url: '/api/curated/7', method: 'DELETE' })
 
     responder = () => envelope(null, 409, {
-      code: 'in_use',
+      error_code: 'in_use',
       message: '该数据集被 1 条流水线、0 个本体映射引用，请先解除依赖后再删除。',
       details: { pipelines: [{ id: 3, name: '清洗', status: 'published', domain: '通用' }], mappings: [] },
     })
@@ -218,7 +218,7 @@ describe('迁移到人工数据集', () => {
   })
 
   it('没有已批准版本时抛后端文案', async () => {
-    responder = () => envelope(null, 409, { code: 'conflict', message: '该成品数据集尚无已审核通过的版本，不能迁移' })
+    responder = () => envelope(null, 409, { error_code: 'conflict', message: '该成品数据集尚无已审核通过的版本，不能迁移' })
     await expect(startMigration(7)).rejects.toMatchObject({ status: 409, message: '该成品数据集尚无已审核通过的版本，不能迁移' })
   })
 })
@@ -258,7 +258,7 @@ describe('公开分享', () => {
   })
 
   it('提交修改带 JSON 头；失败时抛后端文案，无文案时给兜底', async () => {
-    responder = () => envelope(null, 409, { code: 'conflict', message: '已有一份修改正在审批，请等待审批完成后再提交' })
+    responder = () => envelope(null, 409, { error_code: 'conflict', message: '已有一份修改正在审批，请等待审批完成后再提交' })
     const edits = { base_version_no: 1, updates: [], inserts: [{ values: { id: '1' } }], deletes: [] }
     await expect(submitPublicChanges('tk', edits)).rejects.toMatchObject({ status: 409, message: '已有一份修改正在审批，请等待审批完成后再提交' })
     expect(lastCall()).toMatchObject({ url: '/api/public/manual-datasets/tk/changes', method: 'POST', body: edits })
@@ -338,7 +338,7 @@ describe('requestUpload', () => {
 
   it('业务错误抛 ApiError，非 JSON 保留状态码，网络错误 status 0', async () => {
     const failed = requestUpload('/x', new FormData())
-    FakeXhr.last!.finish(503, { data: null, error: { code: 'task_queue_unavailable', message: '后台任务通道不可用' }, request_id: 'r' })
+    FakeXhr.last!.finish(503, { data: null, error: { error_code: 'task_queue_unavailable', message: '后台任务通道不可用' }, request_id: 'r' })
     await expect(failed).rejects.toMatchObject({ status: 503, code: 'task_queue_unavailable', message: '后台任务通道不可用' })
 
     const html = requestUpload('/x', new FormData())

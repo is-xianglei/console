@@ -68,7 +68,7 @@ describe('authRequest 错误解析', () => {
   it('统一 error envelope 中的 message/code/details 优先于旧顶层格式', async () => {
     stubFetch(() => makeResponse({
       data: null,
-      error: { code: 'BAD_CREDENTIALS', message: '用户名或密码错误', details: { field: 'password' } },
+      error: { error_code: 'BAD_CREDENTIALS', message: '用户名或密码错误', details: { field: 'password' } },
       request_id: 'req-auth-1',
     }, 401))
 
@@ -107,7 +107,7 @@ describe('authRequest 错误解析', () => {
 
 describe('request 信封解析', () => {
   it('JSON 信封 error 非空时抛 ApiError(message/code)', async () => {
-    stubFetch(() => makeResponse({ data: null, error: { code: 'E_AGENT', message: '智能体不存在' } }, 404))
+    stubFetch(() => makeResponse({ data: null, error: { error_code: 'E_AGENT', message: '智能体不存在' } }, 404))
     await expect(request('/agents/99')).rejects.toMatchObject({
       message: '智能体不存在',
       code: 'E_AGENT',
@@ -203,7 +203,7 @@ describe('requestBlob', () => {
   it('失败时解析统一 error envelope', async () => {
     stubFetch(() => makeResponse({
       data: null,
-      error: { code: 'EXPORT_FAILED', message: '导出失败', details: { skill_id: 1 } },
+      error: { error_code: 'EXPORT_FAILED', message: '导出失败', details: { skill_id: 1 } },
       request_id: 'req-2',
     }, 500))
 

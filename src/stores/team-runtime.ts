@@ -193,7 +193,7 @@ export const useTeamRuntimeStore = defineStore('team-runtime', () => {
 
   /**
    * 订阅一次激活：快照先重置面板再重放，增量用现有 reducer 写进该成员的面板。
-   * 帧按 sequence 去重；续跑（run_resumed）时按水位丢掉已显示的半截内容。
+   * 帧按 sequence 去重；续跑（run_resumed）时根据落库水位丢弃未提交的部分内容。
    * 新激活开始时面板换成新激活的输出；读到 run_end 后刷新成员和消息。
    */
   function subscribeActivation(activationId: string, memberName: string) {
@@ -243,7 +243,11 @@ export const useTeamRuntimeStore = defineStore('team-runtime', () => {
         return
       }
       if (event.type === 'run_resumed') {
-        reducer.fold(cursor.runStartedAt ?? event.sequence ?? 0, event.watermark ?? 0, event.sub_run_watermarks ?? {})
+        reducer.fold(
+          cursor.runStartedAt ?? event.sequence ?? 0,
+          event.watermark ?? 0,
+          event.sub_run_watermarks ?? {},
+        )
         return
       }
       reducer.handle(event)

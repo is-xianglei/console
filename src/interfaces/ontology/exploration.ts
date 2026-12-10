@@ -12,6 +12,7 @@ export type CanvasKind =
 export interface CanvasAttribute {
   id?: number
   name: string
+  display_name?: string | null
   type_hint?: string
   required?: boolean
   enum?: string[]

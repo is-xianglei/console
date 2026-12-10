@@ -165,6 +165,9 @@ function applyView(view: View) {
 }
 
 const api: NetworkCanvasApi = {
+  get zoom() {
+    return zoom.value
+  },
   zoomBy(factor) {
     const chart = chartInstance()
     const layout = arranged.value

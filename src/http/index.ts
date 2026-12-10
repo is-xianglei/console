@@ -222,10 +222,10 @@ export function errorFromBody(body: unknown, status: number): ApiError {
   )
 }
 
-/** 把统一外壳的 error 转成 ApiError;后端运行时不返回 code,缺省记为 HTTP_ERROR。 */
+/** 把统一外壳的 error 转成 ApiError;业务错误带 error_code,没有错误码时缺省记为 HTTP_ERROR。 */
 function envelopeError(body: Record<string, unknown>, status: number): ApiError {
   const error = isRecord(body.error) ? body.error : {}
-  const code = typeof error.code === 'string' && error.code ? error.code : 'HTTP_ERROR'
+  const code = typeof error.error_code === 'string' && error.error_code ? error.error_code : 'HTTP_ERROR'
   const msg = typeof error.message === 'string' && error.message ? error.message : `HTTP ${status}`
   const details = isRecord(error.details) ? error.details : {}
   return new ApiError(msg, code, status, details)

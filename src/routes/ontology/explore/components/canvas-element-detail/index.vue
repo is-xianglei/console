@@ -94,12 +94,24 @@ onMounted(() => heading.value?.focus({ preventScroll: true }))
 
           <section v-if="attributes.length || kind === 'objects'" :class="$style.section">
             <h4><UIcon name="i-lucide-rows-3" />属性结构 <span>{{ attributes.length }}</span></h4>
-            <div v-if="attributes.length" :class="$style.tableWrap" tabindex="0" aria-label="属性结构表格">
+            <div v-if="attributes.length" :class="$style.tableWrap" tabindex="0" role="region" aria-label="属性结构表格">
               <table>
                 <thead><tr><th scope="col">字段</th><th scope="col">类型</th><th scope="col">业务约束</th></tr></thead>
                 <tbody>
                   <tr v-for="attribute in attributes" :key="attribute.id ?? attribute.name" :class="attribute.name === element.key_attribute && $style.keyRow">
-                    <td><div :class="$style.attributeName"><UIcon v-if="attribute.name === element.key_attribute" name="i-lucide-key-round" :class="$style.keyIcon" /><code>{{ attribute.name }}</code><span v-if="attribute.required" :class="$style.required">必填</span></div></td>
+                    <th scope="row">
+                      <div :class="$style.attributeName">
+                        <UIcon v-if="attribute.name === element.key_attribute" name="i-lucide-key-round" :class="$style.keyIcon" aria-hidden="true" />
+                        <span v-if="attribute.display_name && attribute.display_name !== attribute.name" :class="$style.attributeLabel">
+                          {{ attribute.display_name }}
+                        </span>
+                        <code v-else>{{ attribute.name }}</code>
+                        <span v-if="attribute.required" :class="$style.required">必填</span>
+                      </div>
+                      <code v-if="attribute.display_name && attribute.display_name !== attribute.name" :class="$style.technicalName">
+                        {{ attribute.name }}
+                      </code>
+                    </th>
                     <td><span :class="$style.typeBadge"><UIcon name="i-lucide-type" />{{ attribute.type_hint || '未定义' }}</span></td>
                     <td :class="$style.constraint">{{ constraints(attribute) }}</td>
                   </tr>

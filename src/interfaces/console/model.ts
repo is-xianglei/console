@@ -67,10 +67,7 @@ export interface SessionMessageResponse {
   branch?: string | null
   token_estimate: number
   created_at: string
-  /**
-   * 这条消息在所属回合事件流里对应的位置（落库水位）。回合起始的 user 消息为 null；
-   * 注入发言等于它的 input_claimed 的 sequence，tool 消息等于它的 tool_result 的 sequence。
-   */
+  /** 这条消息写入时所属回合事件流已折叠到的位置。 */
   stream_offset?: number | null
   /** 所属回合此刻是否正在执行（按执行租约现算）；为 true 的回合以订阅快照为准。 */
   in_flight?: boolean
@@ -234,6 +231,8 @@ interface SseInteractionBase {
   request_id: string
   suspension_id: string
   schema_version: number
+  /** 与对应 tool_use 帧的调用 ID 一致，用于更新工具卡状态。 */
+  tool_use_id?: string | null
 }
 
 /** SSE 中需要用户处理的通用交互请求。 */
@@ -290,7 +289,7 @@ export interface SseEvent {
     | 'run_switched'
     | 'stream_error'
     | string
-  /** 回合内的位置：每个回合从 1 编号、按块预留、跳号正常；run_snapshot 可能为 0；跟随方合成帧没有。 */
+  /** 回合内的位置：每个回合从 1 编号、按块预留、跳号正常；run_snapshot 可能为 0。 */
   sequence?: number
   session_id?: number
   /** 执行边界与跟随方合成帧携带；主线与子运行事件不带，当前回合要从边界帧记住。 */
@@ -303,9 +302,9 @@ export interface SseEvent {
   cancelled?: boolean
   /** run_resumed：该回合的第几次执行。 */
   attempt?: number
-  /** run_resumed：落库水位。 */
+  /** run_resumed：主线落库水位。 */
   watermark?: number
-  /** run_resumed：Workflow 回合按子运行给出的水位，键是 sub_run_id，覆盖 watermark；主 Agent 回合不带。 */
+  /** Workflow 续跑时各子运行的落库水位，键为 sub_run_id。 */
   sub_run_watermarks?: Record<string, number>
   /** input_queued、run_switched：本次发言。 */
   input_id?: number
@@ -477,7 +476,15 @@ export type CliTag =
 export type StreamEvent =
   | { kind: 'think'; text: string; done: boolean; seconds?: number }
   | { kind: 'answer'; text: string; streaming: boolean }
-  | { kind: 'tool'; fn: string; body: string; done: boolean; is_error?: boolean; mcp?: string }
+  | {
+      kind: 'tool'
+      fn: string
+      body: string
+      done: boolean
+      is_error?: boolean
+      mcp?: string
+      interactionKind?: InteractionKind
+    }
 
 /** 控制台右栏中的子代理（一次子运行）。 */
 export interface SubAgent {
@@ -518,9 +525,18 @@ export type ChatBlock =
   | { kind: 'think'; text: string; done: boolean; seconds?: number }
   /**
    * mcp：来自 MCP server 时为 server_key，fn 里的工具名已去掉 mcp__ 前缀。
-   * toolId：历史消息里的 tool_use.id；截断快照只带在途结果时据此回填到已落库的工具卡。
+   * toolId：对应的 tool_use.id；审批续流和截断快照需要据此把结果回填到原工具卡。
    */
-  | { kind: 'tool'; tag: CliTag; fn: string; body: string; done: boolean; mcp?: string; toolId?: string }
+  | {
+      kind: 'tool'
+      tag: CliTag
+      fn: string
+      body: string
+      done: boolean
+      mcp?: string
+      toolId?: string
+      interactionKind?: InteractionKind
+    }
   | { kind: 'answer'; text: string; streaming: boolean }
   /** 本回合不可用的 MCP server（未授权、超时、连不上），放在这一轮回复的最上面。 */
   | { kind: 'sources'; faults: ToolSourceFault[] }

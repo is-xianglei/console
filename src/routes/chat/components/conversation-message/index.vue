@@ -77,6 +77,7 @@ const retryActions = computed(() => props.message.retryable
             :fn="block.fn"
             :body="block.body"
             :done="block.done"
+            :interaction-kind="block.interactionKind"
             :mcp="block.mcp"
           />
           <ToolSourcesNotice v-else-if="block.kind === 'sources'" :faults="block.faults" />

@@ -59,8 +59,7 @@ const session = {
 
 function message(overrides: Partial<SessionMessageResponse>): SessionMessageResponse {
   return {
-    id: 1, session_id: 101, turn_id: 'a1', role: 'user', content: '', token_estimate: 12, created_at: created,
-    stream_offset: null, in_flight: false, input_ids: [], ...overrides,
+    id: 1, session_id: 101, turn_id: 'a1', role: 'user', content: '', token_estimate: 12, created_at: created, in_flight: false, input_ids: [], ...overrides,
   }
 }
 
@@ -74,11 +73,11 @@ function lastSend(): SseHandlers {
   return vi.mocked(sendMessage).mock.calls.at(-1)![1]
 }
 
-function textBlock(index: number, sequence: number, text: string): SseEvent[] {
+function textBlock(index: number, text: string): SseEvent[] {
   return [
-    { type: 'block_start', session_id: 101, sequence, block: { index, block_type: 'text' } },
-    { type: 'text_delta', session_id: 101, sequence: sequence + 1, block: { index }, text },
-    { type: 'block_stop', session_id: 101, sequence: sequence + 2, block: { index } },
+    { type: 'block_start', session_id: 101, block: { index, block_type: 'text' } },
+    { type: 'text_delta', session_id: 101, block: { index }, text },
+    { type: 'block_stop', session_id: 101, block: { index } },
   ]
 }
 
@@ -102,7 +101,9 @@ function timeline(store: ReturnType<typeof useConsoleStore>): string[] {
 
 /** 打开会话 101 并跟上 active-turn 给出的回合。 */
 async function openSession(active: { turn_id: string; status: string; executing: boolean } | null) {
-  vi.mocked(getActiveTurn).mockResolvedValue(active ? { ...active, last_event_offset: 0 } : null)
+  vi.mocked(getActiveTurn).mockResolvedValue(
+    active ? { ...active, last_event_offset: 0 } : null,
+  )
   const store = useConsoleStore()
   expect(await store.reloadConsole()).toBe(true)
   if (active) await vi.waitFor(() => expect(subscribeTurn).toHaveBeenCalled())
@@ -129,8 +130,8 @@ describe('运行中发言', () => {
     const abortFollow = vi.fn()
     vi.mocked(subscribeTurn).mockReturnValue(abortFollow)
     emit(lastSubscription(), [
-      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', last_offset: 3, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 3 },
-      ...textBlock(0, 4, '我先查一下。'),
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
+      ...textBlock(0, '我先查一下。'),
     ])
     expect(store.state.busy).toBe(true)
 
@@ -142,21 +143,21 @@ describe('运行中发言', () => {
     emit(handlers, [
       { type: 'input_queued', session_id: 101, turn_id: 'a1', input_id: 7 },
       { type: 'run_snapshot', turn_id: 'a1', state: {
-        status: 'running', last_offset: 6,
-        main: { segment: 1, in_turn: true, blocks: [{ index: 0, kind: 'text', text: '我先查一下。', closed: true, sequence: 4 }] },
-      }, sequence: 6 },
+        status: 'running',
+        main: { segment: 1, in_turn: true, blocks: [{ index: 0, kind: 'text', text: '我先查一下。', closed: true}] },
+      }},
     ])
     expect(timeline(store)).toEqual(['用户:北京天气怎么样', '回复:我先查一下。', '排队:那上海呢'])
 
     emit(handlers, [
-      { type: 'input_claimed', data: { session_id: 101, turn_id: 'a1', message_id: 502, input_ids: [7] }, sequence: 71 },
-      ...textBlock(1, 72, '上海也是晴。'),
+      { type: 'input_claimed', sequence: 4, data: { session_id: 101, turn_id: 'a1', message_id: 502, input_ids: [7] }},
+      ...textBlock(1, '上海也是晴。'),
     ])
     expect(timeline(store)).toEqual(['用户:北京天气怎么样', '回复:我先查一下。', '用户:那上海呢', '回复:上海也是晴。'])
-    expect(store.state.messages[2]).toMatchObject({ messageId: 502, inputIds: [7], streamOffset: 71, turnId: 'a1' })
+    expect(store.state.messages[2]).toMatchObject({ messageId: 502, inputIds: [7], turnId: 'a1' })
 
     vi.mocked(getSessionMessageList).mockResolvedValue([])
-    handlers.onEvent({ type: 'run_end', turn_id: 'a1', status: 'completed', sequence: 90 })
+    handlers.onEvent({ type: 'run_end', turn_id: 'a1', status: 'completed'})
     expect(store.state.busy).toBe(false)
     expect(store.hasOpenTurn()).toBe(false)
   })
@@ -164,8 +165,8 @@ describe('运行中发言', () => {
   it('越过最后一个轮次边界：run_end 后紧跟 run_switched，由后继回合回答', async () => {
     const store = await openSession({ turn_id: 'a1', status: 'running', executing: true })
     emit(lastSubscription(), [
-      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', last_offset: 3, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 3 },
-      ...textBlock(0, 4, '北京今天晴。'),
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
+      ...textBlock(0, '北京今天晴。'),
     ])
     store.dispatch('那上海呢')
     const handlers = lastSend()
@@ -173,29 +174,29 @@ describe('运行中发言', () => {
     emit(handlers, [
       { type: 'input_queued', session_id: 101, turn_id: 'a1', input_id: 7 },
       { type: 'run_snapshot', turn_id: 'a1', state: {
-        status: 'running', last_offset: 4,
-        main: { segment: 1, in_turn: true, blocks: [{ index: 0, kind: 'text', text: '北京今天晴。', closed: true, sequence: 4 }] },
-      }, sequence: 4 },
-      { type: 'turn_end', session_id: 101, sequence: 5, stop_reason: 'end_turn' },
-      { type: 'run_end', turn_id: 'a1', status: 'completed', sequence: 65 },
+        status: 'running',
+        main: { segment: 1, in_turn: true, blocks: [{ index: 0, kind: 'text', text: '北京今天晴。', closed: true}] },
+      }},
+      { type: 'turn_end', session_id: 101, stop_reason: 'end_turn' },
+      { type: 'run_end', turn_id: 'a1', status: 'completed'},
     ])
     expect(timeline(store)).toEqual(['用户:北京天气怎么样', '回复:北京今天晴。', '排队:那上海呢'])
 
     emit(handlers, [
       { type: 'run_switched', session_id: 101, turn_id: 'b2', input_id: 7, previous_turn_id: 'a1' },
-      { type: 'run_snapshot', turn_id: 'b2', state: { turn_id: null, session_id: null, status: null, cancelled: false, execution_start_offset: 0, run_end: null, last_offset: 0, truncated: false, session: null, tasks: null, interaction: null, workflow: [], errors: [], main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 0 },
-      { type: 'run_started', turn_id: 'b2', session_id: 101, sequence: 1 },
-      { type: 'session_ready', data: { session_id: 101, title: '团队', status: 'running' }, sequence: 2 },
-      { type: 'task_snapshot', data: { session_id: 101, tasks: [], reason: 'baseline' }, sequence: 3 },
-      { type: 'turn_start', session_id: 101, sequence: 4 },
-      ...textBlock(0, 5, '上海也是晴。'),
+      { type: 'run_snapshot', turn_id: 'b2', state: { turn_id: null, session_id: null, status: null, cancelled: false, run_end: null, session: null, tasks: null, interaction: null, workflow: [], errors: [], main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
+      { type: 'run_started', turn_id: 'b2', session_id: 101},
+      { type: 'session_ready', data: { session_id: 101, title: '团队', status: 'running' }},
+      { type: 'task_snapshot', data: { session_id: 101, tasks: [], reason: 'baseline' }},
+      { type: 'turn_start', session_id: 101},
+      ...textBlock(0, '上海也是晴。'),
     ])
     expect(store.state.activeTurnId).toBe('b2')
     expect(store.state.busy).toBe(true)
     expect(timeline(store)).toEqual(['用户:北京天气怎么样', '回复:北京今天晴。', '用户:那上海呢', '回复:上海也是晴。'])
     expect(store.state.messages[2]?.turnId).toBe('b2')
 
-    handlers.onEvent({ type: 'run_end', turn_id: 'b2', status: 'completed', sequence: 65 })
+    handlers.onEvent({ type: 'run_end', turn_id: 'b2', status: 'completed'})
     expect(store.state.busy).toBe(false)
   })
 
@@ -206,8 +207,8 @@ describe('运行中发言', () => {
       request_payload: { message: '进入规划模式？' },
     }
     emit(lastSubscription(), [
-      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'awaiting_interaction', last_offset: 9, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [], interaction }, sequence: 9 },
-      { type: 'run_end', turn_id: 'a1', status: 'awaiting_interaction', sequence: 10 },
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'awaiting_interaction', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [], interaction }},
+      { type: 'run_end', turn_id: 'a1', status: 'awaiting_interaction'},
     ])
     expect(store.state.busy).toBe(false)
     expect(store.hasOpenTurn()).toBe(true)
@@ -215,17 +216,17 @@ describe('运行中发言', () => {
     vi.mocked(getSessionPendingInputList).mockResolvedValue([
       { input_id: 7, client_input_id: 'c-7', session_id: 101, turn_id: 'a1', content: '顺便把 dist 也删了', created_at: created },
     ])
-    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'a1', status: 'awaiting_interaction', executing: false, last_event_offset: 10 })
+    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'a1', status: 'awaiting_interaction', executing: false, last_event_offset: 0})
     vi.mocked(getPendingInteraction).mockResolvedValue({
       suspension: { id: 'sus-1', session_id: 101, turn_id: 'a1', status: 'pending', version: 1, resolved_at: null, created_at: created, updated_at: created },
-      requests: [{ id: 'req-1', suspension_id: 'sus-1', session_id: 101, turn_id: 'a1', tool_call_id: null, tool_use_id: null, schema_version: 1, sequence: 9, status: 'pending', request_payload: interaction.request_payload, response_payload: null, responded_by: null, responded_at: null, created_at: created, updated_at: created, kind: 'enter_plan_mode' }],
+      requests: [{ id: 'req-1', suspension_id: 'sus-1', session_id: 101, turn_id: 'a1', tool_call_id: null, tool_use_id: null, schema_version: 1, sequence: 1, status: 'pending', request_payload: interaction.request_payload, response_payload: null, responded_by: null, responded_at: null, created_at: created, updated_at: created, kind: 'enter_plan_mode' }],
     })
     expect(store.dispatch('顺便把 dist 也删了')).toBe(true)
     const handlers = lastSend()
     emit(handlers, [
       { type: 'input_queued', session_id: 101, turn_id: 'a1', input_id: 7 },
-      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'awaiting_interaction', last_offset: 10, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [], interaction }, sequence: 10 },
-      { type: 'run_end', turn_id: 'a1', status: 'awaiting_interaction', sequence: 10 },
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'awaiting_interaction', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [], interaction }},
+      { type: 'run_end', turn_id: 'a1', status: 'awaiting_interaction'},
     ])
     handlers.onDone?.()
     // 收尾后重拉历史：排队发言从 pending-inputs 还原，交互卡仍可操作。
@@ -233,10 +234,10 @@ describe('运行中发言', () => {
     expect(store.hasOpenTurn()).toBe(true)
   })
 
-  it('回合 queued 时可以发送；订阅 queued 回合先收到 sequence 为 0 的空快照', async () => {
+  it('回合 queued 时可以发送；订阅 queued 回合先收到 turn_id 为 null 的空快照', async () => {
     const store = await openSession({ turn_id: 'b2', status: 'queued', executing: false })
     expect(store.state.busy).toBe(true)
-    lastSubscription().onEvent({ type: 'run_snapshot', turn_id: 'b2', state: { turn_id: null, status: null, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 0 })
+    lastSubscription().onEvent({ type: 'run_snapshot', turn_id: 'b2', state: { turn_id: null, status: null, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }})
     expect(store.state.activeTurnId).toBe('b2')
     expect(store.dispatch('再补一句')).toBe(true)
     expect(store.state.messages.at(-1)).toMatchObject({ text: '再补一句', queued: true })
@@ -245,7 +246,7 @@ describe('运行中发言', () => {
   it('发言被拒（409 准入冲突）时展示后端原因，不重试，再接上原来的回合', async () => {
     const store = await openSession({ turn_id: 'a1', status: 'running', executing: true })
     store.dispatch('那上海呢')
-    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'a1', status: 'running', executing: true, last_event_offset: 4 })
+    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'a1', status: 'running', executing: true, last_event_offset: 0})
     lastSend().onError?.(new SseOpenError('会话回合准入冲突，请稍后重试', 'HTTP_ERROR', 409))
     expect(sendMessage).toHaveBeenCalledTimes(1)
     expect(store.state.messages.flatMap((item) => item.blocks ?? [])).toContainEqual(expect.objectContaining({
@@ -285,18 +286,18 @@ describe('停止', () => {
     vi.mocked(sendMessage).mockReturnValue(abortSend)
     emit(handlers, [
       { type: 'input_queued', session_id: 101, turn_id: 'a1', input_id: 7 },
-      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', last_offset: 3, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 3 },
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
     ])
     vi.mocked(cancelTurn).mockResolvedValue({ turn_id: 'a1', status: 'interrupted', session_status: 'running', successor_turn_id: 'b2' })
     expect(await store.cancelActiveTurn()).toEqual({ ok: true })
     expect(cancelTurn).toHaveBeenCalledWith(101, 'a1')
 
     emit(handlers, [
-      { type: 'run_end', turn_id: 'a1', status: 'interrupted', cancelled: true, sequence: 9 },
+      { type: 'run_end', turn_id: 'a1', status: 'interrupted', cancelled: true},
       { type: 'run_switched', session_id: 101, turn_id: 'b2', input_id: 7, previous_turn_id: 'a1' },
-      { type: 'run_snapshot', turn_id: 'b2', state: { turn_id: null, status: null, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 0 },
-      { type: 'run_started', turn_id: 'b2', session_id: 101, sequence: 1 },
-      ...textBlock(0, 4, '上海晴。'),
+      { type: 'run_snapshot', turn_id: 'b2', state: { turn_id: null, status: null, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
+      { type: 'run_started', turn_id: 'b2', session_id: 101},
+      ...textBlock(0, '上海晴。'),
     ])
     expect(store.state.activeTurnId).toBe('b2')
     expect(timeline(store)).toEqual(['用户:北京天气怎么样', '用户:那上海呢', '回复:上海晴。'])
@@ -308,7 +309,7 @@ describe('停止', () => {
     const abortFollow = vi.fn()
     vi.mocked(subscribeTurn).mockReturnValueOnce(abortFollow)
     const store = await openSession({ turn_id: 'a1', status: 'running', executing: true })
-    lastSubscription().onEvent({ type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', last_offset: 3, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 3 })
+    lastSubscription().onEvent({ type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }})
     expect(getActiveTurn).toHaveBeenCalledTimes(1)
     // 刷新后，接手排队发言的后继回合已在列表里有起始发言。
     vi.mocked(getSessionMessageList).mockResolvedValue([
@@ -325,9 +326,9 @@ describe('停止', () => {
     expect(store.state.busy).toBe(true)
 
     emit(lastSubscription(), [
-      { type: 'run_snapshot', turn_id: 'b2', state: { turn_id: null, status: null, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 0 },
-      { type: 'run_started', turn_id: 'b2', session_id: 101, sequence: 1 },
-      ...textBlock(0, 4, '上海晴。'),
+      { type: 'run_snapshot', turn_id: 'b2', state: { turn_id: null, status: null, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
+      { type: 'run_started', turn_id: 'b2', session_id: 101},
+      ...textBlock(0, '上海晴。'),
     ])
     expect(timeline(store)).toEqual(['用户:北京天气怎么样', '用户:那上海呢', '回复:上海晴。'])
   })
@@ -335,9 +336,9 @@ describe('停止', () => {
   it('queued 回合：停止后流里只有一帧 run_end(interrupted, cancelled)', async () => {
     const store = await openSession({ turn_id: 'b2', status: 'queued', executing: false })
     const handlers = lastSubscription()
-    handlers.onEvent({ type: 'run_snapshot', turn_id: 'b2', state: { status: null, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 0 })
+    handlers.onEvent({ type: 'run_snapshot', turn_id: 'b2', state: { status: null, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }})
     vi.mocked(cancelTurn).mockResolvedValue({ turn_id: 'b2', status: 'interrupted', session_status: 'idle', successor_turn_id: null })
-    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'b2', status: 'interrupted', executing: false, last_event_offset: 1 })
+    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'b2', status: 'interrupted', executing: false, last_event_offset: 0})
 
     expect(await store.cancelActiveTurn()).toEqual({ ok: true })
     expect(cancelTurn).toHaveBeenCalledWith(101, 'b2')
@@ -347,7 +348,7 @@ describe('停止', () => {
     expect(getActiveTurn).toHaveBeenCalledTimes(1)
     expect(subscribeTurn).toHaveBeenCalledTimes(1)
     // 旧流的迟到帧不再处理。
-    handlers.onEvent({ type: 'run_end', turn_id: 'b2', status: 'interrupted', cancelled: true, sequence: 1 })
+    handlers.onEvent({ type: 'run_end', turn_id: 'b2', status: 'interrupted', cancelled: true})
     expect(store.hasOpenTurn()).toBe(false)
   })
 
@@ -366,11 +367,11 @@ describe('停止', () => {
     }
     const store = await openSession({ turn_id: 'a1', status: 'awaiting_interaction', executing: false })
     emit(lastSubscription(), [
-      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'awaiting_interaction', last_offset: 9, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [], interaction }, sequence: 9 },
-      { type: 'run_end', turn_id: 'a1', status: 'awaiting_interaction', sequence: 10 },
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'awaiting_interaction', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [], interaction }},
+      { type: 'run_end', turn_id: 'a1', status: 'awaiting_interaction'},
     ])
     vi.mocked(cancelTurn).mockResolvedValue({ turn_id: 'a1', status: 'interrupted', session_status: 'idle', successor_turn_id: null })
-    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'a1', status: 'interrupted', executing: false, last_event_offset: 13 })
+    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'a1', status: 'interrupted', executing: false, last_event_offset: 0})
     expect(await store.cancelActiveTurn()).toEqual({ ok: true })
     expect(cancelTurn).toHaveBeenCalledWith(101, 'a1')
     expect(store.hasOpenTurn()).toBe(false)
@@ -384,21 +385,35 @@ describe('停止', () => {
     const store = await openSession({ turn_id: 'c3', status: 'running', executing: true })
     const handlers = lastSubscription()
     emit(handlers, [
-      { type: 'run_snapshot', turn_id: 'c3', state: { status: 'running', last_offset: 60, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 60 },
-      { type: 'interaction_request', session_id: 101, sequence: 61, interaction },
-      { type: 'session_ready', data: { session_id: 101, title: '团队', status: 'idle' }, sequence: 66 },
-      { type: 'turn_end', session_id: 101, sequence: 67, stop_reason: 'user_cancelled' },
+      { type: 'run_snapshot', turn_id: 'c3', state: { status: 'running', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
+      { type: 'interaction_request', session_id: 101, interaction },
+      { type: 'session_ready', data: { session_id: 101, title: '团队', status: 'idle' }},
+      { type: 'turn_end', session_id: 101, stop_reason: 'user_cancelled' },
     ])
     expect(timeline(store)).toContain('回复:[交互:cancelled]')
-    handlers.onEvent({ type: 'run_end', turn_id: 'c3', status: 'interrupted', cancelled: true, sequence: 68 })
+    handlers.onEvent({ type: 'run_end', turn_id: 'c3', status: 'interrupted', cancelled: true})
     expect(store.hasOpenTurn()).toBe(false)
     expect(store.state.sessions[0]?.status).toBe('idle')
   })
 
-  it('回合已经结束时停止返回 409，原因直接展示', async () => {
+  it('回合已结束时停止返回 409：按后端终态清除本地执行状态', async () => {
+    const abortFollow = vi.fn()
+    vi.mocked(subscribeTurn).mockReturnValueOnce(abortFollow)
     const store = await openSession({ turn_id: 'a1', status: 'running', executing: true })
     vi.mocked(cancelTurn).mockRejectedValue(new ApiError('该轮次没有执行中的任务', 'HTTP_ERROR', 409))
-    expect(await store.cancelActiveTurn()).toEqual({ ok: false, message: '该轮次没有执行中的任务' })
+    vi.mocked(getActiveTurn).mockResolvedValue({
+      turn_id: 'a1',
+      status: 'failed',
+      executing: false,
+      last_event_offset: 24,
+    })
+    vi.mocked(getSessionMessageList).mockResolvedValue([])
+
+    expect(await store.cancelActiveTurn()).toEqual({ ok: true })
+    expect(abortFollow).toHaveBeenCalled()
+    expect(store.state.busy).toBe(false)
+    expect(store.hasOpenTurn()).toBe(false)
+    expect(store.state.sessions[0]?.status).toBe('failed')
   })
 })
 
@@ -411,8 +426,8 @@ describe('人工交互', () => {
   async function awaiting() {
     const store = await openSession({ turn_id: 'a1', status: 'awaiting_interaction', executing: false })
     emit(lastSubscription(), [
-      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'awaiting_interaction', last_offset: 9, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [], interaction }, sequence: 9 },
-      { type: 'run_end', turn_id: 'a1', status: 'awaiting_interaction', sequence: 10 },
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'awaiting_interaction', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [], interaction }},
+      { type: 'run_end', turn_id: 'a1', status: 'awaiting_interaction'},
     ])
     return store
   }
@@ -423,12 +438,132 @@ describe('人工交互', () => {
     store.respondInteraction('req-1', { kind: 'enter_plan_mode', response_payload: { decision: 'approve' } }, '已进入规划模式')
     const handlers = vi.mocked(respondInteraction).mock.calls.at(-1)![3]
     emit(handlers, [
-      { type: 'run_started', turn_id: 'a1', session_id: 101, sequence: 11 },
-      { type: 'session_ready', data: { session_id: 101, title: '团队', status: 'running' }, sequence: 12 },
-      ...textBlock(0, 14, '开始规划。'),
+      { type: 'run_started', turn_id: 'a1', session_id: 101},
+      { type: 'session_ready', data: { session_id: 101, title: '团队', status: 'running' }},
+      ...textBlock(0, '开始规划。'),
     ])
     expect(store.state.activeTurnId).toBe('a1')
     expect(timeline(store)).toEqual(['用户:北京天气怎么样', '回复:[交互:resolved]', '回复:开始规划。'])
+  })
+
+  it('提交 AskUserQuestion 答案后，续流的 tool_result 立即完成工具卡', async () => {
+    const store = await openSession({ turn_id: 'a1', status: 'running', executing: true })
+    const questionInteraction = {
+      request_id: 'req-question-1',
+      suspension_id: 'sus-question-1',
+      schema_version: 1,
+      tool_use_id: 'call-question-1',
+      kind: 'user_question' as const,
+      request_payload: {
+        questions: [{
+          question: '人事流程需要哪些审批角色？',
+          header: '审批角色',
+          options: [{ label: '部门负责人', description: '负责部门内初审' }],
+          multiSelect: true,
+        }],
+      },
+    }
+    emit(lastSubscription(), [
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', main: { segment: 0, in_turn: true, blocks: [] }, sub_runs: [] }},
+      { type: 'tool_use', sequence: 1, session_id: 101, tool: { id: 'call-question-1', name: 'AskUserQuestion', input: { questions: questionInteraction.request_payload.questions } } },
+      { type: 'interaction_request', sequence: 2, session_id: 101, interaction: questionInteraction },
+      { type: 'run_end', turn_id: 'a1', status: 'awaiting_interaction'},
+    ])
+    const toolCard = store.state.messages.flatMap((item) => item.blocks ?? []).find((block) => block.kind === 'tool')
+    expect(toolCard).toMatchObject({
+      kind: 'tool',
+      done: false,
+      toolId: 'call-question-1',
+      interactionKind: 'user_question',
+    })
+
+    vi.mocked(respondInteraction).mockReturnValue(() => {})
+    store.respondInteraction(
+      'req-question-1',
+      {
+        kind: 'user_question',
+        response_payload: { decision: 'submit', answers: { '人事流程需要哪些审批角色？': '部门负责人、人力资源' } },
+      },
+      '回答已提交',
+    )
+    const resumedStream = vi.mocked(respondInteraction).mock.calls.at(-1)![3]
+    expect(respondInteraction).toHaveBeenLastCalledWith(
+      101,
+      'req-question-1',
+      {
+        kind: 'user_question',
+        response_payload: { decision: 'submit', answers: { '人事流程需要哪些审批角色？': '部门负责人、人力资源' } },
+      },
+      expect.any(Object),
+    )
+
+    emit(resumedStream, [
+      { type: 'run_started', turn_id: 'a1', session_id: 101},
+      { type: 'tool_result', sequence: 3, session_id: 101, tool: { id: 'call-question-1', name: 'AskUserQuestion', output: '已收到审批角色：部门负责人、人力资源', is_error: false } },
+    ])
+
+    expect(toolCard).toMatchObject({
+      kind: 'tool',
+      done: true,
+      tag: 'RESULT',
+      body: '已收到审批角色：部门负责人、人力资源',
+      interactionKind: undefined,
+    })
+  })
+
+  it('工具审批续流收到 tool_result 时回填暂停前的工具卡', async () => {
+    const store = await openSession({ turn_id: 'a1', status: 'running', executing: true })
+    const originalStream = lastSubscription()
+    emit(originalStream, [
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', main: { segment: 0, in_turn: true, blocks: [] }, sub_runs: [] }},
+      { type: 'tool_use', session_id: 101, turn_id: 'a1', tool: { id: 'call-bash-1', name: 'Bash', input: { command: 'pwd' } } },
+      {
+        type: 'interaction_request',
+        session_id: 101,
+        turn_id: 'a1',
+        interaction: {
+          request_id: 'approval-1',
+          suspension_id: 'suspension-bash-1',
+          schema_version: 1,
+          tool_use_id: 'call-bash-1',
+          kind: 'tool_approval',
+          request_payload: {
+            tool: { id: 'call-bash-1', name: 'Bash', input: { command: 'pwd' } },
+            reason: '危险工具默认需审批',
+            allowed_decisions: ['allow_once', 'always_allow', 'deny'],
+            can_update_input: true,
+          },
+        },
+      },
+      { type: 'run_end', turn_id: 'a1', status: 'awaiting_interaction'},
+    ])
+    const toolCard = store.state.messages.flatMap((item) => item.blocks ?? []).find((block) => block.kind === 'tool')
+    expect(toolCard).toMatchObject({
+      kind: 'tool',
+      done: false,
+      toolId: 'call-bash-1',
+      interactionKind: 'tool_approval',
+    })
+
+    vi.mocked(respondInteraction).mockReturnValue(() => {})
+    store.respondInteraction(
+      'approval-1',
+      { kind: 'tool_approval', response_payload: { decision: 'allow_once' } },
+      '已允许执行 Bash',
+    )
+    const resumedStream = vi.mocked(respondInteraction).mock.calls.at(-1)![3]
+    emit(resumedStream, [
+      { type: 'run_started', turn_id: 'a1', session_id: 101},
+      { type: 'tool_result', session_id: 101, turn_id: 'a1', tool: { id: 'call-bash-1', name: 'Bash', output: '退出码: 0\\n/Users/xianglei', is_error: false } },
+    ])
+
+    expect(toolCard).toMatchObject({
+      kind: 'tool',
+      done: true,
+      tag: 'RESULT',
+      body: '退出码: 0\\n/Users/xianglei',
+      interactionKind: undefined,
+    })
   })
 
   it.each([
@@ -477,23 +612,23 @@ describe('人工交互', () => {
 })
 
 describe('续跑与需要人工处理', () => {
-  it('run_resumed 丢掉半截内容后接着渲染，并按覆盖处理再次到来的 session_ready', async () => {
+  it('run_resumed 保留已显示的半截内容，续跑的输出接着渲染，并按覆盖处理再次到来的 session_ready', async () => {
     const store = await openSession({ turn_id: 'd4', status: 'running', executing: true })
     const handlers = lastSubscription()
     emit(handlers, [
-      { type: 'run_snapshot', turn_id: 'd4', state: { status: 'running', last_offset: 0, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 0 },
-      { type: 'run_started', turn_id: 'd4', session_id: 101, sequence: 1 },
-      ...textBlock(0, 4, '已落库'),
-      { type: 'block_start', session_id: 101, sequence: 11, block: { index: 1, block_type: 'text' } },
-      { type: 'text_delta', session_id: 101, sequence: 12, block: { index: 1 }, text: '半截' },
+      { type: 'run_snapshot', turn_id: 'd4', state: { status: 'running', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
+      { type: 'run_started', turn_id: 'd4', session_id: 101},
+      ...textBlock(0, '已落库'),
+      { type: 'block_start', session_id: 101, block: { index: 1, block_type: 'text' } },
+      { type: 'text_delta', session_id: 101, block: { index: 1 }, text: '半截' },
       // 被打断的那次执行没有自己的 run_end。
-      { type: 'run_started', turn_id: 'd4', session_id: 101, sequence: 65 },
-      { type: 'run_resumed', turn_id: 'd4', attempt: 2, watermark: 10, sequence: 66 },
-      { type: 'session_ready', data: { session_id: 101, title: '团队', status: 'running' }, sequence: 67 },
-      { type: 'task_snapshot', data: { session_id: 101, tasks: [], reason: 'baseline' }, sequence: 68 },
-      ...textBlock(0, 69, '续跑'),
+      { type: 'run_started', turn_id: 'd4', session_id: 101},
+      { type: 'run_resumed', turn_id: 'd4', attempt: 2},
+      { type: 'session_ready', data: { session_id: 101, title: '团队', status: 'running' }},
+      { type: 'task_snapshot', data: { session_id: 101, tasks: [], reason: 'baseline' }},
+      ...textBlock(0, '续跑'),
     ])
-    expect(timeline(store)).toEqual(['用户:北京天气怎么样', '回复:已落库|续跑'])
+    expect(timeline(store)).toEqual(['用户:北京天气怎么样', '回复:已落库|半截|续跑'])
     expect(store.state.busy).toBe(true)
   })
 
@@ -503,19 +638,20 @@ describe('续跑与需要人工处理', () => {
     const handlers = lastSubscription()
     // 文档第 8 节示例。
     emit(handlers, [
-      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', last_offset: 129, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 129 },
-      { type: 'run_started', turn_id: 'a1', session_id: 101, sequence: 130 },
-      { type: 'run_resumed', turn_id: 'a1', attempt: 2, watermark: 4, sequence: 131 },
-      { type: 'session_ready', data: { session_id: 101, title: '团队', status: 'running' }, sequence: 132 },
-      { type: 'task_snapshot', data: { session_id: 101, tasks: [], reason: 'baseline' }, sequence: 133 },
-      { type: 'error', session_id: 101, sequence: 134, error: { code: 'TURN_NEEDS_ATTENTION', message: '工具 Bash 执行中断，结果未知，未自动重试', retriable: false, fatal: true } },
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
+      { type: 'run_started', turn_id: 'a1', session_id: 101},
+      { type: 'run_resumed', turn_id: 'a1', attempt: 2},
+      { type: 'session_ready', data: { session_id: 101, title: '团队', status: 'running' }},
+      { type: 'task_snapshot', data: { session_id: 101, tasks: [], reason: 'baseline' }},
+      { type: 'error', session_id: 101, error: { code: 'TURN_NEEDS_ATTENTION', message: '工具 Bash 执行中断，结果未知，未自动重试', retriable: false, fatal: true } },
     ])
-    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'a1', status: 'needs_attention', executing: false, last_event_offset: 194 })
-    handlers.onEvent({ type: 'run_end', turn_id: 'a1', status: 'needs_attention', sequence: 194 })
+    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'a1', status: 'needs_attention', executing: false, last_event_offset: 0})
+    handlers.onEvent({ type: 'run_end', turn_id: 'a1', status: 'needs_attention'})
     const cards = store.state.messages.flatMap((item) => item.blocks ?? []).filter((block) => block.kind === 'attention')
     expect(cards).toEqual([{ kind: 'attention', message: '工具 Bash 执行中断，结果未知，未自动重试', calls: [] }])
     expect(store.state.messages.flatMap((item) => item.blocks ?? []).some((block) => block.kind === 'tool' && block.fn === 'TURN_NEEDS_ATTENTION')).toBe(false)
     expect(store.hasOpenTurn()).toBe(false)
+    expect(store.state.sessions[0]?.status).toBe('failed')
     expect(store.dispatch('那先别删了')).toBe(true)
     // 回合已结束，这条是新回合的起始发言，不排队。
     const sent = store.state.messages.find((item) => item.text === '那先别删了')
@@ -527,7 +663,7 @@ describe('续跑与需要人工处理', () => {
     const call = { tool_use_id: 'b1', tool_name: 'Bash', source: null, status: 'unknown', input_summary: '{"command":"rm -rf build","timeout":30}', started_at: '2026-11-19T12:26:37.947381Z', sub_run_id: null }
     vi.mocked(getSessionMessageList).mockResolvedValue([
       message({ id: 500, turn_id: 'a1', content: '清理构建目录', input_ids: [6] }),
-      message({ id: 501, turn_id: 'a1', role: 'assistant', content: [{ kind: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'rm -rf build' } }], stream_offset: 4 }),
+      message({ id: 501, turn_id: 'a1', role: 'assistant', content: [{ kind: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'rm -rf build' } }]}),
       message({ id: 503, turn_id: 'a2', content: '好的', input_ids: [8] }),
     ])
     vi.mocked(getSessionTurnList).mockResolvedValue([
@@ -550,43 +686,43 @@ describe('刷新与在途内容', () => {
     expect(store.state.messages.at(-1)).toMatchObject({ queued: true, queuedTurnId: 'a1', inputIds: [7] })
   })
 
-  it('in_flight 回合以快照为准：列表里的回复不和快照各画一遍，注入发言按 sequence 插回', async () => {
-    // 文档第 5 节示例：回合 a1 在途，助手消息 stream_offset 10、工具 11；注入发言 502 在 71。
+  it('in_flight 回合以快照为准：列表里的回复不和快照各画一遍，快照认领的发言排在快照块之后', async () => {
     vi.mocked(getSessionMessageList).mockResolvedValue([
       message({ id: 3, turn_id: 'a1', content: '那上海呢', in_flight: true, input_ids: [8] }),
-      message({ id: 4, turn_id: 'a1', role: 'assistant', content: [{ kind: 'text', text: '我先查一下。' }], stream_offset: 10, in_flight: true }),
-      message({ id: 5, turn_id: 'a1', role: 'tool', content: { tool_use_id: 'toolu_01', tool_name: 'web_search', input_args: { query: '上海天气' }, output: '晴', is_error: false }, stream_offset: 11, in_flight: true }),
-      message({ id: 502, turn_id: 'a1', content: '顺便查下广州', in_flight: true, input_ids: [9], stream_offset: 71 }),
+      message({ id: 4, turn_id: 'a1', role: 'assistant', content: [{ kind: 'text', text: '我先查一下。' }], in_flight: true }),
+      message({ id: 5, turn_id: 'a1', role: 'tool', content: { tool_use_id: 'toolu_01', tool_name: 'web_search', input_args: { query: '上海天气' }, output: '晴', is_error: false }, in_flight: true }),
+      message({ id: 502, turn_id: 'a1', content: '顺便查下广州', in_flight: true, input_ids: [9]}),
     ])
     const store = await openSession({ turn_id: 'a1', status: 'running', executing: true })
-    lastSubscription().onEvent({ type: 'run_snapshot', turn_id: 'a1', sequence: 80, state: {
-      status: 'running', last_offset: 80, truncated: false,
-      inputs: [{ message_id: 502, input_ids: [9], sequence: 71 }],
+    lastSubscription().onEvent({ type: 'run_snapshot', turn_id: 'a1', state: {
+      status: 'running',
+      inputs: [{ message_id: 502, input_ids: [9], sequence: 4}],
       main: { segment: 1, in_turn: true, blocks: [
-        { segment: 1, index: 0, kind: 'text', text: '我先查一下。', closed: true, sequence: 8 },
-        { segment: 1, index: 1, kind: 'text', text: '上海晴。', closed: true, sequence: 60 },
-        { segment: 1, index: 2, kind: 'text', text: '广州多云', closed: false, sequence: 75 },
+        { segment: 1, index: 0, kind: 'text', text: '我先查一下。', closed: true},
+        { segment: 1, index: 1, kind: 'text', text: '上海晴。', closed: true},
+        { segment: 1, index: 2, kind: 'text', text: '广州多云', closed: false},
       ] },
       sub_runs: [],
     } })
-    expect(timeline(store)).toEqual(['用户:那上海呢', '回复:我先查一下。|上海晴。', '用户:顺便查下广州', '回复:广州多云'])
+    expect(timeline(store)).toEqual(['用户:那上海呢', '回复:我先查一下。|上海晴。|广州多云', '用户:顺便查下广州'])
   })
 
-  it('截断快照用列表补前段：不大于落库水位的内容不再画，在途结果回填到已落库的工具卡', async () => {
+  it('快照是本回合的完整内容：列表里同回合的助手消息不再画，快照里的工具结果落到工具卡上', async () => {
     vi.mocked(getSessionMessageList).mockResolvedValue([
       message({ id: 3, turn_id: 'a1', content: '那上海呢', in_flight: true }),
-      message({ id: 4, turn_id: 'a1', role: 'assistant', content: [{ kind: 'text', text: '我先查一下。' }, { kind: 'tool_use', id: 'toolu_01', name: 'web_search', input: { query: '上海天气' } }], stream_offset: 10, in_flight: true }),
+      message({ id: 4, turn_id: 'a1', role: 'assistant', content: [{ kind: 'text', text: '我先查一下。' }, { kind: 'tool_use', id: 'toolu_01', name: 'web_search', input: { query: '上海天气' } }], in_flight: true }),
     ])
     const store = await openSession({ turn_id: 'a1', status: 'running', executing: true })
-    lastSubscription().onEvent({ type: 'run_snapshot', turn_id: 'a1', sequence: 20, state: {
-      status: 'running', last_offset: 20, truncated: true,
+    lastSubscription().onEvent({ type: 'run_snapshot', turn_id: 'a1', state: {
+      status: 'running',
       main: { segment: 1, in_turn: true, blocks: [
-        { segment: 1, index: 1, kind: 'tool_use', sequence: 9, tool: { id: 'toolu_01', name: 'web_search', input: { query: '上海天气' } }, result: { output: '晴', is_error: false }, result_sequence: 15 },
-        { segment: 1, index: 2, kind: 'text', text: '上海晴。', closed: false, sequence: 16 },
+        { segment: 1, index: 0, kind: 'text', text: '我先查一下。', closed: true},
+        { segment: 1, index: 1, kind: 'tool_use', tool: { id: 'toolu_01', name: 'web_search', input: { query: '上海天气' } }, result: { output: '晴', is_error: false }},
+        { segment: 1, index: 2, kind: 'text', text: '上海晴。', closed: false},
       ] },
       sub_runs: [],
     } })
-    expect(timeline(store)).toEqual(['用户:那上海呢', '回复:我先查一下。', '回复:上海晴。'])
+    expect(timeline(store)).toEqual(['用户:那上海呢', '回复:我先查一下。|上海晴。'])
     expect(store.state.messages[1]?.blocks?.[1]).toMatchObject({ kind: 'tool', tag: 'RESULT', body: '晴', done: true })
   })
 })
@@ -605,7 +741,7 @@ describe('客户端发言 ID', () => {
 
   it('本页连发多条：前一条的流在 input_queued 之前就断开，认领时按 client_input_id 对上，正文相同也不会认错', async () => {
     const store = await openSession({ turn_id: 'a1', status: 'running', executing: true })
-    lastSubscription().onEvent({ type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', last_offset: 3, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 3 })
+    lastSubscription().onEvent({ type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }})
     store.dispatch('继续')
     const firstId = vi.mocked(sendMessage).mock.calls[0]![0].client_input_id!
     // 第二条发出时第一条的流被断开，它还没收到 input_queued。
@@ -614,8 +750,8 @@ describe('客户端发言 ID', () => {
     const handlers = lastSend()
     emit(handlers, [
       { type: 'input_queued', session_id: 101, turn_id: 'a1', input_id: 8, client_input_id: secondId },
-      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', last_offset: 3, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 3 },
-      { type: 'input_claimed', data: { session_id: 101, turn_id: 'a1', message_id: 502, input_ids: [7], client_input_ids: [firstId] }, sequence: 10 },
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
+      { type: 'input_claimed', sequence: 4, data: { session_id: 101, turn_id: 'a1', message_id: 502, input_ids: [7], client_input_ids: [firstId] }},
     ])
     const bubbles = store.state.messages.filter((item) => item.role === 'user' && item.text === '继续')
     expect(bubbles.map((item) => [item.queued ?? false, item.clientInputIds, item.messageId])).toEqual([
@@ -631,17 +767,17 @@ describe('客户端发言 ID', () => {
     const clientInputId = vi.mocked(sendMessage).mock.calls[0]![0].client_input_id!
     emit(lastSend(), [
       { type: 'input_queued', session_id: 101, turn_id: 'a1', input_id: 7, client_input_id: clientInputId },
-      { type: 'run_snapshot', turn_id: 'a1', sequence: 20, state: {
-        status: 'running', last_offset: 20,
-        inputs: [{ message_id: 502, input_ids: [7], client_input_ids: [clientInputId], sequence: 10 }],
+      { type: 'run_snapshot', turn_id: 'a1', state: {
+        status: 'running',
+        inputs: [{ message_id: 502, input_ids: [7], client_input_ids: [clientInputId], sequence: 4}],
         main: { segment: 1, in_turn: true, blocks: [
-          { segment: 1, index: 0, kind: 'text', text: '北京晴。', closed: true, sequence: 4 },
-          { segment: 1, index: 1, kind: 'text', text: '上海也晴。', closed: false, sequence: 12 },
+          { segment: 1, index: 0, kind: 'text', text: '北京晴。', closed: true},
+          { segment: 1, index: 1, kind: 'text', text: '上海也晴。', closed: false},
         ] },
         sub_runs: [],
       } },
     ])
-    expect(timeline(store)).toEqual(['用户:北京天气怎么样', '回复:北京晴。', '用户:那上海呢', '回复:上海也晴。'])
+    expect(timeline(store)).toEqual(['用户:北京天气怎么样', '回复:北京晴。|上海也晴。', '用户:那上海呢'])
   })
 
   it('注入后断线：用同一 ID 重发，从 input_queued 开始照样跟到 run_switched，已认领的发言不挪回排队中', async () => {
@@ -651,7 +787,7 @@ describe('客户端发言 ID', () => {
     const first = lastSend()
     emit(first, [
       { type: 'input_queued', session_id: 101, turn_id: 'a1', input_id: 7, client_input_id: payload.client_input_id },
-      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', last_offset: 3, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 3 },
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
     ])
     first.onError?.(new Error('断线'))
     await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2))
@@ -662,12 +798,12 @@ describe('客户端发言 ID', () => {
     const resent = lastSend()
     emit(resent, [
       { type: 'input_queued', session_id: 101, turn_id: 'a1', input_id: 7, client_input_id: payload.client_input_id },
-      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', last_offset: 5, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 5 },
-      { type: 'run_end', turn_id: 'a1', status: 'completed', sequence: 65 },
+      { type: 'run_snapshot', turn_id: 'a1', state: { status: 'running', main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
+      { type: 'run_end', turn_id: 'a1', status: 'completed'},
       { type: 'run_switched', session_id: 101, turn_id: 'b2', input_id: 7, client_input_id: payload.client_input_id, previous_turn_id: 'a1' },
-      { type: 'run_snapshot', turn_id: 'b2', state: { turn_id: null, status: null, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 0 },
-      { type: 'run_started', turn_id: 'b2', session_id: 101, sequence: 1 },
-      ...textBlock(0, 4, '上海晴。'),
+      { type: 'run_snapshot', turn_id: 'b2', state: { turn_id: null, status: null, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }},
+      { type: 'run_started', turn_id: 'b2', session_id: 101},
+      ...textBlock(0, '上海晴。'),
     ])
     expect(store.state.activeTurnId).toBe('b2')
     expect(timeline(store)).toEqual(['用户:北京天气怎么样', '用户:那上海呢', '回复:上海晴。'])
@@ -682,9 +818,9 @@ describe('客户端发言 ID', () => {
     lastSend().onError?.(new Error('断线'))
     await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2))
     expect(vi.mocked(sendMessage).mock.calls[1]![0]).toEqual(payload)
-    lastSend().onEvent({ type: 'run_snapshot', turn_id: 'a0', sequence: 6, state: {
-      turn_id: 'a0', session_id: 42, status: 'running', last_offset: 6, session: { session_id: 42, title: '你好' },
-      main: { segment: 1, in_turn: true, blocks: [{ index: 0, kind: 'text', text: '你好！', closed: false, sequence: 5 }] },
+    lastSend().onEvent({ type: 'run_snapshot', turn_id: 'a0', state: {
+      turn_id: 'a0', session_id: 42, status: 'running', session: { session_id: 42, title: '你好' },
+      main: { segment: 1, in_turn: true, blocks: [{ index: 0, kind: 'text', text: '你好！', closed: false}] },
     } })
     expect(store.state.activeSessionId).toBe('42')
     expect(store.state.messages.map((item) => [item.role, item.turnId])).toEqual([['user', 'a0'], ['ai', 'a0']])
@@ -693,7 +829,7 @@ describe('客户端发言 ID', () => {
   it('刷新后按 client_input_id 去重：已认领的发言不会再从排队接口冒出来', async () => {
     vi.mocked(getSessionMessageList).mockResolvedValue([
       startMessage,
-      message({ id: 2, turn_id: 'a1', content: '那上海呢', input_ids: [7], client_input_ids: ['c-7'], stream_offset: 10 }),
+      message({ id: 2, turn_id: 'a1', content: '那上海呢', input_ids: [7], client_input_ids: ['c-7']}),
     ])
     vi.mocked(getSessionPendingInputList).mockResolvedValue([
       { input_id: 7, client_input_id: 'c-7', session_id: 101, turn_id: 'a1', content: '那上海呢', created_at: created },

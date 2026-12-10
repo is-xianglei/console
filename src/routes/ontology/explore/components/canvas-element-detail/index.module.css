@@ -72,12 +72,13 @@
 .section h4 > span:last-child { color: var(--text-dim); font-size: var(--fs-xs); font-weight: 400; }
 .tableWrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; overscroll-behavior: contain; }
 .tableWrap table { width: 100%; min-width: 400px; border-collapse: collapse; font-size: var(--fs-sm); }
-.tableWrap th { padding: 9px 12px; background: var(--bg-surface); color: var(--text-dim); font-size: var(--fs-xs); font-weight: 500; text-align: start; white-space: nowrap; }
-.tableWrap td { padding: 14px 12px; border-top: 1px solid var(--border); color: var(--text-primary); vertical-align: top; }
-.tableWrap td:first-child { width: 35%; }
+.tableWrap thead th { padding: 9px 12px; background: var(--bg-surface); color: var(--text-dim); font-size: var(--fs-xs); font-weight: 500; text-align: start; white-space: nowrap; }
+.tableWrap tbody :is(th, td) { padding: 14px 12px; border-top: 1px solid var(--border); color: var(--text-primary); vertical-align: top; }
+.tableWrap tbody th { width: 35%; font-weight: 400; text-align: start; }
 .tableWrap td:nth-child(2) { width: 20%; }
 .keyRow { background: color-mix(in srgb, var(--status-warning) 10%, transparent); }
 .attributeName { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.attributeLabel { font-weight: 600; overflow-wrap: anywhere; }
 .attributeName code { font-family: var(--font-code); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .keyIcon { flex: none; color: var(--status-warning); }
 .required { padding: 1px 4px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--status-error) 12%, transparent); color: var(--status-error); font-size: var(--fs-xs); }

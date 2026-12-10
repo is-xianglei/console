@@ -62,7 +62,7 @@ describe('本体与版本', () => {
     expect(lastCall()).toMatchObject({ url: '/api/ontology-domains', method: 'POST', body: { name: '能源', description: '场站' } })
     await updateDomain(3, { name: '电力' })
     expect(lastCall()).toMatchObject({ url: '/api/ontology-domains/3', method: 'PUT', body: { name: '电力' } })
-    responder = () => envelope(null, 409, { code: 'domain_in_use', message: '领域仍被本体使用', details: { ontology_count: 2 } })
+    responder = () => envelope(null, 409, { error_code: 'domain_in_use', message: '领域仍被本体使用', details: { ontology_count: 2 } })
     const error = await removeDomain(3).catch((reason: unknown) => reason)
     expect(lastCall()).toMatchObject({ url: '/api/ontology-domains/3', method: 'DELETE' })
     expect(error).toMatchObject({ code: 'domain_in_use', status: 409, details: { ontology_count: 2 } })
@@ -86,7 +86,7 @@ describe('本体与版本', () => {
 
 describe('工作区', () => {
   it('保存工作区冲突时抛出带 current_revision 的 ApiError', async () => {
-    responder = () => envelope(null, 409, { code: 'conflict', message: '草稿已被修改', details: { current_revision: '5:def' } })
+    responder = () => envelope(null, 409, { error_code: 'conflict', message: '草稿已被修改', details: { current_revision: '5:def' } })
     const payload = { base_revision: '4:abc', object_types: [], link_types: [], actions: [], functions: [] }
     const error = await saveVersionWorkspace(1, 106, payload).catch((reason: unknown) => reason)
     expect(error).toBeInstanceOf(ApiError)

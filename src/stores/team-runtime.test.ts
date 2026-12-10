@@ -31,8 +31,8 @@ function member(overrides: Partial<TeamMemberResponse> = {}): TeamMemberResponse
 }
 
 /** 队友激活流只有主线：帧不带归属。 */
-function mainFrame(type: string, sequence: number, overrides: Partial<SseEvent> = {}): SseEvent {
-  return { type, sequence, session_id: 42, ...overrides }
+function mainFrame(type: string, overrides: Partial<SseEvent> = {}): SseEvent {
+  return { type, session_id: 42, ...overrides }
 }
 
 /** 记下每次订阅拿到的回调，测试里手动推帧。 */
@@ -98,14 +98,14 @@ describe('队友运行时', () => {
     streamHandlers[0]!.onEvent({ type: 'team_activation', session_id: 42, member: 'writer', activation_id: 'a-1', cursor: '1-0' })
     const handlers = activationHandlers.get('a-1')!
     handlers.onEvent({
-      type: 'run_snapshot', sequence: 3, session_id: 42, turn_id: 'a-1',
+      type: 'run_snapshot', session_id: 42, turn_id: 'a-1',
       state: {
-        main: { segment: 1, in_turn: true, blocks: [{ index: 0, kind: 'text', text: '初稿第一段', closed: true, sequence: 2 }] },
+        main: { segment: 1, in_turn: true, blocks: [{ index: 0, kind: 'text', text: '初稿第一段', closed: true}] },
         sub_runs: [],
         errors: [],
       },
     })
-    handlers.onEvent(mainFrame('tool_use', 4, { turn_id: 'a-1', tool: { id: 't-1', name: 'SendMessage', input: { recipient: 'lead' } } }))
+    handlers.onEvent(mainFrame('tool_use', { turn_id: 'a-1', tool: { id: 't-1', name: 'SendMessage', input: { recipient: 'lead' } } }))
 
     const panel = store.state.panels.find((item) => item.id === 'writer')!
     expect(panel.stream).toMatchObject([
@@ -120,10 +120,10 @@ describe('队友运行时', () => {
     const store = useTeamRuntimeStore()
     await store.open('42', { teamSession: true, onLeadTurn: vi.fn() })
     streamHandlers[0]!.onEvent({ type: 'team_activation', session_id: 42, member: 'writer', activation_id: 'a-1' })
-    activationHandlers.get('a-1')!.onEvent(mainFrame('block_start', 1, { turn_id: 'a-1', block: { index: 0, block_type: 'text' } }))
+    activationHandlers.get('a-1')!.onEvent(mainFrame('block_start', { turn_id: 'a-1', block: { index: 0, block_type: 'text' } }))
 
     streamHandlers[0]!.onEvent({ type: 'team_activation', session_id: 42, member: 'writer', activation_id: 'a-2' })
-    activationHandlers.get('a-1')!.onEvent(mainFrame('text_delta', 2, { turn_id: 'a-1', block: { index: 0 }, text: '旧' }))
+    activationHandlers.get('a-1')!.onEvent(mainFrame('text_delta', { turn_id: 'a-1', block: { index: 0 }, text: '旧' }))
 
     const panel = store.state.panels.find((item) => item.id === 'writer')!
     expect(panel.stream).toEqual([])
@@ -179,7 +179,7 @@ describe('队友运行时', () => {
     await vi.advanceTimersByTimeAsync(300)
     const calls = vi.mocked(getSessionTeamMessageList).mock.calls.length
 
-    activationHandlers.get('a-1')!.onEvent({ type: 'run_end', sequence: 9, session_id: 42, turn_id: 'a-1' })
+    activationHandlers.get('a-1')!.onEvent({ type: 'run_end', session_id: 42, turn_id: 'a-1' })
     await vi.advanceTimersByTimeAsync(300)
     expect(vi.mocked(getSessionTeamMessageList).mock.calls.length).toBe(calls + 1)
 
@@ -190,7 +190,7 @@ describe('队友运行时', () => {
     expect(onLeadTurn).not.toHaveBeenCalled()
   })
 
-  it('排队中的激活也订阅；帧按 sequence 去重', async () => {
+  it('排队中的激活也订阅；帧按到达顺序渲染', async () => {
     vi.mocked(getSessionTeamMemberList).mockResolvedValue([member({ status: 'working', activation_id: 'a-1' })])
     vi.mocked(getSessionTeamActivationList).mockResolvedValue([{
       id: 'a-1', session_id: 42, member_id: 1, status: 'queued', error_message: null,
@@ -201,35 +201,36 @@ describe('队友运行时', () => {
     expect(subscribeTeamActivation).toHaveBeenCalledWith('42', 'a-1', expect.any(Object))
 
     const handlers = activationHandlers.get('a-1')!
-    handlers.onEvent({ type: 'run_snapshot', sequence: 0, turn_id: 'a-1', state: { main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [], errors: [] } })
-    handlers.onEvent({ type: 'run_started', sequence: 1, session_id: 42, turn_id: 'a-1' })
-    handlers.onEvent(mainFrame('block_start', 2, { block: { index: 0, block_type: 'text' } }))
-    handlers.onEvent(mainFrame('text_delta', 3, { block: { index: 0 }, text: '初稿' }))
-    // 断线重放的旧帧不再写一遍。
-    handlers.onEvent(mainFrame('text_delta', 3, { block: { index: 0 }, text: '初稿' }))
-    expect(store.state.panels.find((item) => item.id === 'writer')!.stream).toMatchObject([{ kind: 'answer', text: '初稿' }])
+    handlers.onEvent({ type: 'run_snapshot', turn_id: 'a-1', state: { main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [], errors: [] } })
+    handlers.onEvent({ type: 'run_started', session_id: 42, turn_id: 'a-1' })
+    handlers.onEvent(mainFrame('block_start', { block: { index: 0, block_type: 'text' } }))
+    handlers.onEvent(mainFrame('text_delta', { block: { index: 0 }, text: '初稿' }))
+    // 内容相同的增量也照常追加，不做去重。
+    handlers.onEvent(mainFrame('text_delta', { block: { index: 0 }, text: '初稿' }))
+    expect(store.state.panels.find((item) => item.id === 'writer')!.stream).toMatchObject([{ kind: 'answer', text: '初稿初稿' }])
   })
 
-  it('激活续跑时按水位丢掉没落库的半截输出', async () => {
+  it('激活续跑时保留已显示的半截输出，续跑的输出接着渲染', async () => {
     vi.mocked(getSessionTeamMemberList).mockResolvedValue([member()])
     const store = useTeamRuntimeStore()
     await store.open('42', { teamSession: true, onLeadTurn: vi.fn() })
     streamHandlers[0]!.onEvent({ type: 'team_activation', session_id: 42, member: 'writer', activation_id: 'a-1' })
     const handlers = activationHandlers.get('a-1')!
-    handlers.onEvent({ type: 'run_started', sequence: 1, session_id: 42, turn_id: 'a-1' })
-    handlers.onEvent(mainFrame('block_start', 2, { block: { index: 0, block_type: 'text' } }))
-    handlers.onEvent(mainFrame('text_delta', 3, { block: { index: 0 }, text: '已落库' }))
-    handlers.onEvent(mainFrame('block_stop', 4, { block: { index: 0 } }))
-    handlers.onEvent(mainFrame('block_start', 6, { block: { index: 1, block_type: 'text' } }))
-    handlers.onEvent(mainFrame('text_delta', 7, { block: { index: 1 }, text: '半截' }))
+    handlers.onEvent({ type: 'run_started', session_id: 42, turn_id: 'a-1' })
+    handlers.onEvent(mainFrame('block_start', { block: { index: 0, block_type: 'text' } }))
+    handlers.onEvent(mainFrame('text_delta', { block: { index: 0 }, text: '已落库' }))
+    handlers.onEvent(mainFrame('block_stop', { block: { index: 0 } }))
+    handlers.onEvent(mainFrame('block_start', { block: { index: 1, block_type: 'text' } }))
+    handlers.onEvent(mainFrame('text_delta', { block: { index: 1 }, text: '半截' }))
 
-    handlers.onEvent({ type: 'run_started', sequence: 65, session_id: 42, turn_id: 'a-1' })
-    handlers.onEvent({ type: 'run_resumed', sequence: 66, turn_id: 'a-1', attempt: 2, watermark: 4 })
-    handlers.onEvent(mainFrame('block_start', 67, { block: { index: 0, block_type: 'text' } }))
-    handlers.onEvent(mainFrame('text_delta', 68, { block: { index: 0 }, text: '续跑' }))
+    handlers.onEvent({ type: 'run_started', session_id: 42, turn_id: 'a-1' })
+    handlers.onEvent({ type: 'run_resumed', turn_id: 'a-1', attempt: 2})
+    handlers.onEvent(mainFrame('block_start', { block: { index: 0, block_type: 'text' } }))
+    handlers.onEvent(mainFrame('text_delta', { block: { index: 0 }, text: '续跑' }))
 
     expect(store.state.panels.find((item) => item.id === 'writer')!.stream).toEqual([
       { kind: 'answer', text: '已落库', streaming: false },
+      { kind: 'answer', text: '半截', streaming: true },
       { kind: 'answer', text: '续跑', streaming: true },
     ])
   })

@@ -25,6 +25,7 @@ import {
 
 /** 画布对外的视图控制，由画布组件挂上来。 */
 export interface NetworkCanvasApi {
+  zoom: number
   zoomBy: (factor: number) => void
   fit: () => void
   focusNode: (nodeId: string) => void
