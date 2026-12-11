@@ -11,6 +11,7 @@
   display: flex;
   align-items: flex-start;
   gap: 28px;
+  min-height: 100%;
   max-width: var(--page-content-max);
   margin: 0 auto;
   padding: 28px var(--page-gutter) 56px;
@@ -69,8 +70,11 @@
 }
 
 .page {
+  display: flex;
   flex: 1;
+  align-self: stretch;
   min-width: 0;
+  flex-direction: column;
 }
 
 .title {
@@ -83,6 +87,8 @@
 }
 
 .module {
+  flex: 1;
+  min-height: 0;
   animation: global(entry-appear) 180ms var(--ease-out);
 }
 

@@ -36,6 +36,7 @@ import type {
   ApprovalDecision,
   ChatBlock,
   ChatMessage,
+  ChatMessageArtifact,
   MsgContentBlock,
   Session,
   SessionMessageResponse,
@@ -214,6 +215,19 @@ function messageText(content: unknown): string {
     .join('\n')
 }
 
+/** 从历史 user content 中提取附件引用。 */
+function messageArtifacts(content: unknown): ChatMessageArtifact[] {
+  if (!Array.isArray(content)) return []
+  return content.flatMap((block) => {
+    if (!isRecord(block) || block.kind !== 'artifact' || typeof block.artifact_id !== 'string') return []
+    return [{
+      artifactId: block.artifact_id,
+      ...(typeof block.filename === 'string' ? { filename: block.filename } : {}),
+      ...(typeof block.content_type === 'string' ? { contentType: block.content_type } : {}),
+    }]
+  })
+}
+
 /** tool_result 的 content 提取为可展示文本(字符串/Anthropic 文本块数组/对象兜底 JSON)。 */
 function toolResultText(content: unknown): string {
   if (typeof content === 'string') return content
@@ -267,6 +281,7 @@ function mapMessages(list: SessionMessageResponse[]): ChatMessage[] {
 
     if (m.role === 'user') {
       const text = messageText(m.content)
+      const artifacts = messageArtifacts(m.content)
       // 注入发言带着它在回合事件流里的位置，快照重建时按位置插回回复之间。
       const meta = {
         messageId: m.id,
@@ -281,7 +296,9 @@ function mapMessages(list: SessionMessageResponse[]): ChatMessage[] {
         out.push({ id: 'm-' + m.id, role: 'team', time, inbox: { entries, trigger: firstOfTurn }, ...meta })
         continue
       }
-      if (text) out.push({ id: 'm-' + m.id, role: 'user', time, text, ...meta })
+      if (text || artifacts.length) {
+        out.push({ id: 'm-' + m.id, role: 'user', time, text, ...(artifacts.length ? { artifacts } : {}), ...meta })
+      }
       continue
     }
 
@@ -360,6 +377,7 @@ function snapshotInputs(value: unknown): SnapshotInput[] {
 
 /** 排队中的发言还原成气泡。 */
 function mapPendingInput(input: PendingInputResponse): ChatMessage {
+  const artifacts = (input.artifact_ids ?? []).map((artifactId) => ({ artifactId }))
   return {
     id: `input-${input.input_id}`,
     role: 'user',
@@ -367,6 +385,7 @@ function mapPendingInput(input: PendingInputResponse): ChatMessage {
     text: input.content,
     queued: true,
     queuedTurnId: input.turn_id,
+    ...(artifacts.length ? { artifacts } : {}),
     inputIds: [input.input_id],
     ...(input.client_input_id ? { clientInputIds: [input.client_input_id] } : {}),
   }
@@ -468,8 +487,15 @@ interface TurnFollow {
   inputId: number | null
   /** 本次发言的客户端发言 ID；流断开时用它原样重发，拿到跟随原发言的流。 */
   clientInputId?: string
+  /** 上传完成后随本次发言展示的附件元数据。 */
+  displayArtifacts?: ChatMessageArtifact[]
   /** 本次发言已被认领，或已换到后继回合。 */
   inputSettled: boolean
+}
+
+interface RetryableMessage {
+  payload: SendMessageRequest
+  artifacts: ChatMessageArtifact[]
 }
 
 /** 停止、取消这类操作的结果；失败时 message 是可直接展示的后端原因。 */
@@ -508,7 +534,7 @@ export const useConsoleStore = defineStore('console', () => {
   /** 正在补拉正文的已认领发言，避免重复请求。 */
   const claimFetches = new Set<string>()
   /** 因 503 失败、可以原样重发的发言：气泡 ID → 当时的请求体（带同一个 client_input_id）。 */
-  const retryPayloads = new Map<string, SendMessageRequest>()
+  const retryPayloads = new Map<string, RetryableMessage>()
 
   const state = reactive<ConsoleState>({
     leftCollapsed: false,
@@ -708,8 +734,10 @@ export const useConsoleStore = defineStore('console', () => {
       if (generation !== dataGeneration || sessionId !== state.activeSessionId) return
       const source = list.find((item) => item.id === messageId)
       const target = state.messages.find((item) => item.role !== 'ai' && item.messageId === messageId)
-      if (!source || !target || target.text || target.inbox) return
+      if (!source || !target || (target.text && target.artifacts?.length) || target.inbox) return
       const text = messageText(source.content)
+      const artifacts = messageArtifacts(source.content)
+      if (artifacts.length) target.artifacts = artifacts
       const entries = parseTeamInbox(text)
       if (entries) {
         target.role = 'team'
@@ -739,6 +767,9 @@ export const useConsoleStore = defineStore('console', () => {
     for (const match of matches) removeMessage(match.id)
     dropEmptyContainer(follow)
     const base = matches[0] ?? { id: `m-${messageId}`, role: 'user' as const, time: now(), text: '' }
+    if (!base.artifacts?.length && follow.displayArtifacts?.length) {
+      base.artifacts = [...follow.displayArtifacts]
+    }
     // 几条排队发言合成一条消息时先拼起来，回合结束重拉历史后以后端正文为准。
     if (matches.length > 1) base.text = matches.map((match) => match.text ?? '').filter(Boolean).join('\n\n')
     const message = insertMessage(
@@ -1860,7 +1891,7 @@ export const useConsoleStore = defineStore('console', () => {
   function markRetryable(follow: TurnFollow, payload?: SendMessageRequest) {
     const message = findMessage(follow.userMessageId)
     if (!message || !payload) return
-    retryPayloads.set(message.id, payload)
+    retryPayloads.set(message.id, { payload, artifacts: follow.displayArtifacts ?? [] })
     if (message.queued) {
       removeMessage(message.id)
       message.queued = false
@@ -2231,10 +2262,18 @@ export const useConsoleStore = defineStore('console', () => {
    */
   function dispatch(
     text: string,
-    options?: { agentId?: number | null; workflowId?: number | null; teamId?: number | null },
+    options?: {
+      agentId?: number | null
+      workflowId?: number | null
+      teamId?: number | null
+      artifactIds?: string[]
+      artifacts?: ChatMessageArtifact[]
+    },
   ): boolean {
     const content = text.trim()
-    if (!canWriteSession() || state.chatSelectionSaving || !content) return false
+    const artifactIds = options?.artifactIds ?? []
+    if (!canWriteSession() || state.chatSelectionSaving || (!content && !artifactIds.length)) return false
+    if (artifactIds.length > 10 || new Set(artifactIds).size !== artifactIds.length) return false
     const sessionId = isBackendSession(state.activeSessionId) ? Number(state.activeSessionId) : undefined
     const localSession = sessionId === undefined
       ? state.sessions.find((session) => session.id === state.activeSessionId)
@@ -2268,16 +2307,17 @@ export const useConsoleStore = defineStore('console', () => {
       ...(configuredWorkflowId == null ? {} : { workflow_id: configuredWorkflowId }),
       ...(configuredTeamId == null ? {} : { team_definition_id: configuredTeamId }),
       content,
+      ...(artifactIds.length ? { artifact_ids: artifactIds } : {}),
       ...activeChatSelection(),
       client_input_id: createClientInputId(),
-    })
+    }, options?.artifacts ?? [])
   }
 
   /**
    * 提交一条发言：上屏、建跟随、开流；dispatch 与 503 后的原样重发共用。
    * 新发言接管跟随：断开当前流（后端照常执行），发言接口的流从快照接着跟随。
    */
-  function submitMessage(payload: SendMessageRequest): boolean {
+  function submitMessage(payload: SendMessageRequest, artifacts: ChatMessageArtifact[] = []): boolean {
     const backend = isBackendSession(state.activeSessionId)
     const injecting = backend && hasOpenTurn()
     if (injecting) {
@@ -2298,6 +2338,7 @@ export const useConsoleStore = defineStore('console', () => {
     const user = insertMessage(
       {
         id: uid('m'), role: 'user', time: now(), text: payload.content,
+        ...(artifacts.length ? { artifacts: [...artifacts] } : {}),
         ...(payload.client_input_id ? { clientInputIds: [payload.client_input_id] } : {}),
         ...(injecting ? { queued: true } : {}),
       },
@@ -2306,6 +2347,7 @@ export const useConsoleStore = defineStore('console', () => {
     const follow: TurnFollow = {
       kind: 'send', sessionId: backend ? state.activeSessionId : null, turnId: null, ai: null,
       userMessageId: user.id, inputId: null, inputSettled: false,
+      ...(artifacts.length ? { displayArtifacts: [...artifacts] } : {}),
       ...(payload.client_input_id ? { clientInputId: payload.client_input_id } : {}),
     }
 
@@ -2338,8 +2380,8 @@ export const useConsoleStore = defineStore('console', () => {
   /** 原样重发一条因服务暂时不可用（503）而失败的发言：请求体不变（同一 client_input_id），去掉失败的气泡和它的错误提示。 */
   function resendMessage(messageId: string): boolean {
     const message = findMessage(messageId)
-    const payload = retryPayloads.get(messageId)
-    if (!message?.retryable || !payload || !canWriteSession() || state.chatSelectionSaving) return false
+    const retry = retryPayloads.get(messageId)
+    if (!message?.retryable || !retry || !canWriteSession() || state.chatSelectionSaving) return false
     const index = state.messages.indexOf(message)
     const next = state.messages[index + 1]
     if (next && isLiveContainer(next) && !next.turnId && next.blocks?.every((block) => block.kind === 'tool' && block.tag === 'ERROR')) {
@@ -2347,7 +2389,7 @@ export const useConsoleStore = defineStore('console', () => {
     }
     removeMessage(message.id)
     retryPayloads.delete(messageId)
-    return submitMessage(payload)
+    return submitMessage(retry.payload, retry.artifacts)
   }
 
   /**

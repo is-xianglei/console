@@ -9,6 +9,7 @@ import {
   getPendingInteraction,
   getSessionList,
   getSessionMessageList,
+  getSessionPendingInputList,
   getSessionTasks,
   sendMessage,
   shareSession,
@@ -384,6 +385,69 @@ describe('console store 会话恢复', () => {
     expect(store.state.messages[0]?.blocks?.[0]).toMatchObject({
       kind: 'answer',
       text: '字符串历史正文',
+    })
+  })
+
+  it('历史 user 消息恢复附件名称和媒体类型', async () => {
+    vi.mocked(getSessionMessageList).mockResolvedValue([{
+      ...message,
+      role: 'user',
+      content: [
+        { kind: 'text', text: '请分析这份报告' },
+        { kind: 'artifact', artifact_id: 'artifact-1', filename: 'report.pdf', content_type: 'application/pdf' },
+      ],
+    }])
+    vi.mocked(getPendingInteraction).mockResolvedValue(null)
+
+    const store = useConsoleStore()
+    expect(await store.reloadConsole()).toBe(true)
+    expect(store.state.messages[0]).toMatchObject({
+      role: 'user',
+      text: '请分析这份报告',
+      artifacts: [{ artifactId: 'artifact-1', filename: 'report.pdf', contentType: 'application/pdf' }],
+    })
+  })
+
+  it('恢复排队中的纯附件输入', async () => {
+    vi.mocked(getSessionMessageList).mockResolvedValue([])
+    vi.mocked(getSessionPendingInputList).mockResolvedValue([{
+      input_id: 123,
+      client_input_id: 'client-input-1',
+      session_id: 42,
+      turn_id: 'turn-1',
+      content: '',
+      artifact_ids: ['artifact-1'],
+      created_at: '2026-08-01T00:00:00Z',
+    }])
+    vi.mocked(getPendingInteraction).mockResolvedValue(null)
+
+    const store = useConsoleStore()
+    expect(await store.reloadConsole()).toBe(true)
+    expect(store.state.messages).toContainEqual(expect.objectContaining({
+      id: 'input-123',
+      role: 'user',
+      text: '',
+      queued: true,
+      artifacts: [{ artifactId: 'artifact-1' }],
+    }))
+  })
+
+  it('发送纯附件消息时只提交附件 ID，乐观消息保留展示信息', () => {
+    const store = useConsoleStore()
+    store.resetConsole()
+    expect(store.dispatch('', {
+      artifactIds: ['artifact-1'],
+      artifacts: [{ artifactId: 'artifact-1', filename: 'report.pdf', contentType: 'application/pdf' }],
+    })).toBe(true)
+
+    expect(vi.mocked(sendMessage).mock.calls.at(-1)?.[0]).toMatchObject({
+      content: '',
+      artifact_ids: ['artifact-1'],
+    })
+    expect(store.state.messages[0]).toMatchObject({
+      role: 'user',
+      text: '',
+      artifacts: [{ artifactId: 'artifact-1', filename: 'report.pdf', contentType: 'application/pdf' }],
     })
   })
 

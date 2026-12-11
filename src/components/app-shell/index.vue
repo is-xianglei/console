@@ -173,14 +173,14 @@ onBeforeUnmount(() => {
       >
         <i class="icon icon-panel-left"></i>
       </UButton>
-      <UButton color="neutral" variant="outline" :class="$style['command-search']" @click="paletteOpen = true">
+      <UButton color="neutral" variant="ghost" :class="$style['command-search']" @click="paletteOpen = true">
         <i class="icon icon-search"></i><span>搜索资源、应用和人员</span><span :class="$style.kbds"><UKbd value="meta" /><UKbd value="K" /></span>
       </UButton>
       <div :class="$style['cmd-spacer']"></div>
       <div :class="[$style['cmd-stat'], 'mono']"><UChip as="span" standalone size="xs" :ui="{ base: `dot ${healthDot}` }" />{{ healthText }}</div>
       <div :class="[$style['cmd-stat'], 'mono']">◇ {{ agentCount }} RUNNING</div>
       <UDropdownMenu v-if="authStore.state.user" :items="userMenuItems" :content="{ align: 'end', sideOffset: 6 }">
-        <UButton color="neutral" variant="outline" :class="$style['cmd-user']" aria-label="用户菜单">
+        <UButton color="neutral" variant="ghost" :class="$style['cmd-user']" aria-label="用户菜单">
           <span :class="$style['user-avatar']">{{ authStore.state.user.username.slice(0, 1).toUpperCase() }}</span>
           <span :class="$style['cmd-user-name']">{{ authStore.state.user.username }}</span>
         </UButton>

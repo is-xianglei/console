@@ -22,12 +22,12 @@ const SERIES_EXTRA = {
 const CHROME = {
   light: {
     surface: '#ffffff',
-    text: '#111315',
-    muted: '#626970',
-    grid: '#e1e4e6',
-    axis: '#aeb4b9',
+    text: '#252c30',
+    muted: '#5f6b73',
+    grid: '#e7ecef',
+    axis: '#b9c4ca',
     tooltipBg: '#ffffff',
-    tooltipBorder: '#cdd1d4',
+    tooltipBorder: '#d8dfe3',
   },
   dark: {
     surface: '#1c1c1c',
@@ -42,7 +42,7 @@ const CHROME = {
 
 /** 状态色沿用 index.css 的 --status-*，只表达成功/告警/失败，不拿来当第 N 个系列色。 */
 const STATUS = {
-  light: { success: '#059669', warning: '#d97706', error: '#dc2626', info: '#2563eb' },
+  light: { success: '#147a5c', warning: '#975a15', error: '#b83e42', info: '#315f9e' },
   dark: { success: '#34d399', warning: '#fbbf24', error: '#f87171', info: '#60a5fa' },
 } as const
 

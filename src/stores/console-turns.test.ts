@@ -275,6 +275,20 @@ describe('运行中发言', () => {
     expect(timeline(store)).toEqual(['用户:北京天气怎么样', '用户:北京天气'])
     expect(store.state.messages.flatMap((item) => item.blocks ?? []).some((block) => block.kind === 'tool' && block.tag === 'ERROR')).toBe(false)
   })
+
+  it('附件发言遇到 503 后原样重发并保留附件信息', async () => {
+    const store = await openSession(null)
+    const artifacts = [{ artifactId: 'artifact-1', filename: 'report.pdf', contentType: 'application/pdf' }]
+    expect(store.dispatch('分析报告', { artifactIds: ['artifact-1'], artifacts })).toBe(true)
+    const originalPayload = vi.mocked(sendMessage).mock.calls[0]![0]
+    const failed = store.state.messages.find((item) => item.text === '分析报告')!
+
+    lastSend().onError?.(new SseOpenError('服务暂时不可用', 'HTTP_ERROR', 503))
+    expect(failed.retryable).toBe(true)
+    expect(store.resendMessage(failed.id)).toBe(true)
+    expect(vi.mocked(sendMessage).mock.calls[1]![0]).toEqual(originalPayload)
+    expect(store.state.messages.find((item) => item.role === 'user' && item.text === '分析报告')?.artifacts).toEqual(artifacts)
+  })
 })
 
 describe('停止', () => {

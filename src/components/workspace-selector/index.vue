@@ -152,7 +152,7 @@ const workspaceItems = computed<WorkspaceMenuItem[][]>(() => {
       <template #default="{ open: menuOpen }">
         <UButton
           color="neutral"
-          variant="outline"
+          variant="ghost"
           :class="[$style['workspace-button'], { [$style.active]: menuOpen }]"
           block
           :disabled="workspaceBusy"

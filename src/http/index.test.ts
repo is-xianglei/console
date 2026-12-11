@@ -134,6 +134,21 @@ describe('request 信封解析', () => {
       status: 404,
     })
   })
+
+  it('保留被取消请求的 AbortError', async () => {
+    stubFetch((_url, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('请求已取消', 'AbortError')), { once: true })
+    }))
+    const controller = new AbortController()
+    const pending = request('/artifacts/lookup', {
+      method: 'POST',
+      body: JSON.stringify({ sha256: 'abc', size: 3 }),
+      signal: controller.signal,
+    })
+    controller.abort()
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  })
 })
 
 describe('withRetry', () => {

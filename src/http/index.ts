@@ -130,6 +130,7 @@ export async function request<T>(path: string, init?: ConsoleRequestInit): Promi
         })
       : await fetchFn()
   } catch (e) {
+    if (isAbortError(e)) throw e
     throw new ApiError(`网络请求失败: ${(e as Error).message}`, 'NETWORK_ERROR', 0)
   }
 

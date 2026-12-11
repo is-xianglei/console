@@ -573,6 +573,13 @@ export interface TeamInbox {
   trigger: boolean
 }
 
+/** 聊天消息中展示的附件引用。排队输入恢复时，后端只提供 artifact_id。 */
+export interface ChatMessageArtifact {
+  artifactId: string
+  filename?: string
+  contentType?: string
+}
+
 /** 控制台对话消息。 */
 export interface ChatMessage {
   id: string
@@ -584,6 +591,8 @@ export interface ChatMessage {
   blocks?: ChatBlock[]
   /** role 为 team 时的消息内容。 */
   inbox?: TeamInbox
+  /** user 消息引用的附件。 */
+  artifacts?: ChatMessageArtifact[]
   /** 已落库消息的后端 ID；实时流建出的回复没有。 */
   messageId?: number
   /** 注入发言在回合事件流里的位置；回合起始的发言为空。 */

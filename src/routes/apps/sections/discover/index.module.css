@@ -1,9 +1,14 @@
 .discover {
   display: flex;
+  min-height: 100%;
   min-width: 0;
   flex-direction: column;
   gap: 14px;
   container: market-discover / inline-size;
+}
+
+.pagination {
+  margin-block-start: auto;
 }
 
 .toolbar {

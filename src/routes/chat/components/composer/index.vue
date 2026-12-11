@@ -7,8 +7,11 @@ import { useAuthStore } from '@/stores/auth'
 import { useConsoleStore } from '@/stores/console'
 import { useWorkflowsStore } from '@/stores/workflows'
 import { useTeamsStore } from '@/stores/teams'
+import { getArtifactSha256, lookupArtifact, uploadArtifact } from '@/http/artifact'
+import type { Artifact } from '@/interfaces/artifact/model'
 import { WORKFLOW_MODE_LABEL } from '@/constants/workflow'
 import { useSkillsStore } from '@/stores/skills'
+import ContextWindow from '../context-window/index.vue'
 import ChatModelControls from '../model-controls/index.vue'
 
 defineOptions({ name: 'ChatComposer' })
@@ -31,6 +34,17 @@ const escapeHtml = (str: string) =>
   str.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c)
 
 type Phase = 'idle' | 'enhancing' | 'enhanced'
+type AttachmentStatus = 'checking' | 'uploading' | 'uploaded' | 'failed'
+
+interface AttachmentDraft {
+  id: number
+  file: File
+  status: AttachmentStatus
+  progress: number | null
+  workspaceId: number | null
+  artifact?: Artifact
+  error?: string
+}
 
 const consoleStore = useConsoleStore()
 const agentsStore = useAgentsStore()
@@ -39,6 +53,11 @@ const teamsStore = useTeamsStore()
 const authStore = useAuthStore()
 const skillsStore = useSkillsStore()
 const toast = useToast()
+const ARTIFACT_EXTENSIONS = new Set(['csv', 'docx', 'gif', 'jpeg', 'jpg', 'md', 'pdf', 'png', 'pptx', 'txt', 'webp', 'xls', 'xlsx'])
+const ARTIFACT_ACCEPT = [...ARTIFACT_EXTENSIONS].map((extension) => `.${extension}`).join(',')
+const MAX_ARTIFACTS = 10
+const MAX_ARTIFACT_SIZE = 100 * 1024 * 1024
+const MAX_IMAGE_SIZE = 7_500_000
 const {
   state,
   dispatch,
@@ -160,10 +179,21 @@ watch(
 // ===== contentEditable 编辑器状态 =====
 const value = ref('')
 const phase = ref<Phase>('idle')
-/** 附件为前端占位：后端 SendMessageRequest 尚无附件字段，文件只在本地预览，发送时不会上传。
- *  存原始 File 以便 UChatAttachment 读出名称、大小与图片预览（浅层 ref 避免 File 被代理）。 */
-const attachments = shallowRef<File[]>([])
+/** 附件在加入草稿时立即上传，并保留各自的上传状态与服务端引用。 */
+const attachments = shallowRef<AttachmentDraft[]>([])
+const attachmentControllers = new Map<number, AbortController>()
+const processingAttachmentCount = computed(() => attachments.value.filter(
+  (item) => item.status === 'checking' || item.status === 'uploading',
+).length)
+const unfinishedAttachmentCount = computed(() => attachments.value.filter((item) => item.status !== 'uploaded').length)
+const uploadedAttachmentCount = computed(() => attachments.value.filter((item) => item.status === 'uploaded').length)
+const confirmingEarlySend = ref(false)
+let nextAttachmentId = 0
 const dragging = ref(false)
+
+watch(unfinishedAttachmentCount, (count) => {
+  if (count === 0) confirmingEarlySend.value = false
+})
 
 // 增强 pill 的挂载/退出：有文字时进场，退出时先播放动画；切到 spinner 时立即替换
 const pillMounted = ref(false)
@@ -188,11 +218,12 @@ let savedRange: Range | null = null
 let abort: AbortController | null = null
 
 const hasText = computed(() => value.value.trim().length > 0)
+const hasContent = computed(() => hasText.value || attachments.value.length > 0)
 const enhancing = computed(() => phase.value === 'enhancing')
 /** 回合执行中、排队中、等待审批时都能发送：发言注入当前回合，先显示为排队中。 */
-const sendActive = computed(() => hasText.value && !enhancing.value && !state.chatSelectionSaving && !readOnlySession.value)
+const sendActive = computed(() => hasContent.value && !enhancing.value && !state.chatSelectionSaving && !readOnlySession.value)
 /** 有没结束的回合且输入框为空时按钮是「停止」，有文字时是「发送」。 */
-const showStop = computed(() => consoleStore.hasOpenTurn() && !hasText.value)
+const showStop = computed(() => consoleStore.hasOpenTurn() && !hasContent.value)
 const showPill = computed(() => hasText.value && !enhancing.value)
 /** 技能菜单与斜杠命令只列出已启用的 skill（停用的 agent 运行时不可用）。 */
 const enabledSkills = computed(() => skillsStore.state.skills.filter((sk) => sk.is_enabled))
@@ -397,6 +428,7 @@ function detectSlash() {
 }
 
 function onEditorInput() {
+  confirmingEarlySend.value = false
   syncFromEditor()
   if (phase.value === 'enhanced') phase.value = 'idle'
   detectSlash()
@@ -422,6 +454,11 @@ function onSlashMouseMove() {
 }
 
 function onEditorKeydown(e: KeyboardEvent) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault()
+    // 输入法组合期间的 Enter 用于确认候选词，不应触发发送或关闭菜单。
+    if (e.isComposing || e.keyCode === 229) return
+  }
   const results = slashResults.value
   // 面板打开时这些键交给 window 捕获层处理，编辑器内只拦截默认行为
   if (
@@ -458,6 +495,7 @@ function onSlashWindowKey(e: KeyboardEvent) {
     return
   }
   if (e.key === 'Enter' || e.key === 'Tab') {
+    if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) return
     e.preventDefault()
     e.stopPropagation()
     const target = results[slashIndex.value] ?? results[0]
@@ -565,13 +603,73 @@ async function onStop() {
 
 function send() {
   if (!sendActive.value) return
-  // dispatch 返回 false（内容为空或 busy）时不清空输入，保留用户已输入内容
-  if (!dispatch(value.value)) return
-  // 注意：附件为占位实现，后端 SendMessageRequest 无附件字段，发送时直接丢弃本地暂存文件
+
+  if (unfinishedAttachmentCount.value > 0) {
+    if (!confirmingEarlySend.value) {
+      confirmingEarlySend.value = true
+      return
+    }
+    const readyAttachments = attachments.value.filter((item) => item.status === 'uploaded')
+    if (!hasText.value && !readyAttachments.length) {
+      toast.add({
+        title: '还没有可发送的内容',
+        description: '纯附件消息至少需要一个附件上传完成后才能发送。',
+        color: 'warning',
+        icon: 'i-lucide-clock-3',
+      })
+      return
+    }
+    confirmingEarlySend.value = false
+  } else {
+    confirmingEarlySend.value = false
+  }
+
+  const text = value.value
+  const currentWorkspaceId = authStore.currentWorkspaceId
+  const hasStaleArtifact = attachments.value.some(
+    (item) => item.status === 'uploaded' && item.workspaceId !== currentWorkspaceId,
+  )
+  if (hasStaleArtifact) {
+    toast.add({
+      title: '附件所属工作区已切换',
+      description: '请点击附件上的重试按钮，在当前工作区重新上传后再发送。',
+      color: 'warning',
+      icon: 'i-lucide-building-2',
+    })
+    return
+  }
+  const readyArtifacts = new Map<string, AttachmentDraft & { artifact: Artifact }>()
+  for (const item of attachments.value) {
+    if (item.status === 'uploaded' && item.artifact && !readyArtifacts.has(item.artifact.id)) {
+      readyArtifacts.set(item.artifact.id, item as AttachmentDraft & { artifact: Artifact })
+    }
+  }
+  const readyAttachments = [...readyArtifacts.values()]
+  if (!hasText.value && !readyAttachments.length) {
+    toast.add({
+      title: '暂时没有可发送的内容',
+      description: '请等待附件上传完成，或重试上传失败的附件。',
+      color: 'warning',
+      icon: 'i-lucide-clock-3',
+    })
+    return
+  }
+
+  const displayArtifacts = readyAttachments.map(({ artifact }) => ({
+    artifactId: artifact.id,
+    filename: artifact.filename,
+    contentType: artifact.content_type,
+  }))
+  // 派发失败时保留输入和附件。未完成的附件继续留在草稿中并在上传后可单独发送。
+  if (!dispatch(text, {
+    artifactIds: readyAttachments.map(({ artifact }) => artifact.id),
+    artifacts: displayArtifacts,
+  })) return
+
   if (editor.value) editor.value.innerHTML = ''
   value.value = ''
   phase.value = 'idle'
-  attachments.value = []
+  attachments.value = attachments.value.filter((item) => item.status !== 'uploaded')
   closeSlash()
   nextTick(() => editor.value?.focus())
 }
@@ -612,23 +710,106 @@ watch(phase, async () => {
   setTimeout(finish, 260)
 })
 
-// ===== 附件（占位：仅本地预览，不会上传，见 attachments 注释）=====
+// ===== 附件 =====
 function openPicker(kind: 'image' | 'file') {
   const input = fileRef.value
   if (!input) return
-  input.accept = kind === 'image' ? 'image/*' : ''
+  input.accept = kind === 'image'
+    ? 'image/gif,image/jpeg,image/png,image/webp'
+    : ARTIFACT_ACCEPT
   input.value = ''
   input.click()
+}
+
+function updateAttachment(id: number, updates: Partial<AttachmentDraft>) {
+  attachments.value = attachments.value.map((item) => item.id === id ? { ...item, ...updates } : item)
+}
+
+function failIfWorkspaceChanged(id: number, workspaceId: number | null): boolean {
+  if (workspaceId === authStore.currentWorkspaceId) return false
+  updateAttachment(id, {
+    status: 'failed',
+    workspaceId,
+    error: '处理附件期间工作区已切换，请重试。',
+  })
+  return true
+}
+
+async function uploadAttachment(attachment: AttachmentDraft) {
+  const controller = new AbortController()
+  const workspaceId = authStore.currentWorkspaceId
+  attachmentControllers.set(attachment.id, controller)
+  try {
+    const sha256 = await getArtifactSha256(attachment.file, controller.signal)
+    if (controller.signal.aborted || !attachments.value.some((item) => item.id === attachment.id)) return
+    if (failIfWorkspaceChanged(attachment.id, workspaceId)) return
+
+    let artifact = await lookupArtifact(
+      { sha256, size: attachment.file.size },
+      { signal: controller.signal },
+    )
+    if (controller.signal.aborted || !attachments.value.some((item) => item.id === attachment.id)) return
+    if (failIfWorkspaceChanged(attachment.id, workspaceId)) return
+
+    if (!artifact) {
+      updateAttachment(attachment.id, { status: 'uploading', progress: null })
+      artifact = await uploadArtifact({ file: attachment.file }, {
+        signal: controller.signal,
+        onProgress: (progress) => updateAttachment(attachment.id, { progress }),
+      })
+    }
+    if (controller.signal.aborted || !attachments.value.some((item) => item.id === attachment.id)) return
+    if (failIfWorkspaceChanged(attachment.id, workspaceId)) return
+
+    updateAttachment(attachment.id, { status: 'uploaded', progress: 100, workspaceId, artifact, error: undefined })
+  } catch (caught) {
+    if (caught instanceof Error && caught.name === 'AbortError') return
+    if (!attachments.value.some((item) => item.id === attachment.id)) return
+    const message = caught instanceof Error ? caught.message : '请重试'
+    updateAttachment(attachment.id, { status: 'failed', error: message })
+    toast.add({
+      title: '附件上传失败',
+      description: `${attachment.file.name}：${message}`,
+      color: 'error',
+      icon: 'i-lucide-circle-alert',
+    })
+  } finally {
+    if (attachmentControllers.get(attachment.id) === controller) attachmentControllers.delete(attachment.id)
+  }
 }
 
 function addFiles(files: File[]) {
   if (!files.length) return
   // 同名同大小的重复文件不再重复入列
-  const seen = new Set(attachments.value.map((f) => `${f.name}:${f.size}`))
-  attachments.value = [
-    ...attachments.value,
-    ...files.filter((f) => !seen.has(`${f.name}:${f.size}`)),
-  ]
+  const seen = new Set(attachments.value.map(({ file }) => `${file.name}:${file.size}`))
+  const accepted: File[] = []
+  let rejectedReason = ''
+  for (const file of files) {
+    const signature = `${file.name}:${file.size}`
+    if (seen.has(signature)) continue
+    seen.add(signature)
+    const extension = file.name.split('.').at(-1)?.toLowerCase() ?? ''
+    if (!ARTIFACT_EXTENSIONS.has(extension)) rejectedReason ||= `不支持 ${file.name}，请使用 csv、docx、gif、jpeg、jpg、md、pdf、png、pptx、txt、webp、xls 或 xlsx 文件。`
+    else if (file.size === 0) rejectedReason ||= `${file.name} 是空文件。`
+    else if (Array.from(file.name).length > 500) rejectedReason ||= `${file.name} 的文件名超过 500 个字符。`
+    else if (file.size > MAX_ARTIFACT_SIZE) rejectedReason ||= `${file.name} 超过 100 MB 限制。`
+    else if (['gif', 'jpeg', 'jpg', 'png', 'webp'].includes(extension) && file.size > MAX_IMAGE_SIZE) rejectedReason ||= `${file.name} 超过图片 7,500,000 字节限制。`
+    else if (attachments.value.length + accepted.length >= MAX_ARTIFACTS) rejectedReason ||= '一条消息最多添加 10 个附件。'
+    else accepted.push(file)
+  }
+  if (rejectedReason) toast.add({ title: '无法添加附件', description: rejectedReason, color: 'error', icon: 'i-lucide-circle-alert' })
+  if (accepted.length) {
+    confirmingEarlySend.value = false
+    const added = accepted.map((file): AttachmentDraft => ({
+      id: nextAttachmentId++,
+      file,
+      status: 'checking',
+      progress: null,
+      workspaceId: authStore.currentWorkspaceId,
+    }))
+    attachments.value = [...attachments.value, ...added]
+    for (const attachment of added) void uploadAttachment(attachment)
+  }
   nextTick(() => editor.value?.focus())
 }
 
@@ -638,8 +819,19 @@ function onFiles(e: Event) {
   input.value = ''
 }
 
-function removeAttachment(file: File) {
-  attachments.value = attachments.value.filter((f) => f !== file)
+function removeAttachment(id: number) {
+  attachmentControllers.get(id)?.abort()
+  attachmentControllers.delete(id)
+  confirmingEarlySend.value = false
+  attachments.value = attachments.value.filter((item) => item.id !== id)
+}
+
+function retryAttachment(attachment: AttachmentDraft) {
+  if (attachment.status !== 'failed') return
+  confirmingEarlySend.value = false
+  const retry = { ...attachment, status: 'checking' as const, progress: null, error: undefined }
+  updateAttachment(attachment.id, retry)
+  void uploadAttachment(retry)
 }
 
 // ===== 拖入 / 粘贴文件，与官方 ChatPrompt 的投递方式一致 =====
@@ -663,7 +855,26 @@ function onDrop(e: DragEvent) {
 }
 
 function onPaste(e: ClipboardEvent) {
-  const files = Array.from(e.clipboardData?.files ?? [])
+  const clipboard = e.clipboardData
+  const normalizeClipboardFile = (file: File): File => {
+    if (file.name) return file
+    const extension = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' } as Record<string, string>)[file.type]
+    return extension
+      ? new File([file], `pasted-image-${nextAttachmentId}.${extension}`, { type: file.type, lastModified: file.lastModified })
+      : file
+  }
+  const files = Array.from(clipboard?.files ?? []).map(normalizeClipboardFile)
+  const seen = new Set(files.map((file) => `${file.name}:${file.size}`))
+  for (const item of Array.from(clipboard?.items ?? [])) {
+    if (item.kind !== 'file') continue
+    const clipboardFile = item.getAsFile()
+    if (!clipboardFile) continue
+    const file = normalizeClipboardFile(clipboardFile)
+    const signature = `${file.name}:${file.size}`
+    if (seen.has(signature)) continue
+    seen.add(signature)
+    files.push(file)
+  }
   if (!files.length) return
   e.preventDefault()
   addFiles(files)
@@ -671,6 +882,8 @@ function onPaste(e: ClipboardEvent) {
 
 onBeforeUnmount(() => {
   abort?.abort()
+  for (const controller of attachmentControllers.values()) controller.abort()
+  attachmentControllers.clear()
   if (pillTimer) clearTimeout(pillTimer)
   // 斜杠面板的 window 监听由 watch 的 onCleanup 负责，这里兜底再清一次
   window.removeEventListener('keydown', onSlashWindowKey, true)
@@ -681,6 +894,11 @@ onBeforeUnmount(() => {
   <div :class="$style.composer">
     <div :class="$style['composer-inner']">
       <input ref="fileRef" type="file" multiple hidden @change="onFiles" />
+      <div v-if="confirmingEarlySend" :class="$style['upload-confirmation']" role="status">
+        <UIcon name="i-lucide-clock-3" aria-hidden="true" />
+        <span v-if="hasText || uploadedAttachmentCount">有附件还未上传完成，再按一次 Enter 可先发送文字和已上传的附件</span>
+        <span v-else>附件上传尚未完成，纯附件消息需要至少一个附件上传成功后才能发送</span>
+      </div>
       <div
         ref="frame"
         :class="$style.frame"
@@ -691,16 +909,49 @@ onBeforeUnmount(() => {
         @drop.prevent="onDrop"
       >
         <div v-if="attachments.length" :class="$style.attachments">
-          <UChatAttachment
-            v-for="(file, index) in attachments"
-            :key="`${file.name}:${file.size}:${index}`"
-            :file="file"
-            size="sm"
-            removable
-            @remove="removeAttachment(file)"
-          />
-          <!-- 占位提示：明确告知用户附件不会真正上传 -->
-          <span :class="$style['attachments-note']">附件待后端支持，发送时不会上传</span>
+          <div v-for="attachment in attachments" :key="attachment.id" :class="$style['attachment-item']">
+            <UChatAttachment
+              :file="attachment.file"
+              size="sm"
+              :status="attachment.status === 'checking' || attachment.status === 'uploading' ? 'uploading' : attachment.status === 'failed' ? 'error' : 'idle'"
+              removable
+              @remove="removeAttachment(attachment.id)"
+            />
+            <div v-if="attachment.status === 'checking' || attachment.status === 'uploading'" :class="$style['attachment-progress-mask']">
+              <template v-if="attachment.status === 'checking'">
+                <UIcon name="i-lucide-loader-circle" class="animate-spin" aria-hidden="true" />
+                <span>正在检查文件</span>
+              </template>
+              <template v-else-if="attachment.progress === null">
+                <UIcon name="i-lucide-loader-circle" class="animate-spin" aria-hidden="true" />
+                <span>正在上传</span>
+              </template>
+              <template v-else>
+                <span>{{ attachment.progress }}%</span>
+                <progress
+                  :class="$style['attachment-progress']"
+                  :value="attachment.progress"
+                  max="100"
+                  :aria-label="'正在上传 ' + attachment.file.name"
+                ></progress>
+              </template>
+            </div>
+            <div v-else-if="attachment.status === 'failed'" :class="$style['attachment-error-mask']">
+              <span>上传失败</span>
+              <button
+                type="button"
+                :class="$style['attachment-retry']"
+                :aria-label="'重新上传 ' + attachment.file.name"
+                :title="attachment.error || '重新上传'"
+                @click="retryAttachment(attachment)"
+              >
+                <UIcon name="i-lucide-rotate-cw" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <span v-if="processingAttachmentCount" :class="$style['attachments-note']" role="status" aria-live="polite">
+            正在处理 {{ processingAttachmentCount }} 个附件
+          </span>
         </div>
 
         <div :class="$style['editor-wrap']">
@@ -779,6 +1030,7 @@ onBeforeUnmount(() => {
               <!-- 文案包一层 span：::before 底色不透明，未定位的裸文本节点会被它盖住 -->
               <span>{{ phase === 'enhanced' ? '撤销增强' : '增强提示词' }}</span>
             </button>
+            <ContextWindow />
             <ChatModelControls />
             <!-- 只给提交按钮单独套表单：外层若也是 form，输入区里的所有按钮都会变成提交键 -->
             <form :class="$style.submit" @submit.prevent="send">
