@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia'
-import { reactive } from 'vue'
+import { computed, reactive } from 'vue'
 import { getWorkbenchApp } from '../constants/app-registry'
 import { SESSIONS } from '../constants/seed'
 import {
   archiveSession,
   cancelTurn,
   cancelInteraction,
+  compactSession,
   deleteSession,
   deleteSessionList,
   getActiveTurn,
@@ -28,6 +29,7 @@ import type {
   InteractionResolutionRequest,
   PendingInputResponse,
   SendMessageRequest,
+  SessionCompactResponse,
   SessionTurnResponse,
   ShareSessionRequest,
   SseHandlers,
@@ -37,6 +39,7 @@ import type {
   ChatBlock,
   ChatMessage,
   ChatMessageArtifact,
+  ContextUsageSnapshot,
   MsgContentBlock,
   Session,
   SessionMessageResponse,
@@ -464,6 +467,7 @@ interface ConsoleState {
   /** 当前跟随的后端轮次；断流恢复和停止执行都以它为准。 */
   activeTurnId: string | null
   activeTurnSessionId: string | null
+  contextUsage: ContextUsageSnapshot | null
   /**
    * 会话最近一个没结束的回合（queued、running、awaiting_interaction）。
    * 等待审批时不再跟随流，但停止按钮和模型选项锁定仍要看它。
@@ -528,6 +532,16 @@ export const useConsoleStore = defineStore('console', () => {
   let activeResolution: { requestId: string; syntheticMessageId: string } | null = null
   /** 当前那条事件流在跟随什么；停止时据此判断排队发言会不会自己切到后继回合。 */
   let activeFollow: TurnFollow | null = null
+  let contextUsagePosition: {
+    sessionId: string
+    turnId: string
+    snapshotSequence: number | null
+    usageSequence: number | null
+    lastMeasuredAt: string | null
+  } | null = null
+  // 压缩后的面板用量一直保留到后继轮次报告总用量。
+  let compactedContext: { turnId: string | null; estimatedAt: number | null } | null = null
+  const compactingSessionIds = reactive(new Set<string>())
   const turnOffsets = new Map<string, number>()
   /** 「会话:回合」→ 结果未知的工具调用，来自回合列表接口。 */
   const turnAttention = new Map<string, UnknownToolCall[]>()
@@ -560,6 +574,7 @@ export const useConsoleStore = defineStore('console', () => {
     busy: false,
     activeTurnId: null,
     activeTurnSessionId: null,
+    contextUsage: null,
     openTurn: null,
     recovering: false,
     theme: 'dark',
@@ -588,6 +603,12 @@ export const useConsoleStore = defineStore('console', () => {
     state.recovering = false
   }
 
+  function clearContextUsage() {
+    contextUsagePosition = null
+    compactedContext = null
+    state.contextUsage = null
+  }
+
   /** 只切断本页 SSE；后端轮次继续执行，回到会话时由 active-turn 重新订阅。 */
   function invalidateStream() {
     streamGeneration += 1
@@ -596,6 +617,7 @@ export const useConsoleStore = defineStore('console', () => {
     activeResolution = null
     activeFollow = null
     clearActiveTurn()
+    clearContextUsage()
     state.busy = false
     state.openTurn = null
   }
@@ -865,10 +887,30 @@ export const useConsoleStore = defineStore('console', () => {
   }
 
   function bindActiveTurn(sessionId: string, turnId: string) {
+    if (contextUsagePosition && contextUsagePosition.sessionId !== sessionId) clearContextUsage()
+    if (contextUsagePosition?.turnId !== turnId) {
+      contextUsagePosition = { sessionId, turnId, snapshotSequence: null, usageSequence: null, lastMeasuredAt: null }
+      if (!compactedContext) state.contextUsage = null
+    }
     activeStreamSessionId = sessionId
     activeStreamTurnId = turnId
     state.activeTurnSessionId = sessionId
     state.activeTurnId = turnId
+  }
+
+  function applyTurnContextUsage(usage: ContextUsageSnapshot | null) {
+    const position = contextUsagePosition
+    if (!position) return
+    if (usage?.total_tokens != null) position.lastMeasuredAt = usage.updated_at
+
+    if (compactedContext) {
+      if (usage?.total_tokens == null || position.turnId === compactedContext.turnId) return
+      // 压缩开始时如果还没恢复回合 ID，用服务端时间识别重放的旧快照。
+      if (compactedContext.turnId == null && compactedContext.estimatedAt != null
+        && Date.parse(usage.updated_at) < compactedContext.estimatedAt) return
+      compactedContext = null
+    }
+    state.contextUsage = usage
   }
 
   /**
@@ -1122,6 +1164,43 @@ export const useConsoleStore = defineStore('console', () => {
     return /^\d+$/.test(id)
   }
 
+  const canCompactSession = computed(() => {
+    const session = state.sessions.find((item) => item.id === state.activeSessionId)
+    return !!session && isBackendSession(session.id) && canWriteSession(session.id)
+      && session.status !== 'archived' && session.workflowId == null
+  })
+  const compactingSession = computed(() => compactingSessionIds.has(state.activeSessionId))
+
+  /** 按压缩后的输入估算更新面板，后继轮次的实际用量优先。 */
+  async function compactActiveSession(): Promise<SessionCompactResponse | undefined> {
+    if (!canCompactSession.value || compactingSession.value || hasOpenTurn()) return
+    const id = state.activeSessionId
+    const generation = dataGeneration
+    const turnId = contextUsagePosition?.turnId ?? null
+    const isCurrentSession = () => generation === dataGeneration && id === state.activeSessionId
+    compactingSessionIds.add(id)
+    try {
+      const result = await compactSession(id)
+      if (!isCurrentSession()) return
+      if (!result.compacted) return result
+
+      const estimate = result.context_window
+      const estimatedAt = estimate ? Date.parse(estimate.updated_at) : null
+      const position = contextUsagePosition
+      const newerUsage = position?.lastMeasuredAt != null && position.turnId !== turnId
+        && (turnId != null || estimatedAt == null || Date.parse(position.lastMeasuredAt) >= estimatedAt)
+      if (!newerUsage) {
+        if (estimate) state.contextUsage = estimate
+        if (state.contextUsage) compactedContext = { turnId, estimatedAt }
+      }
+      return result
+    } catch (error) {
+      if (isCurrentSession()) throw error
+    } finally {
+      if (generation === dataGeneration) compactingSessionIds.delete(id)
+    }
+  }
+
   /** 会话绑定的 Workflow ID;本地草稿会话回退到 newSessionWorkflowId。 */
   function sessionWorkflowId(id: string): number | null {
     const session = state.sessions.find((item) => item.id === id)
@@ -1300,6 +1379,7 @@ export const useConsoleStore = defineStore('console', () => {
     turnAttention.clear()
     claimFetches.clear()
     retryPayloads.clear()
+    compactingSessionIds.clear()
     restoredAgentSessionId = null
     restoredAgents = []
 
@@ -1545,6 +1625,7 @@ export const useConsoleStore = defineStore('console', () => {
       if (nextId) {
         selectSession(nextId)
       } else {
+        invalidateStream()
         state.activeSessionId = ''
         state.messages = []
         state.agents = []
@@ -1791,6 +1872,7 @@ export const useConsoleStore = defineStore('console', () => {
     const follow: TurnFollow = options.follow ?? {
       kind: 'subscribe', sessionId: id, turnId, ai: null, inputId: null, inputSettled: true,
     }
+    if (follow.turnId !== turnId) dropEmptyContainer(follow)
     follow.turnId = turnId
     // 已结束轮次也恢复一次快照中的错误和执行图，但不阻止用户发送新消息。
     state.busy = live
@@ -1809,7 +1891,8 @@ export const useConsoleStore = defineStore('console', () => {
     if (!isBackendSession(id) || id !== state.activeSessionId) return false
     const generation = dataGeneration
     const streamId = options.streamId ?? streamGeneration
-    if (streamId !== streamGeneration) return false
+    const current = () => generation === dataGeneration && streamId === streamGeneration && id === state.activeSessionId
+    if (!current()) return false
     const giveUp = async (refresh: boolean) => {
       if (!options.follow) return
       state.busy = false
@@ -1823,11 +1906,12 @@ export const useConsoleStore = defineStore('console', () => {
     try {
       active = await getActiveTurn(id)
     } catch {
-      await giveUp(false)
+      if (current()) await giveUp(false)
       return false
     }
-    if (generation !== dataGeneration || streamId !== streamGeneration || id !== state.activeSessionId) return false
+    if (!current()) return false
     if (!active?.turn_id) {
+      if (!compactedContext) clearContextUsage()
       state.openTurn = null
       await giveUp(true)
       return false
@@ -1902,8 +1986,8 @@ export const useConsoleStore = defineStore('console', () => {
   }
 
   /**
-   * 为一次跟随构造 SSE 回调。帧不带位置编号，按到达顺序处理；当前回合从 run_started、
-   * run_snapshot、input_queued、run_switched 记住（主线与子运行事件都不带 turn_id）。
+   * 为一次跟随构造 SSE 回调。按回合内的 sequence 去重，从 run_started、run_snapshot、
+   * input_queued、run_switched 确定当前回合（主线与子运行事件都不带 turn_id）。
    * 读流失败（断线、stream_error）时用订阅接口续上，先收 run_snapshot 再续播。
    */
   function streamHandlers(follow: TurnFollow, options: StreamOptions = {}): SseHandlers {
@@ -1955,7 +2039,7 @@ export const useConsoleStore = defineStore('console', () => {
       reducer.settleStreams()
       const sessionId = follow.sessionId ?? activeStreamSessionId ?? state.activeSessionId
       // 新会话的首条发言也能重发（幂等范围是当前用户），不需要先知道会话 ID。
-      const reopen = follow.kind === 'send' ? options.reopen : undefined
+      const reopen = follow.kind === 'send' && !follow.inputSettled ? options.reopen : undefined
       if (!reopen && !isBackendSession(sessionId)) {
         finish(error ?? new Error('连接已关闭，请重新发送消息'))
         return
@@ -1973,14 +2057,14 @@ export const useConsoleStore = defineStore('console', () => {
         }
         if (!current()) return
         retired = true
+        activeStreamAbort?.()
+        activeStreamAbort = null
         if (reopen) {
           // 发言接口：用同一 client_input_id 原样重发，不会再入队。起始发言拿到原回合的订阅流；
           // 排队中或已认领的从 input_queued 开始按这条发言跟随，越过回合边界时照样有 run_switched。
           activeStreamAbort = reopen(streamHandlers(follow, { ...options, streamId, recoveryAttempt }))
-        } else if (follow.turnId) {
-          // 已知回合直接订阅它；还不知道回合时问 active-turn。
-          subscribeFollow(sessionId, follow, { streamId, recoveryAttempt })
         } else {
+          // 断线期间可能已换到后继回合，通过 active-turn 确定要续订的回合。
           await recoverActiveTurn(sessionId, { follow, streamId, recoveryAttempt })
         }
       }
@@ -2104,22 +2188,26 @@ export const useConsoleStore = defineStore('console', () => {
       if (!turnId) return
       // 后继回合还没开始执行时快照是空状态、state.turn_id 为 null，以帧顶层的 turn_id 为准。
       follow.turnId = turnId
-      bindActiveTurn(eventSessionId ?? follow.sessionId ?? state.activeSessionId, turnId)
       const snapshot = snapshotRecord(ev.state) ?? {}
       const status = typeof snapshot.status === 'string' ? snapshot.status : null
       if (status) noteTurnStatus(turnId, status)
       else if (!options.completedSnapshot && !state.openTurn) noteTurnStatus(turnId, 'queued')
       state.busy = status === 'running' || status === 'queued' || (status == null && !options.completedSnapshot)
-      // 新会话首条发言重发时还不知道会话 ID，从快照里取。
-      const snapshotSessionId = typeof snapshot.session_id === 'number' ? String(snapshot.session_id) : null
-      const sessionId = eventSessionId ?? follow.sessionId ?? snapshotSessionId ?? state.activeSessionId
-      if (follow.kind === 'send' && !follow.sessionId && snapshotSessionId && !isBackendSession(state.activeSessionId)) {
+      // 新会话首条发言重发时从快照取得会话 ID。
+      const sessionId = eventSessionId ?? follow.sessionId ?? state.activeSessionId
+      if (follow.kind === 'send' && !follow.sessionId && eventSessionId && !isBackendSession(state.activeSessionId)) {
         reducer.handle({
           type: 'session_ready',
           sequence: 0,
-          session_id: Number(snapshotSessionId),
-          data: { session_id: Number(snapshotSessionId) },
+          session_id: Number(eventSessionId),
+          data: { session_id: Number(eventSessionId) },
         })
+      }
+      bindActiveTurn(sessionId, turnId)
+      if (contextUsagePosition) {
+        contextUsagePosition.snapshotSequence = ev.sequence ?? null
+        contextUsagePosition.usageSequence = ev.state?.context_usage_sequence ?? null
+        applyTurnContextUsage(ev.state?.context_usage ?? null)
       }
       adoptStartMessage(turnId)
       // 发送时建的占位回复还没归属回合，归到这个回合，由快照一并重建。
@@ -2130,8 +2218,19 @@ export const useConsoleStore = defineStore('console', () => {
       state.recovering = false
     }
 
+    const onContextUsage = (ev: SseEvent, sessionId: string | null) => {
+      const position = contextUsagePosition
+      if (!position || sessionId !== state.activeSessionId
+        || position.sessionId !== sessionId || position.turnId !== follow.turnId
+        || ev.sequence == null || !ev.context_window) return
+      if (ev.sequence <= Math.max(position.snapshotSequence ?? -1, position.usageSequence ?? -1)) return
+      position.usageSequence = ev.sequence
+      applyTurnContextUsage(ev.context_window)
+    }
+
     const onRunEnd = (ev: SseEvent) => {
       const turnId = ev.turn_id ?? follow.turnId
+      if (ev.expired && contextUsagePosition?.turnId === turnId && !compactedContext) clearContextUsage()
       const status = typeof ev.status === 'string' ? ev.status : null
       // 执行到此结束：还没收到结束帧的子运行一律收口。
       reducer.interruptAgents()
@@ -2149,16 +2248,21 @@ export const useConsoleStore = defineStore('console', () => {
       }
       terminalSeen = true
       activeStreamTerminal = true
-      if (options.completedSnapshot) finishCompletedSnapshot()
-      else finish()
+      if (options.completedSnapshot) {
+        finishCompletedSnapshot()
+        if (ev.expired && options.recoveryAttempt && follow.sessionId) void refreshMessages(follow.sessionId)
+      } else {
+        finish()
+      }
     }
 
     return {
       onEvent: (ev) => {
         if (!current() || terminalSeen) return
         recoveryAttempt = 0
-        const rawSessionId = ev.session_id ?? ev.data?.session_id
-        const eventSessionId = rawSessionId != null ? String(rawSessionId) : null
+        const snapshotSessionId = ev.type === 'run_snapshot' ? ev.state?.session_id : null
+        const rawSessionId = ev.session_id ?? ev.data?.session_id ?? snapshotSessionId
+        const eventSessionId = typeof rawSessionId === 'number' ? String(rawSessionId) : null
         if (follow.sessionId && eventSessionId && eventSessionId !== follow.sessionId) return
         if (ev.type === 'stream_error') {
           recover(new Error(ev.message || '事件流读取失败，请通过订阅接口重新连接'))
@@ -2166,10 +2270,12 @@ export const useConsoleStore = defineStore('console', () => {
         }
         // 不属于当前跟随回合的帧丢掉；这几类帧会改跟随的回合。
         const eventTurnId = ev.turn_id ?? (ev.type === 'input_claimed' ? ev.data?.turn_id : undefined)
-        const adopts = ev.type === 'run_snapshot' || ev.type === 'run_switched' || ev.type === 'input_queued'
-          || (ev.type === 'run_started' && !follow.turnId)
+        const adopts = ev.type === 'run_switched' || ev.type === 'input_queued'
         if (!adopts && eventTurnId && follow.turnId && eventTurnId !== follow.turnId) return
-        if (!cursor.accept(ev)) return
+        // 终态订阅会单独补发快照已包含的 run_end，仍需用它收尾。
+        const snapshotEnd = ev.type === 'run_end' && ev.sequence != null
+          && ev.sequence === contextUsagePosition?.snapshotSequence && ev.sequence === cursor.sequence
+        if (!cursor.accept(ev) && !snapshotEnd) return
 
         switch (ev.type) {
           case 'input_queued':
@@ -2181,7 +2287,15 @@ export const useConsoleStore = defineStore('console', () => {
           case 'run_started':
             if (ev.turn_id) onRunStarted(ev, eventSessionId)
             return
-          case 'run_resumed':
+          case 'run_resumed': {
+            const usageSequence = contextUsagePosition?.usageSequence
+            const startedAt = cursor.runStartedAt
+            if (contextUsagePosition && usageSequence != null && startedAt != null && ev.watermark != null
+              && usageSequence > ev.watermark && usageSequence < startedAt) {
+              // 保留已处理的序号，避免迟到的用量帧重新显示。
+              contextUsagePosition.lastMeasuredAt = null
+              if (!compactedContext) state.contextUsage = null
+            }
             reducer.fold(
               cursor.runStartedAt ?? ev.sequence ?? 0,
               ev.watermark ?? 0,
@@ -2190,6 +2304,10 @@ export const useConsoleStore = defineStore('console', () => {
             if (follow.turnId) noteTurnStatus(follow.turnId, 'running')
             state.busy = true
             state.recovering = false
+            return
+          }
+          case 'context_usage':
+            onContextUsage(ev, eventSessionId)
             return
           case 'run_snapshot':
             onSnapshot(ev, eventSessionId)
@@ -2636,6 +2754,9 @@ export const useConsoleStore = defineStore('console', () => {
     sessionWorkflowId,
     sessionTeamId,
     hasOpenTurn,
+    canCompactSession,
+    compactingSession,
+    compactActiveSession,
     setSearch,
     renameSession: renameSessionAction,
     deleteSessions: deleteSessionsAction,

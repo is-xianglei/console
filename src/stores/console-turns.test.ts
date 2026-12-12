@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import type { SseHandlers } from '../interfaces/console/api'
-import type { SessionMessageResponse, SseEvent } from '../interfaces/console/model'
+import type { SessionCompactResponse, SseHandlers } from '../interfaces/console/api'
+import type { ContextUsageSnapshot, SessionMessageResponse, SseEvent } from '../interfaces/console/model'
 import {
   cancelInteraction,
   cancelTurn,
+  compactSession,
   getActiveTurn,
   getPendingInteraction,
   getSessionList,
@@ -39,6 +40,7 @@ vi.mock('../http/console', async (importOriginal) => ({
   ...await importOriginal<typeof import('../http/console')>(),
   cancelInteraction: vi.fn(),
   cancelTurn: vi.fn(),
+  compactSession: vi.fn(),
   getActiveTurn: vi.fn(),
   getPendingInteraction: vi.fn(),
   getSessionList: vi.fn(),
@@ -122,6 +124,222 @@ beforeEach(() => {
   vi.mocked(getSessionTurnList).mockResolvedValue([])
   vi.mocked(sendMessage).mockReturnValue(() => {})
   vi.mocked(subscribeTurn).mockReturnValue(() => {})
+})
+
+describe('上下文用量', () => {
+  function usage(total: number): ContextUsageSnapshot {
+    return {
+      model_id: 'example-model', capacity_tokens: 200_000, capacity_source: 'endpoint_config',
+      input_tokens: total, output_tokens_so_far: null, total_tokens: total, is_estimated: true,
+      phase: 'generating', updated_at: created,
+      categories: [
+        { key: 'skills', tokens: 6_100, is_estimated: true },
+        { key: 'mcp', tokens: 40_000, is_estimated: true },
+        { key: 'conversation', tokens: total - 46_100, is_estimated: true },
+      ],
+    }
+  }
+
+  function usageFrame(sequence: number, total: number): SseEvent {
+    return { type: 'context_usage', session_id: 101, sequence, context_window: usage(total) }
+  }
+
+  it('发言流在同一回合内整体替换用量，允许回落且保留正常结束时的快照', async () => {
+    const store = await openSession(null)
+    expect(store.dispatch('检查用量')).toBe(true)
+    const handlers = lastSend()
+    emit(handlers, [
+      { type: 'run_started', session_id: 101, turn_id: 'a1', sequence: 1 },
+      usageFrame(5, 175_720),
+    ])
+    expect(store.state.contextUsage).toEqual(usage(175_720))
+    const next = { ...usage(76_000), capacity_tokens: null, capacity_source: null, categories: [] }
+    emit(handlers, [
+      { ...usageFrame(11, 76_000), context_window: next },
+      usageFrame(11, 190_000),
+      { ...usageFrame(12, 190_000), session_id: 102 },
+      { type: 'run_end', turn_id: 'a1', status: 'completed', sequence: 13 },
+    ])
+    expect(store.state.contextUsage).toEqual(next)
+    expect(store.state.busy).toBe(false)
+  })
+
+  const preview: ContextUsageSnapshot = {
+    ...usage(70_500), phase: 'completed', output_tokens_so_far: 0, updated_at: '2026-11-19T08:01:00Z',
+  }
+  const compaction = { compacted: true, history_tokens_before: 18_000, history_tokens_after: 3_400 }
+
+  it.each([
+    { label: '有估算', contextWindow: preview },
+    { label: '估算为空', contextWindow: null },
+  ])('压缩期间防重，$label 时显示对应的快照并等下一轮接管', async ({ contextWindow }) => {
+    const store = await openSession({ turn_id: 'a1', status: 'completed', executing: false })
+    const before = usage(175_720)
+    emit(lastSubscription(), [
+      { type: 'run_snapshot', turn_id: 'a1', sequence: 18, state: {
+        status: 'completed', context_usage: before, context_usage_sequence: 17,
+      } },
+      { type: 'run_end', turn_id: 'a1', sequence: 18, status: 'completed' },
+    ])
+    let finish!: (result: SessionCompactResponse) => void
+    vi.mocked(compactSession).mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    const pending = store.compactActiveSession()
+    expect(store.compactingSession).toBe(true)
+    await expect(store.compactActiveSession()).resolves.toBeUndefined()
+    expect(compactSession).toHaveBeenCalledExactlyOnceWith('101')
+
+    const result = { ...compaction, context_window: contextWindow }
+    finish(result)
+    await expect(pending).resolves.toEqual(result)
+    expect(store.compactingSession).toBe(false)
+    expect(store.state.contextUsage).toEqual(contextWindow ?? before)
+
+    expect(store.dispatch('继续对话')).toBe(true)
+    emit(lastSend(), [
+      { type: 'run_started', session_id: 101, turn_id: 'b2', sequence: 1 },
+      { type: 'run_snapshot', turn_id: 'b2', sequence: 2, state: { status: 'running', context_usage: null } },
+      {
+        ...usageFrame(3, 84_000), context_window: {
+          ...usage(84_000), phase: 'assembling', input_tokens: null, total_tokens: null, categories: [],
+        },
+      },
+    ])
+    expect(store.state.contextUsage).toEqual(contextWindow ?? before)
+    lastSend().onEvent(usageFrame(5, 84_000))
+    expect(store.state.contextUsage).toEqual(usage(84_000))
+  })
+
+  it.each([false, true])('保留压缩估算，跳过旧轮次的订阅结果（已过期：%s）', async (expired) => {
+    const store = await openSession({ turn_id: 'a1', status: 'completed', executing: false })
+    vi.mocked(compactSession).mockResolvedValueOnce({ ...compaction, context_window: preview })
+    await store.compactActiveSession()
+
+    const handlers = lastSubscription()
+    if (!expired) {
+      handlers.onEvent({ type: 'run_snapshot', turn_id: 'a1', sequence: 18, state: {
+        status: 'completed', context_usage: usage(175_720), context_usage_sequence: 17,
+      } })
+    }
+    handlers.onEvent({ type: 'run_end', turn_id: 'a1', sequence: 18, status: 'completed', expired })
+    expect(store.state.contextUsage).toEqual(preview)
+  })
+
+  it('下一轮的 SSE 用量已到达时，迟到的压缩估算不会覆盖它', async () => {
+    const store = await openSession({ turn_id: 'a1', status: 'completed', executing: false })
+    let finish!: (result: SessionCompactResponse) => void
+    vi.mocked(compactSession).mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    const pending = store.compactActiveSession()
+
+    expect(store.dispatch('继续对话')).toBe(true)
+    emit(lastSend(), [
+      { type: 'run_started', session_id: 101, turn_id: 'b2', sequence: 1 },
+      usageFrame(4, 84_000),
+    ])
+    expect(store.state.contextUsage).toEqual(usage(84_000))
+
+    const result = { ...compaction, context_window: preview }
+    finish(result)
+    await expect(pending).resolves.toEqual(result)
+    expect(store.state.contextUsage).toEqual(usage(84_000))
+  })
+
+  it('切换会话后不串用压缩结果，返回原会话时仍保持请求状态', async () => {
+    const store = await openSession(null)
+    let finish!: (result: SessionCompactResponse) => void
+    vi.mocked(compactSession).mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    const pending = store.compactActiveSession()
+    store.newSession()
+    expect(store.compactingSession).toBe(false)
+    await expect(store.compactActiveSession()).resolves.toBeUndefined()
+    store.selectSession('101')
+    expect(store.compactingSession).toBe(true)
+    await expect(store.compactActiveSession()).resolves.toBeUndefined()
+    store.newSession()
+    finish({ compacted: true, history_tokens_before: 18_000, history_tokens_after: 3_400 })
+    await expect(pending).resolves.toBeUndefined()
+    store.selectSession('101')
+    expect(store.compactingSession).toBe(false)
+    expect(compactSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('等待人工交互时禁用压缩，后端返回冲突时允许重试', async () => {
+    const store = await openSession({ turn_id: 'a1', status: 'awaiting_interaction', executing: false })
+    expect(store.state.busy).toBe(false)
+    await expect(store.compactActiveSession()).resolves.toBeUndefined()
+    expect(compactSession).not.toHaveBeenCalled()
+
+    lastSubscription().onEvent({ type: 'run_end', turn_id: 'a1', status: 'completed', sequence: 2 })
+    const conflict = new ApiError('会话历史已更新', 'session_compaction_stale', 409)
+    vi.mocked(compactSession).mockRejectedValueOnce(conflict)
+    await expect(store.compactActiveSession()).rejects.toBe(conflict)
+    expect(store.compactingSession).toBe(false)
+
+    const unchanged = { compacted: false, history_tokens_before: 3_400, history_tokens_after: 3_400 }
+    vi.mocked(compactSession).mockResolvedValueOnce(unchanged)
+    await expect(store.compactActiveSession()).resolves.toEqual(unchanged)
+  })
+
+  it.each([false, true])('按原始用量序号回滚续跑前的数据（包含 run_started：%s）', async (includesStart) => {
+    const store = await openSession({ turn_id: 'a1', status: 'running', executing: true })
+    const handlers = lastSubscription()
+    emit(handlers, [
+      { type: 'run_snapshot', turn_id: 'a1', sequence: 22, state: {
+        status: 'running', context_usage: usage(150_000), context_usage_sequence: 14,
+        execution_start_offset: includesStart ? 1 : 20,
+      } },
+      usageFrame(20, 160_000),
+    ])
+    expect(store.state.contextUsage).toEqual(usage(150_000))
+    if (includesStart) handlers.onEvent({ type: 'run_started', session_id: 101, turn_id: 'a1', sequence: 23 })
+    emit(handlers, [
+      { type: 'run_resumed', turn_id: 'a1', sequence: 25, watermark: 10 },
+      usageFrame(23, 180_000),
+    ])
+    expect(store.state.contextUsage).toBeNull()
+    handlers.onEvent(usageFrame(28, 120_000))
+    expect(store.state.contextUsage).toEqual(usage(120_000))
+  })
+
+  it('越过轮次边界后接受较小的序号，并忽略已经切走的会话的回调', async () => {
+    const store = await openSession({ turn_id: 'a1', status: 'running', executing: true })
+    const subscription = lastSubscription()
+    subscription.onEvent(usageFrame(70, 180_000))
+    store.dispatch('后继回合处理')
+    const handlers = lastSend()
+    emit(handlers, [
+      { type: 'input_queued', session_id: 101, turn_id: 'a1', input_id: 7 },
+      { type: 'run_end', turn_id: 'a1', status: 'completed', sequence: 71 },
+      { type: 'run_switched', session_id: 101, turn_id: 'b2', input_id: 7, previous_turn_id: 'a1' },
+      { type: 'run_snapshot', turn_id: 'b2', sequence: 0, state: { context_usage: null } },
+    ])
+    expect(store.state.contextUsage).toBeNull()
+    emit(handlers, [
+      { type: 'run_started', turn_id: 'b2', session_id: 101, sequence: 1 },
+      usageFrame(4, 80_000),
+    ])
+    subscription.onEvent(usageFrame(73, 195_000))
+    expect(store.state.contextUsage).toEqual(usage(80_000))
+    store.newSession()
+    handlers.onEvent(usageFrame(7, 85_000))
+    expect(store.state.contextUsage).toBeNull()
+  })
+
+  it('订阅断线后重新查询最近回合，过期的终态流只恢复历史消息', async () => {
+    const store = await openSession({ turn_id: 'a1', status: 'running', executing: true })
+    const first = lastSubscription()
+    first.onEvent(usageFrame(13, 80_000))
+    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'b2', status: 'completed', executing: false, last_event_offset: 4 })
+    vi.mocked(getSessionMessageList).mockResolvedValue([
+      startMessage,
+      message({ id: 2, turn_id: 'b2', role: 'assistant', content: '从历史恢复' }),
+    ])
+    first.onDone?.()
+    await vi.waitFor(() => expect(subscribeTurn).toHaveBeenLastCalledWith(101, 'b2', expect.anything()))
+    first.onEvent(usageFrame(14, 90_000))
+    lastSubscription().onEvent({ type: 'run_end', turn_id: 'b2', sequence: 4, status: 'completed', expired: true })
+    expect(store.state.contextUsage).toBeNull()
+    await vi.waitFor(() => expect(timeline(store)).toContain('回复:从历史恢复'))
+  })
 })
 
 describe('运行中发言', () => {

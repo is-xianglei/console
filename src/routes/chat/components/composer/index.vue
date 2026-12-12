@@ -1030,7 +1030,13 @@ onBeforeUnmount(() => {
               <!-- 文案包一层 span：::before 底色不透明，未定位的裸文本节点会被它盖住 -->
               <span>{{ phase === 'enhanced' ? '撤销增强' : '增强提示词' }}</span>
             </button>
-            <ContextWindow />
+            <ContextWindow
+              :snapshot="state.contextUsage"
+              :busy="state.busy"
+              :on-compact="consoleStore.canCompactSession ? consoleStore.compactActiveSession : undefined"
+              :compact-disabled="consoleStore.hasOpenTurn()"
+              :compacting="consoleStore.compactingSession"
+            />
             <ChatModelControls />
             <!-- 只给提交按钮单独套表单：外层若也是 form，输入区里的所有按钮都会变成提交键 -->
             <form :class="$style.submit" @submit.prevent="send">

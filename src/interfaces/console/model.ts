@@ -162,8 +162,28 @@ export interface SnapshotSubRunState {
   blocks: SnapshotBlock[]
 }
 
+export type ContextUsageCategoryKey = 'system_prompt' | 'tools' | 'skills' | 'mcp' | 'conversation' | 'memory'
+
+/** 主 Agent 最近一次模型调用的上下文用量。每帧都是完整快照。 */
+export interface ContextUsageSnapshot {
+  model_id: string
+  capacity_tokens: number | null
+  capacity_source: 'endpoint_config' | 'official_docs' | 'official_api' | 'endpoint_metadata' | null
+  input_tokens: number | null
+  output_tokens_so_far: number | null
+  total_tokens: number | null
+  is_estimated: boolean
+  phase: 'assembling' | 'generating' | 'tool_running' | 'completed'
+  categories: Array<{ key: ContextUsageCategoryKey; tokens: number; is_estimated: boolean }>
+  updated_at: string
+}
+
 /** run_snapshot.state：主线、子运行与主线错误；子运行的错误在各自 sub_runs[].errors 里。 */
 export interface RunSnapshotState {
+  execution_start_offset?: number
+  context_usage?: ContextUsageSnapshot | null
+  /** 用量快照的原始事件序号，用于判断续跑时是否需要回滚。 */
+  context_usage_sequence?: number | null
   main: SnapshotMainState
   sub_runs: SnapshotSubRunState[]
   errors: SnapshotRunError[]
@@ -279,6 +299,7 @@ export interface SseEvent {
     | 'task_snapshot'
     | 'tool_sources'
     | 'workflow_progress'
+    | 'context_usage'
     | 'subagent_event'
     | 'run_started'
     | 'run_resumed'
@@ -295,7 +316,9 @@ export interface SseEvent {
   /** 执行边界与跟随方合成帧携带；主线与子运行事件不带，当前回合要从边界帧记住。 */
   turn_id?: string
   /** run_snapshot 快照内容。 */
-  state?: Record<string, unknown>
+  state?: Record<string, unknown> & Partial<RunSnapshotState>
+  /** context_usage 帧的完整用量快照。 */
+  context_window?: ContextUsageSnapshot
   /** run_end 的结果。 */
   status?: RunEndStatus | string
   expired?: boolean

@@ -640,6 +640,7 @@ export function createStreamCursor(initialTurnId: string | null = null): StreamC
       if (ev.type === 'run_snapshot') {
         if (ev.turn_id) follow(ev.turn_id)
         sequence = typeof ev.sequence === 'number' ? ev.sequence : null
+        runStartedAt = ev.state?.execution_start_offset ?? null
         return true
       }
       if (typeof ev.sequence !== 'number') return true

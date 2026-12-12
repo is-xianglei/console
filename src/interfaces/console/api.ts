@@ -1,5 +1,6 @@
 import type {
   ApprovalDecision,
+  ContextUsageSnapshot,
   EnterPlanModeRequestPayload,
   ExitPlanModeRequestPayload,
   SessionShareResult,
@@ -36,6 +37,15 @@ export interface SendMessageRequest extends Partial<ChatModelSelection> {
    * 同一 ID 原样重发不会再入队，返回跟随原发言的流；同一 ID 内容不同返回 409。
    */
   client_input_id?: string
+}
+
+/** 手动压缩会话历史的结果。前后用量均为历史上下文的估算。 */
+export interface SessionCompactResponse {
+  compacted: boolean
+  history_tokens_before: number
+  history_tokens_after: number
+  /** 压缩生效后的上下文估算。服务端无法估算时为空。 */
+  context_window?: ContextUsageSnapshot | null
 }
 
 /** 会话删除结果。 */
