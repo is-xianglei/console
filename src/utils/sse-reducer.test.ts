@@ -1,15 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive, watchEffect } from 'vue'
 import type { ChatMessage, SseEvent, SubAgent } from '@/interfaces/console/model'
-import { createSseReducer, createStreamCursor, fmtToolCall, replaySnapshot } from './sse-reducer'
-
-let sequence = 0
+import { createSseReducer, fmtToolCall, replaySnapshot } from './sse-reducer'
 
 function createEvent(type: SseEvent['type'], overrides: Partial<SseEvent> = {}): SseEvent {
-  sequence += 1
   return {
     type,
-    sequence,
     session_id: 12,
     ...overrides,
   }
@@ -80,10 +76,14 @@ describe('createSseReducer', () => {
       selectAgent: vi.fn(),
     })
 
+    reducer.handle(createEvent('tool_use', {
+      tool: { id: 'tool-1', name: 'Bash', input: { command: 'pwd' } },
+    }))
     reducer.handle(createEvent('interaction_request', {
       interaction: {
         request_id: 'request-1',
         suspension_id: 'suspension-1',
+        tool_use_id: 'tool-1',
         kind: 'tool_approval',
         schema_version: 1,
         request_payload: {
@@ -95,11 +95,12 @@ describe('createSseReducer', () => {
       },
     }))
 
-    expect(ai.blocks).toEqual([{
+    expect(ai.blocks?.[0]).toMatchObject({ kind: 'tool', toolId: 'tool-1', interactionKind: 'tool_approval' })
+    expect(ai.blocks?.[1]).toEqual({
       kind: 'interaction',
       interaction: expect.objectContaining({ request_id: 'request-1', kind: 'tool_approval' }),
       status: 'pending',
-    }])
+    })
   })
 
   it('渲染思考、工具调用与流内错误', () => {
@@ -127,6 +128,7 @@ describe('createSseReducer', () => {
         fn: 'Search(query="pump-01")',
         body: '找到 2 条记录',
         done: true,
+        toolId: 'tool-1',
       },
       { kind: 'tool', tag: 'ERROR', fn: 'MODEL_TIMEOUT', body: '模型超时', done: true },
     ])
@@ -150,8 +152,8 @@ describe('createSseReducer', () => {
     }))
 
     expect(ai.blocks).toEqual([
-      { kind: 'tool', tag: 'RESULT', fn: 'Search(query="a")', body: '结果 A', done: true },
-      { kind: 'tool', tag: 'ERROR', fn: 'Search(query="b")', body: '结果 B', done: true },
+      { kind: 'tool', tag: 'RESULT', fn: 'Search(query="a")', body: '结果 A', done: true, toolId: 'tool-a' },
+      { kind: 'tool', tag: 'ERROR', fn: 'Search(query="b")', body: '结果 B', done: true, toolId: 'tool-b' },
     ])
   })
 
@@ -219,7 +221,7 @@ describe('createSseReducer', () => {
     }))
 
     expect(ai.blocks).toEqual([
-      { kind: 'tool', tag: 'RESULT', fn: 'Search(query="主 Agent")', body: '主结果', done: true },
+      { kind: 'tool', tag: 'RESULT', fn: 'Search(query="主 Agent")', body: '主结果', done: true, toolId: 'shared-id' },
     ])
     expect(agents[0].stream).toEqual([
       { kind: 'tool', fn: 'Search(query="子 Agent")', body: '子结果', done: true, is_error: false },
@@ -480,106 +482,106 @@ describe('createSseReducer', () => {
 })
 
 /** 文档第 2～3、8 节的示例帧，原样作夹具（ID 换成短值）。 */
-describe('契约示例：续跑折叠', () => {
+describe('契约示例：续跑', () => {
   function setup() {
-    const ai: ChatMessage = { id: 'ai-fold', role: 'ai', time: '10:00', blocks: [] }
+    const ai: ChatMessage = { id: 'ai-resume', role: 'ai', time: '10:00', blocks: [] }
     const agents = reactive<SubAgent[]>([])
     const reducer = createSseReducer({ ai, agents, selectAgent: vi.fn() })
     return { ai, agents, reducer }
   }
 
-  it('丢掉水位到 run_started 之间建块的半截内容，保留已落库的块再接着渲染', () => {
+  it('已显示的内容全部保留，续跑的输出接着渲染', () => {
     const { ai, reducer } = setup()
-    reducer.handle({ type: 'block_start', session_id: 101, sequence: 5, block: { index: 0, block_type: 'text' } })
-    reducer.handle({ type: 'text_delta', session_id: 101, sequence: 6, block: { index: 0 }, text: '已落库' })
-    reducer.handle({ type: 'block_stop', session_id: 101, sequence: 7, block: { index: 0 } })
-    reducer.handle({ type: 'block_start', session_id: 101, sequence: 11, block: { index: 1, block_type: 'thinking' } })
-    reducer.handle({ type: 'thinking_delta', session_id: 101, sequence: 12, block: { index: 1 }, text: '半截推理' })
+    reducer.handle({ type: 'block_start', session_id: 101, block: { index: 0, block_type: 'text' } })
+    reducer.handle({ type: 'text_delta', session_id: 101, block: { index: 0 }, text: '已落库' })
+    reducer.handle({ type: 'block_stop', session_id: 101, block: { index: 0 } })
+    reducer.handle({ type: 'block_start', session_id: 101, block: { index: 1, block_type: 'thinking' } })
+    reducer.handle({ type: 'thinking_delta', session_id: 101, block: { index: 1 }, text: '半截推理' })
 
-    // {"type": "run_started", "sequence": 65} + {"type": "run_resumed", "attempt": 2, "watermark": 10, "sequence": 66}
-    reducer.fold(65, 10)
-    reducer.handle({ type: 'turn_start', session_id: 101, sequence: 66 })
-    reducer.handle({ type: 'block_start', session_id: 101, sequence: 67, block: { index: 0, block_type: 'text' } })
-    reducer.handle({ type: 'text_delta', session_id: 101, sequence: 68, block: { index: 0 }, text: '续跑' })
+    // {"type": "run_started", "turn_id": "...a1", "session_id": 101} + {"type": "run_resumed", "turn_id": "...a1", "attempt": 2}
+    reducer.resume()
+    reducer.handle({ type: 'turn_start', session_id: 101 })
+    reducer.handle({ type: 'block_start', session_id: 101, block: { index: 0, block_type: 'text' } })
+    reducer.handle({ type: 'text_delta', session_id: 101, block: { index: 0 }, text: '续跑' })
 
     expect(ai.blocks).toEqual([
       { kind: 'answer', text: '已落库', streaming: false },
+      { kind: 'think', text: '半截推理', done: false },
       { kind: 'answer', text: '续跑', streaming: true },
     ])
   })
 
-  it('保留下来的工具卡只清掉落在区间里的结果，续跑的结果照常回填', () => {
+  it('续跑前已发出但未回填的工具卡，续跑的 tool_result 照常回填', () => {
     const { ai, reducer } = setup()
-    reducer.handle({ type: 'tool_use', session_id: 101, sequence: 3, tool: { id: 'b1', name: 'Bash', input: { command: 'ls' } } })
-    reducer.handle({ type: 'tool_result', session_id: 101, sequence: 9, tool: { id: 'b1', name: 'Bash', output: '半截输出' } })
-    reducer.handle({ type: 'tool_use', session_id: 101, sequence: 4, tool: { id: 'b2', name: 'Read', input: { path: 'a' } } })
-    reducer.handle({ type: 'tool_result', session_id: 101, sequence: 4, tool: { id: 'b2', name: 'Read', output: '已落库结果' } })
+    reducer.handle({ type: 'tool_use', session_id: 101, tool: { id: 'b1', name: 'Bash', input: { command: 'ls' } } })
+    reducer.handle({ type: 'tool_use', session_id: 101, tool: { id: 'b2', name: 'Read', input: { path: 'a' } } })
+    reducer.handle({ type: 'tool_result', session_id: 101, tool: { id: 'b2', name: 'Read', output: '已落库结果' } })
 
-    reducer.fold(20, 4)
+    reducer.resume()
     expect(ai.blocks).toEqual([
       expect.objectContaining({ fn: 'Bash(command="ls")', tag: 'TOOL', body: '', done: false }),
       expect.objectContaining({ fn: 'Read(path="a")', tag: 'RESULT', body: '已落库结果', done: true }),
     ])
 
-    reducer.handle({ type: 'tool_result', session_id: 101, sequence: 22, tool: { id: 'b1', name: 'Bash', output: '重跑结果' } })
-    expect(ai.blocks?.[0]).toMatchObject({ tag: 'RESULT', body: '重跑结果', done: true })
+    reducer.handle({ type: 'tool_result', session_id: 101, tool: { id: 'b1', name: 'Bash', output: '续跑结果' } })
+    expect(ai.blocks?.[0]).toMatchObject({ tag: 'RESULT', body: '续跑结果', done: true })
   })
 
-  it('Workflow 回合按 sub_run_watermarks 折叠：已结束成员保留，没结束的成员半截删除并收口', () => {
+  it('Workflow 回合续跑：已结束成员保留，没结束的成员收口，记录保留', () => {
     const { agents, reducer } = setup()
     const first = { parent_id: 'member:1', sub_run_id: 'run-1', agent_id: 1, agent_name: '甲' }
     const second = { parent_id: 'member:2', sub_run_id: 'run-2', agent_id: 2, agent_name: '乙' }
-    reducer.handle({ type: 'subagent_event', sub_type: 'turn_start', session_id: 101, sequence: 2, ...second })
-    reducer.handle({ type: 'subagent_event', sub_type: 'block_start', session_id: 101, sequence: 4, ...second, block: { index: 0, block_type: 'text' } })
-    reducer.handle({ type: 'subagent_event', sub_type: 'text_delta', session_id: 101, sequence: 5, ...second, block: { index: 0 }, text: '乙的半截' })
-    reducer.handle({ type: 'subagent_event', sub_type: 'turn_start', session_id: 101, sequence: 6, ...first })
-    reducer.handle({ type: 'subagent_event', sub_type: 'block_start', session_id: 101, sequence: 7, ...first, block: { index: 0, block_type: 'text' } })
-    reducer.handle({ type: 'subagent_event', sub_type: 'text_delta', session_id: 101, sequence: 8, ...first, block: { index: 0 }, text: '甲的结论' })
-    reducer.handle({ type: 'subagent_event', sub_type: 'block_stop', session_id: 101, sequence: 9, ...first, block: { index: 0 } })
-    reducer.handle({ type: 'subagent_event', sub_type: 'turn_end', session_id: 101, sequence: 10, ...first })
+    reducer.handle({ type: 'subagent_event', sub_type: 'turn_start', session_id: 101, ...second })
+    reducer.handle({ type: 'subagent_event', sub_type: 'block_start', session_id: 101, ...second, block: { index: 0, block_type: 'text' } })
+    reducer.handle({ type: 'subagent_event', sub_type: 'text_delta', session_id: 101, ...second, block: { index: 0 }, text: '乙的半截' })
+    reducer.handle({ type: 'subagent_event', sub_type: 'turn_start', session_id: 101, ...first })
+    reducer.handle({ type: 'subagent_event', sub_type: 'block_start', session_id: 101, ...first, block: { index: 0, block_type: 'text' } })
+    reducer.handle({ type: 'subagent_event', sub_type: 'text_delta', session_id: 101, ...first, block: { index: 0 }, text: '甲的结论' })
+    reducer.handle({ type: 'subagent_event', sub_type: 'block_stop', session_id: 101, ...first, block: { index: 0 } })
+    reducer.handle({ type: 'subagent_event', sub_type: 'turn_end', session_id: 101, ...first })
 
-    // {"type": "run_resumed", "attempt": 2, "watermark": 9, "sub_run_watermarks": {"run-1": 9, "run-2": 0}, "sequence": 12}
-    reducer.fold(11, 9, { 'run-1': 9, 'run-2': 0 })
+    reducer.resume()
     expect(agents.find((agent) => agent.id === 'run-1')?.stream).toEqual([{ kind: 'answer', text: '甲的结论', streaming: false }])
-    expect(agents.find((agent) => agent.id === 'run-2')?.stream).toEqual([])
+    expect(agents.find((agent) => agent.id === 'run-2')?.stream).toEqual([{ kind: 'answer', text: '乙的半截', streaming: false }])
     // 上次执行里没结束的子运行一律收口，记录本身保留。
     expect(agents.find((agent) => agent.id === 'run-2')?.status).toBe('interrupted')
     expect(agents.find((agent) => agent.id === 'run-1')?.status).toBe('done')
   })
 
-  it('只认 watermark 时并行成员的半截会留下：sub_run_watermarks 必须覆盖 watermark', () => {
+  it('续跑后的子运行是新的 sub_run_id，挂在同一张父卡上，旧的保留', () => {
     const { agents, reducer } = setup()
-    const second = { parent_id: 'member:2', sub_run_id: 'run-2', agent_id: 2, agent_name: '乙' }
-    reducer.handle({ type: 'subagent_event', sub_type: 'block_start', session_id: 101, sequence: 4, ...second, block: { index: 0, block_type: 'text' } })
-    reducer.handle({ type: 'subagent_event', sub_type: 'text_delta', session_id: 101, sequence: 5, ...second, block: { index: 0 }, text: '乙的半截' })
-    reducer.fold(11, 9)
-    expect(agents[0]?.stream).toHaveLength(1)
-    reducer.fold(11, 9, { 'run-2': 0 })
-    expect(agents[0]?.stream).toEqual([])
+    const old = { parent_id: 'toolu_01A', sub_run_id: 'run-31', agent_id: null, agent_name: 'Explore' }
+    reducer.handle({ type: 'subagent_event', sub_type: 'turn_start', session_id: 101, ...old, task: '查' })
+    reducer.resume()
+    const retry = { parent_id: 'toolu_01A', sub_run_id: 'run-32', agent_id: null, agent_name: 'Explore' }
+    reducer.handle({ type: 'subagent_event', sub_type: 'turn_start', session_id: 101, ...retry, task: '查' })
+    expect(agents.map((agent) => agent.id)).toEqual(['run-31', 'run-32'])
+    expect(agents.map((agent) => agent.parentId)).toEqual(['toolu_01A', 'toolu_01A'])
+    expect(agents[0]?.status).toBe('interrupted')
   })
 
   it('收到 run_end 时把还没结束的子运行收口：只改状态，不动块', () => {
     const { agents, reducer } = setup()
     const run = { parent_id: 'toolu_01A', sub_run_id: 'run-1', agent_id: null, agent_name: 'Explore' }
-    reducer.handle({ type: 'subagent_event', sub_type: 'turn_start', session_id: 101, sequence: 4, ...run })
-    reducer.handle({ type: 'subagent_event', sub_type: 'block_start', session_id: 101, sequence: 5, ...run, block: { index: 0, block_type: 'text' } })
-    reducer.handle({ type: 'subagent_event', sub_type: 'text_delta', session_id: 101, sequence: 6, ...run, block: { index: 0 }, text: '进行中' })
+    reducer.handle({ type: 'subagent_event', sub_type: 'turn_start', session_id: 101, ...run })
+    reducer.handle({ type: 'subagent_event', sub_type: 'block_start', session_id: 101, ...run, block: { index: 0, block_type: 'text' } })
+    reducer.handle({ type: 'subagent_event', sub_type: 'text_delta', session_id: 101, ...run, block: { index: 0 }, text: '进行中' })
 
     reducer.interruptAgents()
 
     expect(agents[0]).toMatchObject({ status: 'interrupted' })
     expect(agents[0]?.stream).toEqual([{ kind: 'answer', text: '进行中', streaming: false }])
     // 已经结束的子运行不受影响。
-    reducer.handle({ type: 'subagent_event', sub_type: 'turn_end', session_id: 101, sequence: 7, ...run })
+    reducer.handle({ type: 'subagent_event', sub_type: 'turn_end', session_id: 101, ...run })
     expect(agents[0]?.status).toBe('done')
     reducer.interruptAgents()
     expect(agents[0]?.status).toBe('done')
   })
 
-  it('errors 不在折叠范围内', () => {
+  it('errors 不受续跑影响', () => {
     const { ai, reducer } = setup()
-    reducer.handle({ type: 'error', session_id: 101, sequence: 15, error: { code: 'TURN_FAILED', message: '暂时失败', retriable: true, fatal: false } })
-    reducer.fold(20, 4)
+    reducer.handle({ type: 'error', session_id: 101, error: { code: 'TURN_FAILED', message: '暂时失败', retriable: true, fatal: false } })
+    reducer.resume()
     expect(ai.blocks).toEqual([expect.objectContaining({ tag: 'ERROR', body: '暂时失败' })])
   })
 })
@@ -589,7 +591,7 @@ describe('契约示例：需要人工处理', () => {
     const ai: ChatMessage = { id: 'ai-attention', role: 'ai', time: '10:00', blocks: [] }
     const calls = [{ tool_use_id: 'b1', tool_name: 'Bash', source: null, status: 'unknown', input_summary: '{"command":"rm -rf build","timeout":30}', started_at: '2026-11-19T12:26:37.947381Z', sub_run_id: null }]
     const reducer = createSseReducer({ ai, agents: [], selectAgent: vi.fn(), attentionCalls: () => calls })
-    reducer.handle({ type: 'error', session_id: 101, sequence: 134, error: { code: 'TURN_NEEDS_ATTENTION', message: '工具 Bash 执行中断，结果未知，未自动重试', retriable: false, fatal: true } })
+    reducer.handle({ type: 'error', session_id: 101, error: { code: 'TURN_NEEDS_ATTENTION', message: '工具 Bash 执行中断，结果未知，未自动重试', retriable: false, fatal: true } })
     reducer.markAttention()
     expect(ai.blocks).toEqual([{ kind: 'attention', message: '工具 Bash 执行中断，结果未知，未自动重试', calls }])
   })
@@ -604,8 +606,6 @@ describe('契约示例：快照回放', () => {
     const snapshot = {
       turn_id: 'a1',
       status: 'running',
-      last_offset: 18,
-      truncated: false,
       errors: [],
       main: {
         segment: 1,
@@ -613,8 +613,8 @@ describe('契约示例：快照回放', () => {
         usage: null,
         stop_reason: null,
         blocks: [
-          { segment: 1, index: 0, kind: 'text', text: '我派一个子代理去查', closed: true, tool: null, result: null, sequence: 6, result_sequence: null },
-          { segment: 1, index: 1, kind: 'tool_use', text: '', closed: true, tool: { id: 'toolu_01A', name: 'Agent', input: { agent_type: 'general-purpose', prompt: '查一下北京天气' } }, result: null, sequence: 9, result_sequence: null },
+          { segment: 1, index: 0, kind: 'text', text: '我派一个子代理去查', closed: true, tool: null, result: null},
+          { segment: 1, index: 1, kind: 'tool_use', text: '', closed: true, tool: { id: 'toolu_01A', name: 'Agent', input: { agent_type: 'general-purpose', prompt: '查一下北京天气' } }, result: null},
         ],
       },
       sub_runs: [{
@@ -628,8 +628,8 @@ describe('契约示例：快照回放', () => {
         stop_reason: null,
         errors: [],
         blocks: [
-          { index: 0, kind: 'tool_use', text: '', closed: true, tool: { id: 'toolu_S1', name: 'Weather', input: { city: '北京' } }, result: { id: 'toolu_S1', name: 'Weather', output: '北京 - 晴朗☀️', is_error: false }, sequence: 13, result_sequence: 16 },
-          { index: 1, kind: 'text', text: '北京晴朗', closed: false, tool: null, result: null, sequence: 17, result_sequence: null },
+          { index: 0, kind: 'tool_use', text: '', closed: true, tool: { id: 'toolu_S1', name: 'Weather', input: { city: '北京' } }, result: { id: 'toolu_S1', name: 'Weather', output: '北京 - 晴朗☀️', is_error: false }},
+          { index: 1, kind: 'text', text: '北京晴朗', closed: false, tool: null, result: null},
         ],
       }],
     }
@@ -669,7 +669,7 @@ describe('契约示例：快照回放', () => {
       usage: null,
       stop_reason: inTurn ? null : 'end_turn',
       errors: [],
-      blocks: [{ index: 0, kind: 'text', text, closed: !inTurn, tool: null, result: null, sequence: 8, result_sequence: null }],
+      blocks: [{ index: 0, kind: 'text', text, closed: !inTurn, tool: null, result: null}],
     })
     replaySnapshot({
       main: { segment: 1, in_turn: true, usage: null, stop_reason: null, blocks: [] },
@@ -693,10 +693,10 @@ describe('契约示例：快照回放', () => {
       sub_runs: [{
         sub_run_id: 'run-1', parent_id: 'toolu_01A', agent_id: null, agent_name: 'general-purpose', task: '查',
         in_turn: false, usage: null, stop_reason: null,
-        errors: [{ sequence: 10, error: { code: 'SUBAGENT_RUN_FAILED', message: '子代理模型不可用', retriable: false, fatal: true } }],
+        errors: [{ error: { code: 'SUBAGENT_RUN_FAILED', message: '子代理模型不可用', retriable: false, fatal: true } }],
         blocks: [],
       }],
-      errors: [{ sequence: 12, error: { code: 'TURN_FAILED', message: '本轮处理失败，请稍后重试', retriable: false, fatal: true } }],
+      errors: [{ error: { code: 'TURN_FAILED', message: '本轮处理失败，请稍后重试', retriable: false, fatal: true } }],
     }, reducer.handle, 101, 'a1')
 
     expect(ai.blocks).toEqual([expect.objectContaining({ tag: 'ERROR', body: '本轮处理失败，请稍后重试' })])
@@ -709,7 +709,7 @@ describe('契约示例：快照回放', () => {
     const agents: SubAgent[] = []
     const reducer = createSseReducer({ ai, agents, selectAgent: vi.fn() })
     replaySnapshot({
-      main: { segment: 1, in_turn: true, blocks: [{ segment: 1, index: 0, kind: 'text', text: '初稿第一段', closed: true, sequence: 2 }] },
+      main: { segment: 1, in_turn: true, blocks: [{ segment: 1, index: 0, kind: 'text', text: '初稿第一段', closed: true}] },
       errors: [],
     }, reducer.handle, 42, 'a-1')
 
@@ -718,53 +718,19 @@ describe('契约示例：快照回放', () => {
   })
 })
 
-describe('契约示例：事件流去重与跟随', () => {
-  it('按当前回合 + sequence 去重，跳号正常', () => {
-    const cursor = createStreamCursor()
+describe('契约示例：按到达顺序渲染', () => {
+  it('帧不带编号，内容相同的帧也照常渲染，不做去重', () => {
+    const ai: ChatMessage = { id: 'ai-order', role: 'ai', time: '10:00', blocks: [] }
+    const reducer = createSseReducer({ ai, agents: [], selectAgent: vi.fn() })
     const frames: SseEvent[] = [
-      { type: 'run_started', turn_id: 'a0', session_id: 101, sequence: 1 },
-      { type: 'session_ready', data: { session_id: 101, title: '查天气', status: 'running' }, sequence: 2 },
-      { type: 'turn_start', session_id: 101, sequence: 4 },
-      { type: 'turn_start', session_id: 101, sequence: 4 },
-      { type: 'turn_end', session_id: 101, sequence: 8, stop_reason: 'stop' },
-      { type: 'run_end', turn_id: 'a0', status: 'completed', sequence: 65 },
+      { type: 'run_started', turn_id: 'a0', session_id: 101 },
+      { type: 'turn_start', session_id: 101 },
+      { type: 'block_start', session_id: 101, block: { index: 0, block_type: 'text' } },
+      { type: 'text_delta', session_id: 101, block: { index: 0 }, text: '晴' },
+      { type: 'text_delta', session_id: 101, block: { index: 0 }, text: '晴' },
+      { type: 'block_stop', session_id: 101, block: { index: 0 } },
     ]
-    expect(frames.map((frame) => cursor.accept(frame))).toEqual([true, true, true, false, true, true])
-    expect(cursor.turnId).toBe('a0')
-  })
-
-  it('run_snapshot 以快照覆盖到的位置为准，之前的帧丢弃', () => {
-    const cursor = createStreamCursor('a1')
-    expect(cursor.accept({ type: 'input_queued', session_id: 101, turn_id: 'a1', input_id: 7 })).toBe(true)
-    expect(cursor.accept({ type: 'run_snapshot', turn_id: 'a1', state: {}, sequence: 6 })).toBe(true)
-    expect(cursor.accept({ type: 'text_delta', session_id: 101, sequence: 6, block: { index: 0 }, text: '旧' })).toBe(false)
-    expect(cursor.accept({ type: 'text_delta', session_id: 101, sequence: 7, block: { index: 0 }, text: '晴。' })).toBe(true)
-  })
-
-  it('run_switched 切换跟随的回合，sequence 从 0 重新计；随后的空快照以帧顶层的 turn_id 为准', () => {
-    const cursor = createStreamCursor()
-    const frames: SseEvent[] = [
-      { type: 'input_queued', session_id: 101, turn_id: 'a1', input_id: 7 },
-      { type: 'run_snapshot', turn_id: 'a1', state: {}, sequence: 4 },
-      { type: 'turn_end', session_id: 101, sequence: 5, stop_reason: 'end_turn' },
-      { type: 'run_end', turn_id: 'a1', status: 'completed', sequence: 65 },
-      { type: 'run_switched', session_id: 101, turn_id: 'b2', input_id: 7, previous_turn_id: 'a1' },
-      { type: 'run_snapshot', turn_id: 'b2', state: { turn_id: null, status: null, last_offset: 0, main: { segment: 0, in_turn: false, blocks: [] }, sub_runs: [] }, sequence: 0 },
-      { type: 'run_started', turn_id: 'b2', session_id: 101, sequence: 1 },
-      { type: 'session_ready', data: { session_id: 101, title: '团队', status: 'running' }, sequence: 2 },
-      { type: 'turn_end', session_id: 101, sequence: 5, stop_reason: 'end_turn' },
-      { type: 'run_end', turn_id: 'b2', status: 'completed', sequence: 65 },
-    ]
-    expect(frames.map((frame) => cursor.accept(frame))).toEqual(frames.map(() => true))
-    expect(cursor.turnId).toBe('b2')
-  })
-
-  it('记下紧挨 run_resumed 的 run_started 位置作折叠起点；之前没有 run_end 也照常接受', () => {
-    const cursor = createStreamCursor('d4')
-    cursor.accept({ type: 'run_started', turn_id: 'd4', session_id: 101, sequence: 1 })
-    cursor.accept({ type: 'text_delta', session_id: 101, sequence: 12, block: { index: 0 }, text: '半截' })
-    expect(cursor.accept({ type: 'run_started', turn_id: 'd4', session_id: 101, sequence: 65 })).toBe(true)
-    expect(cursor.accept({ type: 'run_resumed', turn_id: 'd4', attempt: 2, watermark: 10, sequence: 66 })).toBe(true)
-    expect(cursor.runStartedAt).toBe(65)
+    frames.forEach((frame) => reducer.handle(frame))
+    expect(ai.blocks).toEqual([{ kind: 'answer', text: '晴晴', streaming: false }])
   })
 })

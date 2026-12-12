@@ -43,6 +43,16 @@
   line-height: 1.2;
 }
 
+.kpiDetail {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .spark,
 .sparkPlaceholder {
   display: block;
@@ -54,7 +64,7 @@
 }
 
 .kpiSkeleton {
-  height: 116px;
+  height: 134px;
   border-radius: var(--radius-lg);
 }
 
@@ -64,6 +74,21 @@
 
 .trend {
   min-width: 0;
+}
+
+.trendHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.syncing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .trendTitle {

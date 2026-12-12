@@ -13,6 +13,13 @@
   gap: var(--space-md);
 }
 
+.groupTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
 .groupTitle {
   margin: 0;
   color: var(--text-primary);
@@ -115,36 +122,59 @@
   white-space: nowrap;
 }
 
+/* 累计战绩一行放不下时换行，不截掉失败数 */
+.metaWrap {
+  overflow: visible;
+  white-space: normal;
+}
+
+.failed {
+  color: var(--status-error);
+}
+
+.levelRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-sm);
+}
+
 .level {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
 }
 
-.levelStep {
-  width: 18px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--ui-bg-accented);
+/* 胶囊之间的连线：前后两级都到达时用主色。 */
+.levelLink {
+  width: 10px;
+  height: 1px;
+  background: var(--border-visible);
 }
 
-/* 当前级加高加宽，三段指示里一眼看出所处档位。 */
-.levelCurrent {
-  width: 24px;
-  height: 6px;
+.levelLink[data-reached] {
+  background: var(--ui-primary);
 }
 
-.levelText {
-  margin-left: 2px;
-  color: var(--text-secondary);
+.levelPill {
   font-family: var(--font-data);
-  font-size: var(--fs-sm);
 }
 
-.promote {
-  align-self: flex-start;
-  justify-content: flex-start;
-  padding-left: 0;
+.levelCurrent {
+  font-weight: 600;
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+
+.hintReady {
+  color: var(--status-success);
+}
+
+.hintError {
+  color: var(--status-error);
 }
 
 .sentinel {
@@ -172,27 +202,58 @@
 }
 
 .sentinelName {
+  min-width: 0;
   overflow: hidden;
-  color: var(--text-secondary);
+  color: var(--text-primary);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sentinelState {
+  flex-shrink: 0;
+  color: var(--text-dim);
+}
+
+.sentinelState[data-tone='success'] {
+  color: var(--status-success);
+}
+
+.sentinelState[data-tone='warning'] {
+  color: var(--status-warning);
 }
 
 .hits {
   flex-shrink: 0;
   color: var(--status-error);
-  font-family: var(--font-data);
-  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
 }
 
-.pending {
-  max-width: 100%;
-}
-
-.pending :global([data-slot='label']) {
+.pendingTarget {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pendingTime {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 悬停或键盘聚焦时才出现的「查看详情」，位置常驻，出现时不挤动目标文字（照参考） */
+.pendingMore {
+  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  visibility: hidden;
+}
+
+.pendingItem:hover .pendingMore,
+.pendingItem:focus-visible .pendingMore {
+  visibility: visible;
 }
 
 .rate {
@@ -237,6 +298,12 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
+}
+
+.order {
+  margin-left: 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 @media (max-width: 1180px) {

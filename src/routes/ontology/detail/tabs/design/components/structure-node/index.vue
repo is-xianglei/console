@@ -49,15 +49,7 @@ const ICONS: Record<StructureKind, string> = {
         <span :class="$style.label">{{ data.label }}</span>
         <i v-if="emphasis === 'primary'" class="icon icon-key-round" :class="$style.primaryMark" aria-hidden="true"></i>
       </div>
-      <template v-if="data.kind === 'object'">
-        <div :class="[$style.meta, $style.mono]">{{ data.technicalName }}</div>
-        <div v-if="data.primaryKey" :class="$style.key">
-          <i class="icon icon-key-round" aria-hidden="true"></i>
-          <span>主键</span>
-          <span :class="$style.mono">{{ data.primaryKey }}</span>
-        </div>
-      </template>
-      <div v-else :class="$style.meta">{{ data.subtitle }}</div>
+      <div :class="$style.meta">{{ data.subtitle }}</div>
     </div>
   </div>
 </template>

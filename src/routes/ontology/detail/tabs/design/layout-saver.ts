@@ -9,7 +9,10 @@ export const SAVED_RESET_MS = 2000
 
 export interface LayoutSaverOptions {
   save: (positions: CanvasLayout) => Promise<CanvasLayoutSaveResult>
-  /** 保存成功：result 是服务端合并后的完整布局，keys 是本批提交的键。 */
+  /**
+   * 保存成功：result 是服务端合并后的完整布局；keys 是本批提交、且在途期间没有被再次拖动的键
+   * （再次拖动的键还在待保存里，吸附它会让卡片先跳回旧位置）。
+   */
   onSaved: (result: CanvasLayoutSaveResult, keys: string[]) => void
   /** 404：发布版本已变，重拉工作区。 */
   onReload: () => void
@@ -66,7 +69,7 @@ export function createLayoutSaver(options: LayoutSaverOptions) {
     try {
       const result = await options.save(batch)
       if (token !== generation) return
-      options.onSaved(result, Object.keys(batch))
+      options.onSaved(result, Object.keys(batch).filter((key) => !(key in pending)))
       if (Object.keys(pending).length) {
         state.value = 'pending'
       } else {
@@ -115,7 +118,10 @@ export function createLayoutSaver(options: LayoutSaverOptions) {
     return pending[key] ?? inFlight[key]
   }
 
-  /** 版本切换：旧版本的待保存键对新版本必然 422，直接丢弃。 */
+  /**
+   * 版本切换：旧版本的待保存键对新版本必然 422，直接丢弃。
+   * 因 404 重拉而换版时保留错误态，状态条继续提示「发布版本已更新，已刷新」。
+   */
   function reset() {
     generation += 1
     clearSaveTimer()
@@ -124,6 +130,7 @@ export function createLayoutSaver(options: LayoutSaverOptions) {
     pending = {}
     inFlight = {}
     saving = false
+    if (error.value?.reload) return
     state.value = 'idle'
     error.value = null
   }

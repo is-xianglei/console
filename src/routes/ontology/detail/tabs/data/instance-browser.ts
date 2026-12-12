@@ -8,6 +8,7 @@ import type {
   InstanceCatalog,
   InstanceStatsField,
   InstanceTypeStats,
+  LegacyProjectionStatus,
   LinkRow,
   ObjectRow,
   RuntimeDay,
@@ -27,8 +28,8 @@ export type ActiveFilters = Record<string, FilterValue[]>
 
 export const PAGE_SIZES = [20, 50, 100] as const
 
-/** 图表分类最多 8 类，超出的合并成「其他」，与 useChartTheme 的 8 个分类色对齐。 */
-export const CHART_CATEGORY_LIMIT = 8
+/** 类型分布图最多画 8 类（照参考），其余不显示。 */
+export const TYPE_CHART_LIMIT = 8
 
 const TYPE_PARAM_RE = /^(object|link):(.+)$/
 
@@ -50,7 +51,7 @@ export function sameSelection(a: TypeSelection | null, b: TypeSelection | null):
 
 export function selectionExists(catalog: InstanceCatalog, selection: TypeSelection | null): boolean {
   if (!selection) return false
-  const list: Array<{ id: string }> = selection.kind === 'object' ? catalog.objectTypes : catalog.linkTypes
+  const list: Array<{ id: string }> = selection.kind === 'object' ? catalog.object_types : catalog.link_types
   return list.some((item) => item.id === selection.id)
 }
 
@@ -61,30 +62,30 @@ export function selectionExists(catalog: InstanceCatalog, selection: TypeSelecti
 export function resolveSelection(catalog: InstanceCatalog, current: TypeSelection | null, requested: TypeSelection | null): TypeSelection | null {
   if (selectionExists(catalog, current)) return current
   if (selectionExists(catalog, requested)) return requested
-  const firstObject = catalog.objectTypes.find((item) => item.instanceCount > 0) ?? catalog.objectTypes[0]
+  const firstObject = catalog.object_types.find((item) => item.instance_count > 0) ?? catalog.object_types[0]
   if (firstObject) return { kind: 'object', id: firstObject.id }
-  const firstLink = catalog.linkTypes.find((item) => item.instanceCount > 0) ?? catalog.linkTypes[0]
+  const firstLink = catalog.link_types.find((item) => item.instance_count > 0) ?? catalog.link_types[0]
   return firstLink ? { kind: 'link', id: firstLink.id } : null
 }
 
-export function typeLabel(item: { name: string; displayName?: string }): string {
-  return item.displayName || item.name
+export function typeLabel(item: { name: string; display_name?: string }): string {
+  return item.display_name || item.name
 }
 
 export function objectTypeName(catalog: InstanceCatalog | null | undefined, objectTypeId: string): string {
-  const objectType = catalog?.objectTypes.find((item) => item.id === objectTypeId)
+  const objectType = catalog?.object_types.find((item) => item.id === objectTypeId)
   return objectType ? typeLabel(objectType) : objectTypeId
 }
 
 /** 关系类型在目录里显示为「源 → 目标」。 */
-export function linkEndpointsLabel(catalog: InstanceCatalog | null | undefined, link: Pick<CatalogLinkType, 'sourceObjectTypeId' | 'targetObjectTypeId'>): string {
-  return `${objectTypeName(catalog, link.sourceObjectTypeId)} → ${objectTypeName(catalog, link.targetObjectTypeId)}`
+export function linkEndpointsLabel(catalog: InstanceCatalog | null | undefined, link: Pick<CatalogLinkType, 'source_object_type_id' | 'target_object_type_id'>): string {
+  return `${objectTypeName(catalog, link.source_object_type_id)} → ${objectTypeName(catalog, link.target_object_type_id)}`
 }
 
 export function findSelectedType(catalog: InstanceCatalog | null | undefined, selection: TypeSelection | null): CatalogObjectType | CatalogLinkType | null {
   if (!catalog || !selection) return null
-  if (selection.kind === 'object') return catalog.objectTypes.find((item) => item.id === selection.id) ?? null
-  return catalog.linkTypes.find((item) => item.id === selection.id) ?? null
+  if (selection.kind === 'object') return catalog.object_types.find((item) => item.id === selection.id) ?? null
+  return catalog.link_types.find((item) => item.id === selection.id) ?? null
 }
 
 // ---------- 过滤 ----------
@@ -162,7 +163,7 @@ export function buildDataColumns(properties: SchemaProperty[], primaryKey: strin
   const columns: DataColumn[] = properties
     .map((property) => ({
       name: property.name,
-      label: property.displayName || property.name,
+      label: property.display_name || property.name,
       type: property.type,
       primary: kind === 'object' && Boolean(primaryKey) && (property.id === primaryKey || property.name === primaryKey),
       required: Boolean(property.required),
@@ -197,55 +198,69 @@ export function pageRange(page: number, pageSize: number, total: number): { star
   return { start: Math.min(start, total), end: Math.min(start + pageSize - 1, total) }
 }
 
+/** 总页数；没有数据时也算 1 页（照参考，页脚显示「1 / 1」）。 */
+export function pageCount(total: number, pageSize: number): number {
+  return Math.max(1, Math.ceil(Math.max(0, total) / pageSize))
+}
+
+/** 页码输入框提交：解析成整数并夹到 1～pages；输入不是数字时返回 null（输入框退回当前页）。 */
+export function clampPageInput(draft: string, pages: number): number | null {
+  const value = Number.parseInt(draft.trim(), 10)
+  if (!Number.isFinite(value)) return null
+  return Math.min(Math.max(1, value), Math.max(1, pages))
+}
+
 // ---------- 概览 ----------
 
 export interface TypeSlice {
   key: string
   label: string
   count: number
-  /** 有值时点击可直达该类型；「其他」没有。 */
-  selection: TypeSelection | null
+  /** 类型自己的颜色；没有时由图表按分类色循环取。 */
+  color: string | null
+  selection: TypeSelection
 }
 
-/** 类型分布：只取有实例的类型，按数量倒序；超过上限时末位合并成「其他」。 */
-export function buildTypeSlices(catalog: InstanceCatalog, limit = CHART_CATEGORY_LIMIT): TypeSlice[] {
-  const entries: TypeSlice[] = [
-    ...catalog.objectTypes.map((item) => ({ key: `object:${item.id}`, label: typeLabel(item), count: item.instanceCount, selection: { kind: 'object' as const, id: item.id } })),
-    ...catalog.linkTypes.map((item) => ({ key: `link:${item.id}`, label: typeLabel(item), count: item.instanceCount, selection: { kind: 'link' as const, id: item.id } })),
+/** 类型分布：只取有实例的类型，按数量倒序取前 8 类，其余不显示（照参考，不合并成「其他」）。 */
+export function buildTypeSlices(catalog: InstanceCatalog, limit = TYPE_CHART_LIMIT): TypeSlice[] {
+  return [
+    ...catalog.object_types.map((item) => ({ key: `object:${item.id}`, label: typeLabel(item), count: item.instance_count, color: item.color || null, selection: { kind: 'object' as const, id: item.id } })),
+    ...catalog.link_types.map((item) => ({ key: `link:${item.id}`, label: typeLabel(item), count: item.instance_count, color: item.color || null, selection: { kind: 'link' as const, id: item.id } })),
   ]
     .filter((item) => item.count > 0)
     .sort((a, b) => b.count - a.count)
-  return mergeTail(entries, limit, (rest, merged) => ({ key: 'other', label: `其他 ${merged} 类`, count: rest, selection: null }))
+    .slice(0, limit)
 }
 
 export interface SourceSlice {
   key: string
-  /** 原始来源值，「其他」为 null。 */
-  source: string | null
+  /** 原始来源值，点击过滤时原样带给接口。 */
+  source: string
   label: string
   count: number
 }
 
-export function buildSourceSlices(bySource: Record<string, number> | null | undefined, limit = CHART_CATEGORY_LIMIT): SourceSlice[] {
-  const entries: SourceSlice[] = Object.entries(bySource ?? {})
+/** 来源构成与汇总条共用：列出全部有实例的来源，按条数倒序（照参考，不合并成「其他」）。 */
+export function buildSourceSlices(bySource: Record<string, number> | null | undefined): SourceSlice[] {
+  return Object.entries(bySource ?? {})
     .filter(([, count]) => count > 0)
     .sort((a, b) => b[1] - a[1])
     .map(([source, count]) => ({ key: source, source, label: instanceSourceLabel(source), count }))
-  return mergeTail(entries, limit, (rest) => ({ key: 'other', source: null, label: '其他', count: rest }))
 }
 
-function mergeTail<T extends { count: number }>(entries: T[], limit: number, other: (count: number, merged: number) => T): T[] {
-  if (entries.length <= limit) return entries
-  const head = entries.slice(0, limit - 1)
-  const tail = entries.slice(limit - 1)
-  return [...head, other(tail.reduce((sum, item) => sum + item.count, 0), tail.length)]
+/** 当前发布的对象实例、关系实例总数（取自实例目录）。 */
+export function catalogInstanceTotals(catalog: InstanceCatalog): { objects: number; links: number } {
+  return {
+    objects: catalog.object_types.reduce((sum, item) => sum + item.instance_count, 0),
+    links: catalog.link_types.reduce((sum, item) => sum + item.instance_count, 0),
+  }
 }
 
 /** 近 7 天活跃：哨兵命中（含错误）与动作执行（含失败）的总次数。 */
 export function activityTotal(days: RuntimeDay[] | null | undefined): number {
   return (days ?? []).reduce((sum, day) => sum
     + (day.firings?.fired ?? 0) + (day.firings?.error ?? 0)
-    + (day.actionRuns?.success ?? 0) + (day.actionRuns?.failed ?? 0), 0)
+    + (day.action_runs?.success ?? 0) + (day.action_runs?.failed ?? 0), 0)
 }
 
 // ---------- 画像 ----------
@@ -272,4 +287,18 @@ export function coveragePercent(coverage: number): string {
 /** 事实分页：服务端时间倒序稳定分页，返回不足一页即没有更多。 */
 export function hasMorePages(lastPageLength: number, pageSize: number): boolean {
   return lastPageLength >= pageSize
+}
+
+// ---------- 历史实例 ----------
+
+export type LegacyAction = 'adopt' | 'open-mapping' | null
+
+/**
+ * 历史实例横幅给哪个操作（照参考）：能归属且是工作区管理员时给归属；
+ * 否则后端建议先发布草稿时给「查看数据映射」；其余不给。
+ */
+export function resolveLegacyAction(legacy: Pick<LegacyProjectionStatus, 'can_adopt' | 'recommended_action'> | null | undefined, canManage: boolean): LegacyAction {
+  if (!legacy) return null
+  if (legacy.can_adopt && canManage) return 'adopt'
+  return legacy.recommended_action === 'publish_draft' ? 'open-mapping' : null
 }

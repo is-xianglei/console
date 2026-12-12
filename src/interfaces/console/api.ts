@@ -29,6 +29,8 @@ export interface SendMessageRequest extends Partial<ChatModelSelection> {
   team_definition_id?: number | null
   /** 用户消息正文。 */
   content: string
+  /** 已上传附件的 UUID；纯附件消息可将 content 留空。 */
+  artifact_ids?: string[]
   /**
    * 前端为每条发言生成的 ID（UUID）：各处回显，用来对上发言；同时是幂等键，
    * 同一 ID 原样重发不会再入队，返回跟随原发言的流；同一 ID 内容不同返回 409。
@@ -185,6 +187,8 @@ export interface PendingInputResponse {
   /** 当前负责这条发言的回合；会话已归档时为空。 */
   turn_id: string | null
   content: string
+  /** 已上传附件的 UUID 列表。 */
+  artifact_ids?: string[]
   created_at: string
 }
 

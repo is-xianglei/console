@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>数据集成复刻计划</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* 版式沿用 AgentOS docs/ontology-design.html：左侧目录 + 右侧正文 */
+:root {
+  --bg: #f5f7f7;
+  --surface: #ffffff;
+  --sunken: #edf1f1;
+  --fg: #142120;
+  --muted: #586a68;
+  --line: #d8e0df;
+  --accent: #0b766e;
+  --be: #a85a07;
+  --fe: #2c5db0;
+  --ok: #18804a;
+  --pending: #a9700f;
+  --skip: #8a3f9e;
+  --font-body: "IBM Plex Sans", -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1514; --surface: #141d1c; --sunken: #1a2524; --fg: #e2ebe9; --muted: #92a4a2; --line: #283634;
+    --accent: #3ec0b3; --be: #e3a356; --fe: #7ea5f2; --ok: #5cc98d; --pending: #e3b45a; --skip: #c98fd8;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1514; --surface: #141d1c; --sunken: #1a2524; --fg: #e2ebe9; --muted: #92a4a2; --line: #283634;
+  --accent: #3ec0b3; --be: #e3a356; --fe: #7ea5f2; --ok: #5cc98d; --pending: #e3b45a; --skip: #c98fd8;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0;
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--sunken); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+h1, h2, h3, h4 { text-wrap: balance; line-height: 1.3; }
+
+.page {
+  max-width: 1320px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 80px;
+}
+.masthead { padding-block: 44px 28px; border-bottom: 1px solid var(--line); margin-bottom: 32px; }
+.masthead h1 { margin: 0 0 12px; font-size: 30px; font-weight: 600; letter-spacing: -0.01em; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--muted); font-size: 13px; }
+.meta b { color: var(--fg); font-weight: 500; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+@media (min-width: 1080px) { .layout { grid-template-columns: 200px minmax(0, 1fr); gap: 56px; } }
+.toc { display: none; }
+@media (min-width: 1080px) {
+  .toc { display: block; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; font-size: 13.5px; }
+}
+.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.toc a { display: block; color: var(--muted); padding: 4px 10px; border-left: 2px solid transparent; }
+.toc a:hover { color: var(--fg); text-decoration: none; border-left-color: var(--line); }
+.toc a.on { color: var(--fg); border-left-color: var(--accent); }
+
+main { min-width: 0; }
+section { padding-block: 8px 40px; }
+section + section { border-top: 1px solid var(--line); padding-top: 36px; }
+h2 { font-size: 22px; font-weight: 600; margin: 0 0 18px; }
+h3 { font-size: 16px; font-weight: 600; margin: 28px 0 10px; }
+.prose { max-width: 76ch; }
+.prose p { margin: 0 0 12px; }
+ul.plain { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+ul.plain ul { margin-top: 4px; padding-left: 18px; display: grid; gap: 3px; }
+
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.framed { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+table.grid { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.grid th, table.grid td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+table.grid th { font-weight: 500; color: var(--muted); font-size: 12.5px; white-space: nowrap; background: var(--sunken); }
+table.grid td.k { font-family: var(--font-mono); font-size: 12.5px; white-space: nowrap; }
+table.grid td.n { white-space: nowrap; font-weight: 500; }
+table.grid tr:last-child td { border-bottom: 0; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500;
+  padding: 1px 9px; border-radius: 999px; white-space: nowrap;
+  color: var(--c, var(--muted)); background: color-mix(in srgb, var(--c, var(--muted)) 13%, transparent);
+}
+.pill.ok { --c: var(--ok); }
+.pill.pending { --c: var(--pending); }
+.pill.skip { --c: var(--skip); }
+.pill.be { --c: var(--be); }
+.pill.fe { --c: var(--fe); }
+
+/* 生产线 */
+.chain { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 4px 0 8px; }
+.chain .node { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); min-width: 0; flex: 1 1 150px; }
+.chain .node b { display: block; font-weight: 500; font-size: 14px; }
+.chain .node span { display: block; font-size: 12.5px; color: var(--muted); }
+.chain .node.core { border-color: var(--accent); }
+.chain .node.off { border-style: dashed; }
+.chain .sep { align-self: center; color: var(--muted); font-size: 16px; }
+
+/* 决策 */
+.decision { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.decision:last-child { border-bottom: 0; }
+.decision .id { font-family: var(--font-mono); font-size: 13px; color: var(--muted); padding-top: 2px; }
+.decision h4 { margin: 0 0 4px; font-size: 15px; font-weight: 600; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.decision p { margin: 0; max-width: 80ch; }
+.decision ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; max-width: 80ch; }
+
+/* 菜单示意 */
+.shell { display: grid; grid-template-columns: 148px minmax(0, 1fr); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; max-width: 640px; font-size: 13.5px; }
+.rail { background: var(--sunken); padding: 10px 0; display: grid; gap: 2px; align-content: start; }
+.rail div { padding: 5px 14px; color: var(--muted); }
+.rail div.on { color: var(--fg); font-weight: 500; box-shadow: inset 2px 0 0 var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.side { padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
+.side .t { font-weight: 600; margin-bottom: 4px; }
+.side .it { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.side .it code { background: none; padding: 0; color: var(--muted); }
+
+/* 分期 */
+.phase { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); margin-bottom: 20px; overflow: hidden; }
+.phase > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.phase .pid { font-family: var(--font-mono); color: var(--accent); font-weight: 500; font-size: 15px; }
+.phase h3 { margin: 0; font-size: 16px; }
+.phase .body { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .phase .body.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.phase .col { padding: 14px 18px 16px; min-width: 0; }
+.phase .body.two .col + .col { border-top: 1px solid var(--line); }
+@media (min-width: 900px) { .phase .body.two .col + .col { border-top: 0; border-left: 1px solid var(--line); } }
+.phase .col h4 { margin: 0 0 8px; font-size: 13px; font-weight: 500; }
+.phase .col ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 14px; }
+.phase .col ul ul { margin-top: 3px; gap: 2px; font-size: 13.5px; }
+.phase .accept { padding: 10px 18px 12px; border-top: 1px solid var(--line); background: var(--sunken); font-size: 13.5px; }
+.phase .accept b { font-weight: 500; margin-right: 6px; }
+.phase .note { padding: 10px 18px 12px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <header class="masthead">
+    <h1>数据集成复刻计划</h1>
+    <div class="meta">
+      <span><b>v0.2 · 已定</b> · 2026-12-02</span>
+      <span>参考 <code>OpenOntology</code> 菜单「数据集成」</span>
+      <span>前端 <code>console</code></span>
+      <span>后端 <code>AgentOS</code></span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="toc" aria-label="目录">
+      <ol>
+        <li><a href="#scope">范围</a></li>
+        <li><a href="#line">参考的生产线</a></li>
+        <li><a href="#decisions">关键决策</a></li>
+        <li><a href="#skip">不做</a></li>
+        <li><a href="#fixes">参考缺陷</a></li>
+        <li><a href="#menu">菜单与路由</a></li>
+        <li><a href="#phases">实施分期</a></li>
+        <li><a href="#prepare">需要你准备</a></li>
+      </ol>
+    </nav>
+
+    <main>
+      <section id="scope">
+        <h2>范围</h2>
+        <div class="prose">
+          <p>照参考项目 OpenOntology 的「数据集成」菜单，复刻 <b>数据流水线</b>、<b>数据任务池</b>、<b>数据资产湖</b> 三个页面在界面上能用到的全部功能，以及从这三页进入的脚本页、数据管家、文件下载页、人工数据集公开分享页。console 做前端，AgentOS 做后端。</p>
+          <p>做完以后，数据进本体的完整链路是：流水线加工 → 任务池调度入湖 → 资产湖审核 → 本体映射灌入。人工数据集可以不经流水线，直接在资产湖录入。</p>
+        </div>
+      </section>
+
+      <section id="line">
+        <h2>参考的生产线</h2>
+        <div class="chain">
+          <div class="node"><b>数据流水线</b><span>定义怎么加工，试运行不入湖</span></div>
+          <div class="sep">→</div>
+          <div class="node core"><b>数据任务池</b><span>调度执行，唯一的正式入湖口</span></div>
+          <div class="sep">→</div>
+          <div class="node"><b>数据资产湖</b><span>存版本、成品审核、人工录入</span></div>
+          <div class="sep">→</div>
+          <div class="node off"><b>本体数据映射</b><span>流程条上不可点</span></div>
+          <div class="sep">→</div>
+          <div class="node"><b>本体网络图谱</b><span>跳本体列表</span></div>
+        </div>
+        <h3>三个菜单</h3>
+        <div class="framed scroll">
+          <table class="grid">
+            <thead><tr><th>菜单</th><th>职责</th><th>产出</th><th>AgentOS 现状</th></tr></thead>
+            <tbody>
+              <tr><td class="n">数据流水线</td><td>n8n / Python 定义加工逻辑，定字段契约，发布</td><td>已发布的流水线</td><td>只有只读列表接口</td></tr>
+              <tr><td class="n">数据任务池</td><td>流水线 + 入库策略 + 调度，按计划执行入湖</td><td>成品数据集新版本（待审核）</td><td>没有</td></tr>
+              <tr><td class="n">数据资产湖 · 成品</td><td>差异审核、行级修改、导出、迁移到人工</td><td>已批准版本，触发本体自动灌入</td><td>只有一步审核接口</td></tr>
+              <tr><td class="n">数据资产湖 · 人工</td><td>导入、建表、在线编辑、声明主键、分享</td><td>人工数据集新版本，触发本体自动灌入</td><td>只有上传建数据集和上传新版本</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="decisions">
+        <h2>关键决策</h2>
+        <div class="decisions">
+          <div class="decision"><div class="id">K1</div><div>
+            <h4>n8n 照参考接 REST API <span class="pill ok">已定</span></h4>
+            <p>建工作流、激活、取工作流、调用 webhook。地址和 API Key 从配置读；没配置时新建流水线的 n8n 选项置灰，参考也是这样。n8n 服务由你自己部署，测试里用假服务。</p>
+            <p>目前 n8n 先不配：页面上 n8n 选项置灰；D3 只验收 Python 流水线，n8n 客户端只用假服务测。</p>
+          </div></div>
+          <div class="decision"><div class="id">K2</div><div>
+            <h4>Python 流水线用 AgentOS 沙箱执行 <span class="pill ok">已定</span></h4>
+            <p>不接 Jupyter Kernel Gateway。按流水线隔离，支持超时和取消；页面上的执行、取消、输出、保存复验、历史版本照参考做。</p>
+          </div></div>
+          <div class="decision"><div class="id">K3</div><div>
+            <h4>调度与派发照参考：APScheduler + NATS + 独立执行进程 <span class="pill ok">已定</span></h4>
+            <p>和参考的部署方式一致：</p>
+            <ul>
+              <li>API 进程：lifespan 里起 APScheduler，以及 <code>task.dataset.import</code>、<code>task.dataset.migrate</code>、<code>task.pipeline.run</code>、<code>task.mapping.apply</code> 四类消费者。</li>
+              <li>独立执行进程：消费 <code>pipeline.task.execute</code>，领 6 小时租约。</li>
+              <li>NATS 不可用时派发返回 503，提交后才发布消息；测试里用进程内假总线。</li>
+              <li>和参考一样用 JetStream：工作队列保留策略、按 Msg-Id 去重、业务失败 ack、异常 nak 延迟重投。</li>
+              <li>本机 NATS 是参考项目的 compose 起的，两边共用。AgentOS 用自己的 stream <code>AGENTOS_DATA</code>，主题统一加前缀 <code>agentos.</code>（如 <code>agentos.task.dataset.import</code>），不和参考的 <code>PIPELINE_TASKS</code> 抢消息。</li>
+            </ul>
+          </div></div>
+          <div class="decision"><div class="id">K4</div><div>
+            <h4>数据管家只做页面 UI，后端先不做 <span class="pill ok">已定</span></h4>
+            <p>对话时间线、输入框、待发布流水线面板、工作区弹窗、浏览器协作面板照参考布局；需要后端的操作不可用。</p>
+          </div></div>
+          <div class="decision"><div class="id">K5</div><div>
+            <h4>界面上走不到的不做 <span class="pill ok">已定</span></h4>
+            <p>参考界面里没有入口的页面和接口不复刻，清单见下一节。</p>
+          </div></div>
+          <div class="decision"><div class="id">K6</div><div>
+            <h4>其他菜单的联动不做 <span class="pill ok">已定</span></h4>
+            <p>任务跑完发收件箱通知、概览页「待办审批」跳数据管家，都属于别的菜单。任务池的 <code>?task_id=&amp;run_id=</code> 深链保留。</p>
+          </div></div>
+          <div class="decision"><div class="id">K7</div><div>
+            <h4>参考的缺陷直接修 <span class="pill ok">已定</span></h4>
+            <p>和本体 P0 的做法一致，清单见「参考缺陷」一节。</p>
+          </div></div>
+          <div class="decision"><div class="id">K8</div><div>
+            <h4>大文件存 MinIO <span class="pill ok">已定</span></h4>
+            <p>照参考：导入上传的原始文件、试运行结果、文件资产、非结构化数据存 MinIO。表格数据集的版本照旧存 PG（<code>data_blob</code>）和 <code>lake.ds_{id}</code>，参考也是这样。</p>
+            <ul>
+              <li>配置项：<code>AGENTOS_MINIO_ENDPOINT</code>、<code>AGENTOS_MINIO_ACCESS_KEY</code>、<code>AGENTOS_MINIO_SECRET_KEY</code>、<code>AGENTOS_MINIO_SECURE</code>、<code>AGENTOS_MINIO_BUCKET</code>。</li>
+              <li>AgentOS 只用一个桶，按前缀分目录：<code>imports/</code>、<code>dry-runs/</code>、<code>file-assets/</code>、<code>raw-datasets/</code>。参考是分成多个桶。</li>
+              <li>没配置时，用到对象存储的接口返回 503，不影响其他功能。</li>
+            </ul>
+          </div></div>
+          <div class="decision"><div class="id">K9</div><div>
+            <h4>视觉按 console 风格 <span class="pill ok">已定</span></h4>
+            <p>沿用本体模块的取舍 1：图标用 lucide，组件优先用 Nuxt UI，图表用 echarts，布局和交互照参考。</p>
+          </div></div>
+        </div>
+      </section>
+
+      <section id="skip">
+        <h2>不做</h2>
+        <div class="framed scroll">
+          <table class="grid">
+            <thead><tr><th>项</th><th>参考里的情况</th></tr></thead>
+            <tbody>
+              <tr><td class="k">/data/pipelines/connections</td><td>连接页。菜单和页面里都没有入口；连接只给已退役的同步任务用</td></tr>
+              <tr><td class="k">/data/pipelines/datasets</td><td>同步数据集页。只有存在同步数据集时，资产湖 KPI 上才出链接；我们没有连接和同步</td></tr>
+              <tr><td class="k">/data/pipelines/curated</td><td>旧成品审核页。没有入口，还在用旧的一步审批接口</td></tr>
+              <tr><td class="k">/api/v2/sync-tasks</td><td>旧同步任务，写接口固定返回 410</td></tr>
+              <tr><td class="k">collector://aihot</td><td>AI-HOT 采集，绕过审核链直接写本体，没有界面</td></tr>
+              <tr><td class="k">/pipelines/{id}/run · /unpublish</td><td>没有界面入口；unpublish 固定返回 409</td></tr>
+              <tr><td class="k">dry-run commit</td><td>试运行结果入湖，固定返回 409</td></tr>
+              <tr><td>收件箱通知</td><td>任务跑完发通知，收件箱是另一个菜单</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="fixes">
+        <h2>参考缺陷</h2>
+        <div class="framed scroll">
+          <table class="grid">
+            <thead><tr><th>位置</th><th>参考的问题</th><th>我们的做法</th></tr></thead>
+            <tbody>
+              <tr><td class="n">任务池 · 入湖结果</td><td>增/改/删徽章读 <code>stats.lake_impact</code>，运行时却写在 <code>stats.meta.outputs[].lake_impact</code>，一直是空的</td><td>读写同一个位置</td></tr>
+              <tr><td class="n">任务池 · 入湖结果</td><td>「产出 N 行」显示的是湖内总行数</td><td>分开显示产出行数和湖内总行数</td></tr>
+              <tr><td class="n">本体映射 → 资产湖</td><td>跳人工数据集不带 <code>tab</code>，落到成品标签，报「无法打开指定的成品数据集」</td><td>按数据集类型带上 <code>tab</code></td></tr>
+              <tr><td class="n">资产湖 · 人工深链</td><td>只在当前页里找，不在第一页就没反应</td><td>按 ID 取数据集再打开</td></tr>
+              <tr><td class="n">资产湖 · 迁移</td><td>未审核、已驳回的版本也能拷成人工数据集</td><td>只拷已批准版本</td></tr>
+              <tr><td class="n">资产湖 · 审核差异</td><td>写「上一已批准版本」，实际取紧邻的上一版本</td><td>取上一个已批准版本</td></tr>
+              <tr><td class="n">资产湖 · 上传新版本</td><td>文件选择允许 pdf、docx，后端会拒绝</td><td>只允许 csv、xlsx、xls</td></tr>
+              <tr><td class="n">流水线 · 历史空态</td><td>写「可在编辑向导中触发」，向导只做试运行</td><td>按实际入口改文案</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="menu">
+        <h2>菜单与路由</h2>
+        <div class="prose"><p>活动栏新增「数据集成」，放在「本体模型」后面，和参考的菜单顺序一致，图标用 <code>database</code>。</p></div>
+        <div class="shell" role="img" aria-label="活动栏与模块栏示意">
+          <div class="rail">
+            <div>应用会话</div><div>长期记忆</div><div>构建资源</div><div>本体模型</div>
+            <div class="on">数据集成</div>
+            <div>应用市场</div><div>治理控制台</div><div>组织与权限</div>
+          </div>
+          <div class="side">
+            <div class="t">数据集成</div>
+            <div class="it"><span>数据流水线</span><code>/data/pipelines</code></div>
+            <div class="it"><span>数据任务池</span><code>/data/pipelines/sync-tasks</code></div>
+            <div class="it"><span>数据资产湖</span><code>/data/structured</code></div>
+          </div>
+        </div>
+        <h3>其他路由</h3>
+        <div class="framed scroll">
+          <table class="grid">
+            <thead><tr><th>路由</th><th>页面</th><th>外壳</th></tr></thead>
+            <tbody>
+              <tr><td class="k">/data/pipelines/script/:pipelineId</td><td>Python 脚本页</td><td>有</td></tr>
+              <tr><td class="k">/data/pipelines/steward</td><td>数据管家</td><td>有</td></tr>
+              <tr><td class="k">/file-assets/:assetId/download</td><td>文件下载页</td><td>有</td></tr>
+              <tr><td class="k">/share/manual/:token</td><td>人工数据集公开分享页</td><td>无，免登录</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>流程条</h3>
+        <ul class="plain prose">
+          <li>放在任务池页和资产湖页顶部，五个节点照参考，当前页节点高亮并带「当前」标记。</li>
+          <li>「本体数据映射」不可点：资产湖页显示「即将开放」；任务池页按钮禁用，样式和可点的节点一样。</li>
+          <li>「本体网络图谱」跳 <code>/ontology/ontologies</code>。</li>
+        </ul>
+      </section>
+
+      <section id="phases">
+        <h2>实施分期</h2>
+        <div class="prose"><p>每期的顺序：先补 AgentOS 设计稿（库表、接口、流程），再写后端、迁移和测试，最后写前端。每期做完跑类型检查、lint、单元测试和后端 PG 测试，交给你验收。</p></div>
+
+        <article class="phase">
+          <header><span class="pid">D0</span><h3>基础设施</h3><span class="pill be">后端</span><span class="pill skip">拆进 D1～D4</span></header>
+          <div class="body">
+            <div class="col">
+              <p style="margin:0 0 10px;font-size:14px">AgentOS 规定不留没有调用方的骨架，所以基础设施不单独成期，跟第一个用到它的功能一起做、一起测。</p>
+              <ul>
+                <li><b>D1</b>（人工数据集导入）：
+                  <ul>
+                    <li>NATS 派发端口：JetStream，事务提交后才发布，不可用时返回 503；测试用进程内假总线。</li>
+                    <li>API 进程的 NATS 消费者框架，第一个主题 <code>agentos.task.dataset.import</code>。</li>
+                    <li>MinIO 对象存储端口：首次使用时建桶，读、写、删。</li>
+                    <li>配置项 <code>AGENTOS_NATS_*</code>、<code>AGENTOS_MINIO_*</code>；依赖 <code>nats-py</code>、<code>minio</code>。</li>
+                  </ul>
+                </li>
+                <li><b>D2</b>（迁移到人工数据集）：主题 <code>agentos.task.dataset.migrate</code>。</li>
+                <li><b>D3</b>（流水线）：n8n 客户端、沙箱执行端口、试运行结果和文件资产存 MinIO；配置项 <code>AGENTOS_N8N_*</code>。</li>
+                <li><b>D4</b>（任务池）：APScheduler、独立执行进程（消费 <code>agentos.pipeline.task.execute</code>）、租约与对账器；依赖 <code>apscheduler</code>。现有数据集版本事件仍由本体扫描 Worker 消费，到时再看要不要迁到 NATS。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article class="phase">
+          <header><span class="pid">D1</span><h3>菜单、流程条、资产湖 · 人工数据集</h3><span class="pill be">后端</span><span class="pill fe">前端</span><span class="pill pending">已完成 · 待验收</span></header>
+          <div class="body two">
+            <div class="col">
+              <h4>后端 · 扩展 <code>dataset/</code></h4>
+              <ul>
+                <li>字段契约：字段标识（<code>^[a-z][a-z0-9_]*$</code>）、中文名、6 种类型、非空、主键；表头必须和原始表头同序。</li>
+                <li>导入两步：
+                  <ul>
+                    <li><code>POST /datasets/imports</code>，经 NATS 异步解析，样例取 200 行。</li>
+                    <li>确认契约后 <code>commit</code>；解析失败但已解析出列的，改字段后可直接重提。</li>
+                  </ul>
+                </li>
+                <li>建空表 <code>create-table</code>，v1 只有表头。</li>
+                <li>上传新版本：拒绝成品和同步数据集；表头要等于原始表头或字段标识。</li>
+                <li>在线编辑行 <code>rows/edit</code>：带基线版本号，过期返回 409；改行和删行要先有主键。</li>
+                <li>声明主键 <code>PUT /contract</code>：全量校验唯一、非空；被映射绑定后锁定；不产生新版本。</li>
+                <li>删除：被映射或流水线引用时返回 409。预览和导出。</li>
+                <li>分享：
+                  <ul>
+                    <li>链接：view 或 edit 权限，有效期 1～365 天或长期；token 存哈希和加密副本。</li>
+                    <li>外部提交：每次最多 1000 条操作，每个分享同时只能有一条待审批。</li>
+                    <li>审批：通过时校验基线后生成新版本，驳回必须填原因。</li>
+                    <li>公开接口 <code>/api/public/manual-datasets/{token}</code>，免登录。</li>
+                  </ul>
+                </li>
+                <li>总览统计：数据集总数、人工数、已声明主键数、平均质量分、待审核数。</li>
+              </ul>
+            </div>
+            <div class="col">
+              <h4>前端</h4>
+              <ul>
+                <li>「数据集成」模块、三个菜单项、流程条组件。</li>
+                <li>资产湖页框架：<code>?tab=curated|raw</code>，非法值重置为 curated；「总览」开关和 5 张 KPI。</li>
+                <li>人工标签：
+                  <ul>
+                    <li>列：名称（带主键徽标）、版本号、有效数据、创建时间、更新时间。</li>
+                    <li>行操作：分享、维护数据、上传新版本、删除。</li>
+                    <li>工具栏：搜索、在线新建表格、审批任务（带角标）。</li>
+                  </ul>
+                </li>
+                <li>弹窗：导入两步（轮询解析状态）、建表、维护数据（逐格校验）、分享管理、变更审批。</li>
+                <li>公开分享页。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="accept"><b>验收</b>能在页面上导入、建表、改行、声明主键、出新版本；本体映射绑定人工数据集后，开了自动灌入的映射会跟着更新。</div>
+        </article>
+
+        <article class="phase">
+          <header><span class="pid">D2</span><h3>资产湖 · 成品数据集</h3><span class="pill be">后端</span><span class="pill fe">前端</span><span class="pill pending">已完成 · 待验收</span></header>
+          <div class="body two">
+            <div class="col">
+              <h4>后端</h4>
+              <ul>
+                <li>成品审核表和流程，替换现有的一步审核接口：
+                  <ul>
+                    <li>发起或复用待审核记录，并核对版本有没有变。</li>
+                    <li>行级修改只能改非主键列，必须有主键，审核未过期。</li>
+                    <li>通过和驳回只有管理员能操作；决定过的版本不能重开。</li>
+                    <li>通过时同一事务写事件，触发本体 <code>__auto_apply_on_review__</code> 灌入（链路已有）。</li>
+                  </ul>
+                </li>
+                <li>审核差异：当前版本的变更集（每类样本最多 200 行）、上一个已批准版本的全量、接受后的全量。</li>
+                <li>预览和导出只限已批准版本。</li>
+                <li>删除守卫：被流水线或映射引用时 409 <code>in_use</code>；删除时级联清理并 DROP 物理表。</li>
+                <li>迁移到人工数据集：经 NATS 异步执行，带进度查询，只拷已批准版本。</li>
+              </ul>
+            </div>
+            <div class="col">
+              <h4>前端</h4>
+              <ul>
+                <li>成品标签：
+                  <ul>
+                    <li>列：数据集、来源流水线、领域、行数、质量分、审核状态、最近更新。</li>
+                    <li>筛选：已发布流水线、数据任务、待审核/已处理。</li>
+                    <li>行归属按「产出流水线 → 目标成品 → 孤儿」依次判断。</li>
+                  </ul>
+                </li>
+                <li>详情面板：待审核时三个视图（审核影响、上一已批准版本、接受后全量），已决定的只有一张只读表；可改单元格；过期横幅和「切换到最新版本」；导出。</li>
+                <li>迁移任务弹窗，每 2 秒轮询。删除确认。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="note">D4 已上线：成品数据集只由数据任务入湖产生，开发期的 <code>kind=curated</code> 上传与 <code>POST /datasets/{id}/versions</code> 已删除。</div>
+          <div class="accept"><b>验收</b>成品数据集能看差异、改单元格、通过或驳回；通过后开了审核自动灌入的映射会跟着更新。</div>
+        </article>
+
+        <article class="phase">
+          <header><span class="pid">D3</span><h3>数据流水线</h3><span class="pill be">后端</span><span class="pill fe">前端</span><span class="pill pending">已完成 · 待验收（n8n 用假服务测试）</span></header>
+          <div class="body two">
+            <div class="col">
+              <h4>后端 · 扩展 <code>pipelines</code></h4>
+              <ul>
+                <li>状态 draft → published → archived，删除就是归档；启用和发布互相独立，挂了任务后启用开关锁定。</li>
+                <li>新表：流水线版本快照、试运行记录（结果存 PG，过期清理）、运行记录、Python 脚本版本、文件资产。</li>
+                <li>接口：
+                  <ul>
+                    <li>列表（分页，带概况统计）、详情。</li>
+                    <li>新建：n8n 走 bootstrap，在 n8n 建骨架工作流并生成草稿；Python 直接建。</li>
+                    <li>保存、归档、克隆、发布、启停。</li>
+                    <li>试运行（最多 100 行），分页看结果。</li>
+                    <li>校验字段契约，产出校验凭证。</li>
+                  </ul>
+                </li>
+                <li>发布：凭证要和契约、执行内容、试运行结果的校验和都对得上；n8n 还要激活远端工作流；写版本快照，运行时和快照不一致就拒绝。</li>
+                <li>Python 脚本：沙箱执行、取消、保存（服务端复验）、历史版本。</li>
+                <li>依赖检查：被任务引用时不能归档。</li>
+              </ul>
+            </div>
+            <div class="col">
+              <h4>前端</h4>
+              <ul>
+                <li>列表页：
+                  <ul>
+                    <li>5 张 KPI：总数、已发布、已启用、最近失败、近 7 日执行。</li>
+                    <li>筛选：搜索、类型、发布状态、启用状态。</li>
+                    <li>列：信息、类型、发布状态、启用开关、最近执行、产物、关联任务、操作。</li>
+                    <li>行操作：编排、编辑、试运行、克隆、归档。</li>
+                    <li>「数据管家」「新建流水线」按钮。</li>
+                  </ul>
+                </li>
+                <li>新建弹窗：n8n 不可用时 n8n 选项置灰。</li>
+                <li>编辑向导 4 步：基本信息 → 执行预览 → 字段契约 → 确认（保存草稿或发布）。</li>
+                <li>试运行弹窗（已发布的要先确认）、运行历史抽屉、产物气泡、关联任务气泡。</li>
+                <li>Python 脚本页：执行、取消、保存、历史版本、发布向导入口。</li>
+                <li>文件引用和下载页。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="accept"><b>验收</b>Python 和 n8n 流水线都能新建、试运行、定契约、发布、启用。</div>
+        </article>
+
+        <article class="phase">
+          <header><span class="pid">D4</span><h3>数据任务池</h3><span class="pill be">后端</span><span class="pill fe">前端</span><span class="pill pending">已完成 · 待验收</span></header>
+          <div class="body two">
+            <div class="col">
+              <h4>后端</h4>
+              <ul>
+                <li>任务表：
+                  <ul>
+                    <li>一条流水线可以挂多个任务。</li>
+                    <li>入库方式：覆盖、追加、upsert、追加去重；软删除列；增量游标；空输出保护。</li>
+                    <li>调度：手动、cron（5 段，APScheduler 能解析）、间隔（不少于 10 秒）。</li>
+                    <li>启用要求流水线已发布且已启用；改游标列时水位清零。</li>
+                  </ul>
+                </li>
+                <li>调度：APScheduler 注册 <code>pipe_task:{id}</code>；手动触发的 409、503 规则照参考。</li>
+                <li>执行进程：
+                  <ul>
+                    <li>领租约，校验流水线，建运行记录并存配置快照，按引擎跑流水线。</li>
+                    <li>入湖：准入检查（主键、契约、列漂移）；空输出保护；写物理湖表，同一事务写版本、变更集和版本事件。</li>
+                    <li>产物：首次运行自动建「流水线名 curated」，重名时加摘要后缀；每条流水线一个产物数据集（参考的多产物路径在 n8n、Python 引擎下走不到）。</li>
+                    <li>质量分：保留率×0.4 + 填充率×0.6。推进水位，释放租约。</li>
+                  </ul>
+                </li>
+                <li>对账器：每 5 分钟把租约过期的任务和卡住的运行置为失败；失败不自动重试。</li>
+                <li>统计（「今日」按上海时区）、单任务历史、全局历史、单次执行审计明细。</li>
+              </ul>
+            </div>
+            <div class="col">
+              <h4>前端</h4>
+              <ul>
+                <li>流程条，5 张 KPI：任务总数、已启用、今日执行、今日异常、今日成功率。</li>
+                <li>筛选：全部 / 运行中 / 异常 / 已停用、搜索、流水线下拉。</li>
+                <li>自动刷新：有运行中任务 10 秒一次，否则 30 秒；页面隐藏时暂停。</li>
+                <li>表格列照参考；行操作：立即执行、全量回填（二次确认）、执行记录、编辑、删除。</li>
+                <li>右侧栏：状态环图、近 7 日柱图、执行动态。</li>
+                <li>新建任务 5 步：基本信息 → 选流水线 → 入库方式 → 调度 → 确认（附「预期效果」）。</li>
+                <li>执行记录：单任务抽屉（筛选、展开审计、<code>run_id</code> 深链）、全局历史弹窗。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="accept"><b>验收</b>任务按 cron 或间隔自动执行，产出成品数据集新版本；审核通过后灌入本体。整条生产线跑通。</div>
+        </article>
+
+        <article class="phase">
+          <header><span class="pid">D5</span><h3>数据管家</h3><span class="pill fe">前端</span><span class="pill pending">已完成 · 待验收</span></header>
+          <div class="body">
+            <div class="col">
+              <ul>
+                <li>对话时间线、输入框、右侧待发布流水线面板、工作区弹窗、浏览器协作面板，照参考布局。</li>
+                <li>不接后端：发送、会话记录、会话文件、实时浏览器这些需要后端的操作置灰，顶部提示「数据管家对话服务尚未接入」；n8n 状态照参考按 <code>steward/status</code> 显示。</li>
+                <li>右侧可编排流水线读现有 <code>GET /pipelines</code>（n8n、未发布、未启用），编辑向导与「在 n8n 中打开」可用；参考的工作流摘要小图没有数据来源，暂不显示。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section id="prepare">
+        <h2>需要你准备</h2>
+        <div class="framed scroll">
+          <table class="grid">
+            <thead><tr><th>项</th><th>配置</th><th>从哪期开始要</th><th>状态</th></tr></thead>
+            <tbody>
+              <tr><td class="n">NATS 服务</td><td><code>AGENTOS_NATS_URL=nats://127.0.0.1:4222</code></td><td>D1</td><td><span class="pill ok">已就绪</span> 本机 docker，JetStream 已开</td></tr>
+              <tr><td class="n">MinIO 服务</td><td><code>AGENTOS_MINIO_*</code> 五项，密钥由你填进 <code>.env</code></td><td>D1</td><td><span class="pill ok">已就绪</span> 用独立的 <code>minio</code>（9000），密钥已写进 <code>.env</code></td></tr>
+              <tr><td class="n">n8n 服务</td><td><code>AGENTOS_N8N_BASE_URL</code>、<code>AGENTOS_N8N_API_KEY</code></td><td>D3</td><td><span class="pill skip">先空着</span> n8n 选项置灰</td></tr>
+              <tr><td class="n">沙箱驱动</td><td>开发时 <code>AGENTOS_SANDBOX_DRIVER=host</code>、<code>AGENTOS_SANDBOX_HOST_ROOT</code></td><td>D3</td><td>已有配置项</td></tr>
+              <tr><td class="n">数据库迁移</td><td>每期有新迁移时执行 <code>uv run alembic upgrade head</code></td><td>D1</td><td>—</td></tr>
+              <tr><td class="n">执行进程</td><td><code>uv run python main.py pipeline-executor</code>，并发 <code>AGENTOS_PIPELINE_EXECUTOR_CONCURRENCY</code>（缺省 2）</td><td>D4</td><td>与 API 进程分开启动</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="prose" style="margin-top:14px"><p>NATS、MinIO 和 n8n 我都不会在本机安装或启动，也不会去读容器里的密钥。</p></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+// 目录高亮当前章节
+const tocLinks = [...document.querySelectorAll('.toc a')];
+const sections = tocLinks.map((a) => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+if ('IntersectionObserver' in window) {
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      tocLinks.forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + en.target.id));
+    });
+  }, { rootMargin: '-10% 0px -80% 0px' });
+  sections.forEach((s) => io.observe(s));
+}
+</script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { CliTag } from '@/interfaces'
+import type { SseInteraction } from '@/interfaces/console/model'
 import McpSourceBadge from '../mcp-source-badge/index.vue'
 
 defineOptions({ name: 'ToolCallCard' })
@@ -10,12 +11,28 @@ const props = defineProps<{
   fn: string
   body: string
   done: boolean
+  interactionKind?: SseInteraction['kind']
   /** 来自 MCP server 时为 server_key。 */
   mcp?: string
 }>()
 
 const failed = computed(() => props.tag === 'ERROR')
-const running = computed(() => !props.done && !failed.value)
+const running = computed(() => !props.done && !props.interactionKind && !failed.value)
+const waitingLabel = computed(() => {
+  switch (props.interactionKind) {
+    case 'user_question': return '等待你的回答'
+    case 'tool_approval': return '等待授权'
+    case 'enter_plan_mode':
+    case 'exit_plan_mode': return '等待确认'
+    default: return ''
+  }
+})
+const isQuestionTool = computed(() => /^AskUserQuestion\(/i.test(props.fn))
+const displayName = computed(() => {
+  if (!isQuestionTool.value) return props.fn
+  if (failed.value) return '澄清问题未完成'
+  return running.value ? '整理澄清问题' : '澄清问题已准备好'
+})
 
 const TAG_ICON: Record<CliTag, string> = {
   START: 'i-lucide-play',
@@ -33,14 +50,14 @@ const icon = computed(() => TAG_ICON[props.tag] ?? 'i-lucide-wrench')
 const suffix = computed(() =>
   [
     props.mcp ? `MCP · ${props.mcp}` : '',
-    failed.value ? '失败' : props.done ? '' : '运行中',
+    failed.value ? '失败' : waitingLabel.value || (props.done ? '' : '运行中'),
   ].filter(Boolean).join(' · ') || undefined,
 )
 </script>
 
 <template>
   <UChatTool
-    :text="fn"
+    :text="displayName"
     :suffix="suffix"
     :icon="icon"
     :streaming="running"

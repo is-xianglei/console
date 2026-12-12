@@ -1,0 +1,179 @@
+/* 迁移任务：头部、底栏固定，中间任务表滚动；高度随内容，最高 82vh。 */
+.dialog {
+  width: min(96vw, 880px);
+  max-width: none;
+  max-height: min(82vh, calc(100dvh - 2rem));
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.headIcon {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+}
+
+.headIcon :global(svg) {
+  width: 17px;
+  height: 17px;
+}
+
+.title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.close {
+  margin-left: auto;
+}
+
+.message {
+  flex: none;
+  width: auto;
+  margin: 12px 20px 0;
+}
+
+.body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 16px 20px;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 40px 0;
+  color: var(--text-dim);
+  font-size: var(--fs-base);
+}
+
+.empty {
+  min-height: 192px;
+  border: 1px dashed var(--border-visible);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.table {
+  min-width: 680px;
+}
+
+.table :global([data-slot='thead']) {
+  background: var(--bg-surface);
+}
+
+.table :global([data-slot='th']) {
+  padding: 10px 16px;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.table :global([data-slot='td']) {
+  padding: 12px 16px;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  vertical-align: top;
+}
+
+.colTarget { max-width: 260px; text-align: left; }
+.colSource { max-width: 180px; text-align: left; }
+.colCenter { text-align: center; }
+.colRows { width: 96px; text-align: center; }
+.colTime { width: 150px; text-align: center; white-space: nowrap; }
+
+.targetLine {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.target {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goRaw {
+  flex: none;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.failure {
+  max-width: 280px;
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: var(--status-error);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source {
+  display: block;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusIcon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.phase {
+  margin: 4px 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.number {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  padding: 10px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+}

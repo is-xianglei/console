@@ -384,3 +384,56 @@
     max-height: 60%;
   }
 }
+
+/* 基数原样显示，按参考用主色小标签 */
+.pill {
+  display: inline-flex;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 35%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+}
+
+.pillThink {
+  border-color: color-mix(in srgb, var(--status-think) 35%, transparent);
+  background: color-mix(in srgb, var(--status-think) 12%, transparent);
+  color: var(--status-think);
+}
+
+/* 哨兵处置动作：一行动作名 + 审批标注，参数绑定另起一行；不可用的整行警告底 */
+.actionItem {
+  padding: 8px 4px;
+}
+
+.actionUnavailable {
+  margin: 2px 0;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--status-warning) 35%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+}
+
+.actionHead {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
+.actionNote {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.actionUnavailable .actionNote {
+  color: var(--status-warning);
+}

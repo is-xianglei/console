@@ -5,7 +5,23 @@ import dagre from '@dagrejs/dagre'
 import type { XY } from './edges'
 
 export type LayoutAlgorithm = 'dagre' | 'grid' | 'circular' | 'force'
-export type LayoutDirection = 'TB' | 'LR'
+/** 分层方向，照参考 LAYOUT_DIRECTIONS：从上到下 / 从下到上 / 从左到右 / 从右到左。 */
+export type LayoutDirection = 'TB' | 'BT' | 'LR' | 'RL'
+
+/** 布局算法，照参考 LAYOUT_ALGORITHMS 的名称（说明文字按「少副文字」不搬）。 */
+export const LAYOUT_ALGORITHMS: Array<{ id: LayoutAlgorithm; name: string }> = [
+  { id: 'dagre', name: '层次布局' },
+  { id: 'grid', name: '网格布局' },
+  { id: 'circular', name: '圆形布局' },
+  { id: 'force', name: '力导向布局' },
+]
+
+export const LAYOUT_DIRECTIONS: Array<{ id: LayoutDirection; name: string }> = [
+  { id: 'TB', name: '从上到下' },
+  { id: 'BT', name: '从下到上' },
+  { id: 'LR', name: '从左到右' },
+  { id: 'RL', name: '从右到左' },
+]
 
 export interface LayoutNode {
   id: string

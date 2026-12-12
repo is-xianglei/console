@@ -1,3 +1,9 @@
+/* 间距和内边距随视口伸缩（照参考 runtime-summary 的 vh 夹取），总览在常见屏幕上一屏放下 */
+.body {
+  gap: clamp(8px, 1.4vh, var(--space-md));
+  padding: clamp(10px, 1.8vh, 20px) var(--space-lg);
+}
+
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -27,24 +33,20 @@
 
 .failed {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-sm);
-  min-height: 240px;
+  min-height: clamp(140px, 22vh, 240px);
   color: var(--text-muted);
   font-size: var(--fs-sm);
-}
-
-.pending {
-  opacity: 0.5;
 }
 
 .highlights {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-md);
-  transition: opacity var(--dur-fast) var(--ease-out);
 }
 
 /* 合计块：图标 · 合计 · 两项拆分，三段横排 */
@@ -158,15 +160,6 @@
   padding: var(--space-sm) var(--space-md) var(--space-xs);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  transition: opacity var(--dur-fast) var(--ease-out);
-}
-
-.trendHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-xs) var(--space-md);
 }
 
 .trendTitle {
@@ -175,36 +168,16 @@
   font-weight: 600;
 }
 
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs) var(--space-md);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.legend li {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-}
-
-.legend i {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-}
-
+/* 趋势图随卡片拉高：外层按剩余高度伸展，图表绝对定位铺满，不把画布高度反推给卡片；下限随视口在 88–212px 之间（同参考） */
 .chartWrap {
   position: relative;
+  min-height: clamp(88px, 13vh, 212px);
+  flex: 1;
 }
 
-.chartSkeleton {
-  height: 260px;
-  border-radius: var(--radius-md);
+.chartFill {
+  position: absolute;
+  inset: 0;
 }
 
 .emptyNote {
@@ -225,21 +198,42 @@
   white-space: nowrap;
 }
 
+.emptyNote small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
 .emptyNote :global(svg),
 .emptyNote :global([class*='i-']) {
   color: var(--status-info);
+}
+
+/* 矮屏：合计块和趋势区再收一档（照参考 max-height: 760px 档） */
+@media (max-height: 760px) {
+  .highlight {
+    padding: 6px 10px;
+    grid-template-columns: 30px minmax(64px, 0.8fr) minmax(104px, 1fr);
+  }
+
+  .highlightIcon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .trend {
+    gap: 4px;
+  }
+
+  .chartWrap {
+    min-height: 70px;
+  }
 }
 
 /* 外层（总览的 .runtime）是尺寸容器：按卡片宽度换成单列 */
 @container (max-width: 600px) {
   .highlights {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .highlights,
-  .trend {
-    transition: none;
   }
 }

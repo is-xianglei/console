@@ -26,7 +26,6 @@ export interface NetworkCanvasHighlight {
   changeNodeId?: string
   directImpactIds?: Set<string>
   indirectImpactIds?: Set<string>
-  impactEdgeIds?: Set<string>
 }
 
 export function hasActiveAnalysis(highlight?: NetworkCanvasHighlight): boolean {
@@ -100,7 +99,7 @@ export interface BuildNetworkGraphOptionInput {
   edges: NetworkGraphEdge[]
   sections: Pick<NetworkOntologySection, 'id' | 'name'>[]
   /** 本体 → 分类色；不在映射里的本体用 theme.muted（其他）。 */
-  colors: Map<string, string>
+  colors: Map<number, string>
   highlight?: NetworkCanvasHighlight
   selectedNodeId?: string
   /** 视口像素坐标，layout:'none' 直读。 */
@@ -155,7 +154,7 @@ export function buildNetworkGraphOption(input: BuildNetworkGraphOptionInput): EC
   const insets = input.viewInsets ?? { top: 10, right: 10, bottom: 10, left: 10 }
   const analysisActive = hasActiveAnalysis(highlight)
   const accent = analysisColors(theme)
-  const colorOf = (ontologyId: string | undefined) => (ontologyId && colors.get(ontologyId)) || theme.muted
+  const colorOf = (ontologyId: number | undefined) => (ontologyId && colors.get(ontologyId)) || theme.muted
 
   const degrees = degreeMap(edges)
   const maxDegree = maxDegreeOf(edges)
@@ -193,10 +192,10 @@ export function buildNetworkGraphOption(input: BuildNetworkGraphOptionInput): EC
       name: node.id,
       x: position?.x,
       y: position?.y,
-      category: categoryIndex.get(node.ontologyId) ?? 0,
+      category: categoryIndex.get(node.ontology_id) ?? 0,
       symbolSize: nodeSize(node, degrees.get(node.id) || 0, maxDegree),
       itemStyle: {
-        color: colorOf(node.ontologyId),
+        color: colorOf(node.ontology_id),
         borderColor: border.borderColor,
         borderWidth: border.borderWidth,
         borderType: ('borderType' in border && border.borderType) || 'solid',
@@ -217,32 +216,33 @@ export function buildNetworkGraphOption(input: BuildNetworkGraphOptionInput): EC
       },
       // 标签被防重叠隐藏的节点，悬停时仍要能看到名称。
       emphasis: { label: { show: true } },
-      // tooltip 用的自定义负载。
+      // tooltip 用的自定义负载（同参考：类型一栏写「对象类型 / 实例 / 属性」）。
       nodeLabel: node.label,
-      nodeKindName: isType ? KIND_NAMES.object_type : node.kind === 'property' ? KIND_NAMES.property : node.objectTypeLabel || KIND_NAMES.instance,
-      nodeOntologyName: node.ontologyName,
+      nodeKindName: KIND_NAMES[node.kind],
+      nodeOntologyName: node.ontology_name,
     }
   })
 
-  const ontologyOfNode = new Map(nodes.map((node) => [node.id, node.ontologyId]))
+  const ontologyOfNode = new Map(nodes.map((node) => [node.id, node.ontology_id]))
   const linkData = edges.map((edge) => {
     const style = baseEdgeStyle(edge.kind)
     let width = style.width
     let opacity = style.opacity
     let color: string
-    if (edge.kind === 'relation' || edge.kind === 'schema_relation') color = colorOf(ontologyOfNode.get(edge.source) ?? edge.ontologyId)
+    if (edge.kind === 'relation' || edge.kind === 'schema_relation') color = colorOf(ontologyOfNode.get(edge.source) ?? edge.ontology_id)
     else if (edge.kind === 'bridge') color = theme.color(VIOLET_SLOT)
     else color = theme.axis
 
+    // 同参考：分析态下路径边蓝色，其余实例关系边一律橙色（路径模式也一样），桥接边不压暗。
     if (highlight?.pathEdgeIds?.has(edge.id)) {
       width = 3.2
       opacity = 1
       color = accent.path
-    } else if (highlight?.impactEdgeIds?.has(edge.id)) {
+    } else if (analysisActive && edge.kind === 'relation') {
       width = 2.6
       opacity = 0.95
       color = accent.direct
-    } else if (analysisActive) {
+    } else if (analysisActive && edge.kind !== 'bridge') {
       opacity = 0.06
     }
 
@@ -265,7 +265,8 @@ export function buildNetworkGraphOption(input: BuildNetworkGraphOptionInput): EC
       },
       emphasis: {
         lineStyle: { width: width + 0.9, opacity: 1 },
-        label: { show: edge.kind === 'relation' || edge.kind === 'schema_relation' || edge.kind === 'bridge' },
+        // 同参考：悬停只给实例关系和桥接边显示标签，结构边的关系名看 tooltip。
+        label: { show: edge.kind === 'relation' || edge.kind === 'bridge' },
       },
       edgeLabel: edge.label,
     }

@@ -2,59 +2,118 @@
   width: calc(100vw - 2rem);
   max-width: 1040px;
   height: min(78vh, 820px);
+  min-height: min(520px, calc(100vh - 2rem));
+  overflow: hidden;
 }
 
-.header {
-  gap: var(--space-sm);
-}
-
-.wrapper {
-  min-width: 0;
+/* 左目录 + 右正文；目录栏一直保留（照参考），两侧头部同高对齐 */
+.shell {
+  display: flex;
+  min-height: 0;
   flex: 1;
 }
 
-.close {
-  position: static;
+.aside {
+  display: flex;
+  width: 240px;
+  flex-shrink: 0;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--bg-surface);
 }
 
-.body {
+.asideHead {
+  display: flex;
+  height: 56px;
+  gap: var(--space-sm);
+  flex-shrink: 0;
+  align-items: center;
+  padding: 0 var(--space-md);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.asideCount {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.toc {
   display: flex;
   min-height: 0;
-  padding: 0;
-  overflow: hidden;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-sm);
+  overflow-y: auto;
 }
 
-.titleText {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.tocHint {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
 }
 
-/* DialogTitle 默认是块级，标题文字和版本徽章排在一行 */
-.header h2 {
+.main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.mainHead {
+  display: flex;
+  height: 56px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: 0 var(--space-sm) 0 var(--space-lg);
+  border-bottom: 1px solid var(--border);
+}
+
+.titleRow {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: var(--space-sm);
 }
 
-.layout {
-  display: flex;
+.titleText {
   min-width: 0;
-  min-height: 0;
-  flex: 1;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.toc {
-  display: flex;
-  width: 240px;
+.versionBadge {
   flex-shrink: 0;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--space-sm);
-  overflow-y: auto;
-  border-right: 1px solid var(--border);
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
   background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.headActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-xs);
 }
 
 .tocItem {
@@ -87,6 +146,7 @@
 
 .doc {
   min-width: 0;
+  min-height: 0;
   flex: 1;
   overflow-y: auto;
   padding: var(--space-md) var(--space-lg) var(--space-lg);
@@ -99,6 +159,60 @@
 
 .section + .section {
   margin-top: 12px;
+}
+
+/* 正文图片：包成按钮，点开放大查看；悬停或聚焦时角上显示「查看大图」 */
+.doc :global(.doc-image) {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  margin: var(--space-sm) 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  cursor: zoom-in;
+}
+
+.doc :global(.doc-image:focus-visible) {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+.doc :global(.doc-image img) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 360px;
+  object-fit: contain;
+}
+
+.doc :global(.doc-image-hint) {
+  position: absolute;
+  top: var(--space-sm);
+  right: var(--space-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px var(--space-sm);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-deep) 85%, transparent);
+  color: var(--text-primary);
+  font-size: var(--fs-xs);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.doc :global(.doc-image-hint .icon) {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.doc :global(.doc-image:hover .doc-image-hint),
+.doc :global(.doc-image:focus-visible .doc-image-hint) {
+  opacity: 1;
 }
 
 .state {
@@ -124,7 +238,7 @@
 }
 
 @media (max-width: 760px) {
-  .toc {
+  .aside {
     display: none;
   }
 

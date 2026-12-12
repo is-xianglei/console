@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { LinkCardinality } from '@/interfaces/ontology/model'
-import { sanitizeIdentifier, suggestLinkNames } from '../../model'
+import { suggestLinkNames } from '../../model'
 import type { GraphWorkspaceStore } from '../../store'
 import { CARDINALITY_LABEL } from '../../types'
 
@@ -23,10 +23,9 @@ const cardinality = ref<LinkCardinality>('one-to-many')
 const sourceRole = ref('')
 const targetRole = ref('')
 
+/** 目标列出全部对象，可以连回自己（照参考：拖线和关系面板都允许自环）。 */
 const objectItems = computed(() =>
-  props.workspace.structure.value.objectTypes
-    .filter((item) => item.id !== props.sourceId)
-    .map((item) => ({ label: item.displayName || item.name, value: item.id })),
+  props.workspace.structure.value.objectTypes.map((item) => ({ label: item.display_name || item.name, value: item.id })),
 )
 
 const sourceLabel = computed(() => props.workspace.labelOf(props.sourceId))
@@ -45,10 +44,11 @@ function suggest(from: string, to: string) {
 watch(target, (value) => suggest(props.sourceId, value))
 if (props.targetId) suggest(props.sourceId, props.targetId)
 
+/** 重名只提示、不拦截（照参考 ConnectLinkDialog；后端也不校验关系名唯一，校验徽标会报出来）。 */
 const duplicated = computed(() =>
   name.value.trim() !== '' && props.workspace.structure.value.linkTypes.some((item) => item.name === name.value.trim()),
 )
-const canCreate = computed(() => Boolean(target.value) && name.value.trim() !== '' && displayName.value.trim() !== '' && !duplicated.value)
+const canCreate = computed(() => Boolean(target.value) && name.value.trim() !== '' && displayName.value.trim() !== '')
 
 function create() {
   if (!canCreate.value) return
@@ -65,20 +65,21 @@ function create() {
   emit('close')
 }
 
+/** 基数按钮文案照参考 ConnectLinkDialog（1 : N）。 */
 const cardinalityOptions = (Object.keys(CARDINALITY_LABEL) as LinkCardinality[]).map((value) => ({
-  label: CARDINALITY_LABEL[value],
+  label: CARDINALITY_LABEL[value].replace(':', ' : '),
   value,
 }))
 </script>
 
 <template>
-  <UModal v-model:open="open" title="新建关系" @update:open="(value) => { if (!value) emit('close') }">
+  <UModal v-model:open="open" title="创建关系" @update:open="(value) => { if (!value) emit('close') }">
     <template #body>
       <div style="display: flex; flex-direction: column; gap: var(--space-md)">
-        <div style="display: flex; align-items: center; gap: var(--space-sm); font-size: var(--fs-sm)">
-          <span style="color: var(--text-secondary)">{{ sourceLabel }}</span>
-          <i class="icon icon-arrow-right" style="color: var(--text-dim)" />
-          <span style="color: var(--text-secondary)">{{ target ? store.labelOf(target) : '选择目标对象' }}</span>
+        <div style="display: flex; align-items: center; justify-content: center; gap: var(--space-sm)">
+          <UBadge :label="sourceLabel" color="info" variant="subtle" size="lg" />
+          <span style="color: var(--text-dim)">→</span>
+          <UBadge :label="target ? store.labelOf(target) : '选择目标对象'" :color="target ? 'info' : 'neutral'" variant="subtle" size="lg" />
         </div>
 
         <label v-if="!targetId" style="display: flex; flex-direction: column; gap: 4px">
@@ -87,13 +88,13 @@ const cardinalityOptions = (Object.keys(CARDINALITY_LABEL) as LinkCardinality[])
         </label>
 
         <label style="display: flex; flex-direction: column; gap: 4px">
-          <span style="color: var(--text-muted); font-size: var(--fs-xs)">名称</span>
-          <UInput :model-value="name" placeholder="link_type_name" style="font-family: var(--font-code)" @update:model-value="(value) => (name = sanitizeIdentifier(String(value)))" />
-          <span v-if="duplicated" style="color: var(--status-warning); font-size: var(--fs-xs)">已有同名关系</span>
+          <span style="color: var(--text-muted); font-size: var(--fs-xs)">名称（英文标识）</span>
+          <UInput v-model="name" placeholder="link_type_name" style="font-family: var(--font-code)" />
+          <span v-if="duplicated" style="color: var(--status-warning); font-size: var(--fs-xs)">已存在同名关系类型，建议换个名称</span>
         </label>
 
         <label style="display: flex; flex-direction: column; gap: 4px">
-          <span style="color: var(--text-muted); font-size: var(--fs-xs)">显示名</span>
+          <span style="color: var(--text-muted); font-size: var(--fs-xs)">显示名称</span>
           <UInput v-model="displayName" placeholder="关系显示名称" />
         </label>
 

@@ -1,54 +1,53 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { MappingDataset } from '../../mapping-model'
+import { DATASET_SOURCE_LABEL, type MappingDataset } from '../../mapping-model'
 import { typeLabel } from '../../mapping-types'
 
 defineOptions({ name: 'MappingAssetPanel' })
 
 const props = defineProps<{
   datasets: MappingDataset[]
-  /** 已在画布上的数据集 id。 */
+  /** 已在画布上的节点 id（dataset:<数据集 ID>）。 */
   onCanvas: ReadonlySet<string>
-  autoApply: ReadonlySet<string>
+  autoApply: ReadonlySet<number>
   editable: boolean
-  previewId: string | null
+  previewId: number | null
 }>()
 
 const emit = defineEmits<{
-  add: [datasetId: string]
-  preview: [datasetId: string]
-  autoApply: [datasetId: string, enabled: boolean]
+  add: [datasetId: number]
+  preview: [datasetId: number]
+  autoApply: [datasetId: number, enabled: boolean]
 }>()
 
 const search = defineModel<string>('search', { default: '' })
 
-const expanded = ref(new Set<string>())
+const expanded = ref(new Set<number>())
 
+/** 同参考：只按数据集名过滤。 */
 const filtered = computed(() => {
   const keyword = search.value.trim().toLowerCase()
   if (!keyword) return props.datasets
-  return props.datasets.filter((dataset) =>
-    dataset.name.toLowerCase().includes(keyword)
-    || dataset.columns.some((column) => column.name.toLowerCase().includes(keyword) || column.display_name.toLowerCase().includes(keyword)))
+  return props.datasets.filter((dataset) => dataset.name.toLowerCase().includes(keyword))
 })
 
-const STATUS = {
-  approved: { text: '已审核通过', icon: 'icon-circle-check', tone: 'success' },
-  pending_review: { text: '最新版本待审核', icon: 'icon-clock', tone: 'warning' },
-  rejected: { text: '最新版本已驳回', icon: 'icon-circle-x', tone: 'error' },
-  manual: { text: '人工数据集，无需审核', icon: 'icon-pencil-line', tone: 'muted' },
-} as const
-
-function statusOf(dataset: MappingDataset) {
-  return STATUS[dataset.reviewStatus ?? 'manual']
+/** 同参考：「成品/人工数据集 · N 行 · N 字段」。 */
+function assetMeta(dataset: MappingDataset): string {
+  return `${DATASET_SOURCE_LABEL[dataset.source]} · ${dataset.rows ?? 0} 行 · ${dataset.columns.length} 字段`
 }
 
+/** 同参考：左栏底部按来源计数（不随搜索变化）。 */
+const sourceCounts = computed(() => ({
+  curated: props.datasets.filter((item) => item.source === 'curated').length,
+  manual: props.datasets.filter((item) => item.source === 'manual').length,
+}))
+
 /** 画布节点 id 带 dataset: 前缀，面板里按数据集 id 查找。 */
-function isOnCanvas(datasetId: string): boolean {
+function isOnCanvas(datasetId: number): boolean {
   return props.onCanvas.has(`dataset:${datasetId}`)
 }
 
-function toggle(datasetId: string) {
+function toggle(datasetId: number) {
   const next = new Set(expanded.value)
   if (next.has(datasetId)) next.delete(datasetId)
   else next.add(datasetId)
@@ -63,7 +62,7 @@ function columnLabel(column: MappingDataset['columns'][number]): string {
 <template>
   <aside :class="$style.panel" aria-labelledby="mapping-asset-title">
     <header :class="$style.head">
-      <h2 id="mapping-asset-title" :class="$style.title">数据资产</h2>
+      <h2 id="mapping-asset-title" :class="$style.title">数据资产湖</h2>
       <span :class="$style.count">{{ datasets.length }}</span>
     </header>
     <div :class="$style.search">
@@ -83,13 +82,13 @@ function columnLabel(column: MappingDataset['columns'][number]): string {
             :aria-expanded="expanded.has(dataset.id)"
             @click="toggle(dataset.id)"
           />
-          <button type="button" :class="$style.name" :title="dataset.name" @click="toggle(dataset.id)">{{ dataset.name }}</button>
-          <UTooltip :text="statusOf(dataset).text">
-            <span :class="[$style.status, $style[statusOf(dataset).tone]]">
-              <i :class="['icon', statusOf(dataset).icon]" aria-hidden="true"></i>
-              <span class="sr-only">{{ statusOf(dataset).text }}</span>
-            </span>
-          </UTooltip>
+          <span :class="[$style.sourceIcon, $style[dataset.source]]" aria-hidden="true">
+            <i :class="['icon', 'icon-table-2']"></i>
+          </span>
+          <button type="button" :class="$style.name" :title="dataset.name" @click="toggle(dataset.id)">
+            <span :class="$style.nameText">{{ dataset.name }}</span>
+            <span :class="$style.meta">{{ assetMeta(dataset) }}</span>
+          </button>
           <UTooltip :text="previewId === dataset.id ? '收起预览' : '预览数据'">
             <UButton
               icon="i-lucide-eye"
@@ -102,17 +101,20 @@ function columnLabel(column: MappingDataset['columns'][number]): string {
               @click="emit('preview', dataset.id)"
             />
           </UTooltip>
-          <UTooltip :text="isOnCanvas(dataset.id) ? '已在画布上' : '加到画布'" :disabled="!editable">
-            <UButton
-              :icon="isOnCanvas(dataset.id) ? 'i-lucide-check' : 'i-lucide-plus'"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              square
-              :disabled="!editable || isOnCanvas(dataset.id)"
-              :aria-label="isOnCanvas(dataset.id) ? `「${dataset.name}」已在画布上` : `把「${dataset.name}」加到画布`"
-              @click="emit('add', dataset.id)"
-            />
+          <!-- 同参考：只读时加号悬停提示；按钮禁用时收不到悬停，由外层 span 接住 -->
+          <UTooltip text="只读快照不可添加节点" :disabled="editable">
+            <span :class="$style.addWrap">
+              <UButton
+                :icon="isOnCanvas(dataset.id) ? 'i-lucide-check' : 'i-lucide-plus'"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                square
+                :disabled="!editable || isOnCanvas(dataset.id)"
+                :aria-label="isOnCanvas(dataset.id) ? `「${dataset.name}」已在画布上` : `把「${dataset.name}」加到画布`"
+                @click="emit('add', dataset.id)"
+              />
+            </span>
           </UTooltip>
         </div>
 
@@ -138,6 +140,11 @@ function columnLabel(column: MappingDataset['columns'][number]): string {
       </li>
     </ul>
     <p v-else :class="$style.empty">{{ search ? '没有匹配的数据集' : '没有可用的数据集' }}</p>
+
+    <footer :class="$style.foot">
+      <span><i :class="['icon', 'icon-database']" aria-hidden="true"></i>成品 {{ sourceCounts.curated }}</span>
+      <span><i :class="['icon', 'icon-table-2']" aria-hidden="true"></i>人工 {{ sourceCounts.manual }}</span>
+    </footer>
   </aside>
 </template>
 

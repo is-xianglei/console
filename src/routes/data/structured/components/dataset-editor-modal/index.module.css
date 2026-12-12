@@ -1,0 +1,354 @@
+/* 维护数据：头部、主键声明条、提示条固定，中间表格区横纵双向滚动，底栏固定。 */
+.dialog {
+  width: min(96vw, 1440px);
+  max-width: none;
+  height: 78vh;
+  min-height: min(520px, calc(100dvh - 2rem));
+  max-height: min(760px, calc(100dvh - 2rem));
+}
+
+.confirm {
+  width: min(92vw, 26rem);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.headIcon {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+}
+
+.headIcon :global(svg) {
+  width: 15px;
+  height: 15px;
+}
+
+.headMain {
+  display: flex;
+  min-width: 0;
+  min-height: 32px;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.title {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.version {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.headActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+/* ===== 主键声明条 ===== */
+
+.pkPanel {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 10px 20px;
+  border-bottom: 1px solid color-mix(in srgb, var(--status-warning) 35%, transparent);
+  background: color-mix(in srgb, var(--status-warning) 8%, transparent);
+}
+
+.pkHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 var(--space-sm) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.pkHintIcon {
+  width: 12px;
+  height: 12px;
+  color: var(--status-warning);
+}
+
+.pkOption {
+  gap: 4px;
+}
+
+.pkOption[data-selected] {
+  border-color: color-mix(in srgb, var(--status-warning) 45%, transparent);
+  color: var(--status-warning);
+}
+
+.message {
+  flex: none;
+  width: auto;
+  margin: 12px 20px 0;
+}
+
+/* ===== 表格区 ===== */
+
+.gridArea {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  padding: 12px 20px;
+}
+
+.state {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.gridScroll {
+  height: 100%;
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+
+/* separate 边框模型：吸顶、吸左、吸右的格子横滚时边框跟着格子走 */
+.grid {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-sm);
+}
+
+.grid th {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 500;
+  text-align: left;
+}
+
+.colHead {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.grid td {
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+}
+
+.indexCol {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  width: 44px;
+  padding: 6px 8px;
+  border-right: 1px solid var(--border);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.grid th.indexCol {
+  z-index: 3;
+  color: var(--text-dim);
+  font-weight: 400;
+  text-align: center;
+}
+
+.actionCol {
+  position: sticky;
+  z-index: 1;
+  right: 0;
+  width: 48px;
+  padding: 0 8px;
+  border-left: 1px solid var(--border);
+  text-align: center;
+}
+
+.grid th.actionCol {
+  z-index: 3;
+}
+
+.cell {
+  padding: 0;
+  vertical-align: top;
+}
+
+.cell input {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  outline: none;
+  transition: background var(--dur-fast);
+}
+
+.cell input:focus {
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+}
+
+.cell input:disabled {
+  cursor: not-allowed;
+}
+
+.cell input::placeholder {
+  color: var(--status-warning);
+}
+
+/* 主键列：灰底、不可改 */
+.cell[data-pk] input {
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* 改过的格子：警告色底、内描边、加粗 */
+.cell[data-changed] input {
+  background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+  box-shadow: inset 0 0 0 2px var(--status-warning);
+  color: var(--status-warning);
+  font-weight: 600;
+}
+
+/* 校验出错的格子：红底红描边，下面写错误 */
+.cell[data-invalid] input {
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+  box-shadow: inset 0 0 0 2px var(--status-error);
+  color: var(--status-error);
+}
+
+.cellError {
+  display: block;
+  padding: 0 12px 6px;
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+  color: var(--status-error);
+  font-size: var(--fs-xs);
+}
+
+.grid tbody tr:hover td {
+  background: var(--bg-surface);
+}
+
+/* 已删除的行：变淡、删除线 */
+.grid tr[data-deleted] td {
+  opacity: 0.4;
+}
+
+.grid tr[data-deleted] input {
+  text-decoration: line-through;
+}
+
+/* 新增行：成功色浅底，# 列写「新」 */
+.grid tr[data-insert] td {
+  border-bottom-color: color-mix(in srgb, var(--status-success) 30%, transparent);
+  background: color-mix(in srgb, var(--status-success) 8%, var(--bg-panel));
+}
+
+.grid tr[data-insert] .indexCol {
+  color: var(--status-success);
+  font-weight: 600;
+}
+
+/* ===== 底栏 ===== */
+
+.footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.pageSize {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pageSizeSelect {
+  width: 84px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pageText {
+  min-width: 200px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.dirty {
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--status-warning) 35%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+  color: var(--status-warning);
+  font-weight: 500;
+}
+
+.dirtyDetail {
+  margin-left: 4px;
+  font-weight: 400;
+}
+
+.footerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: auto;
+}

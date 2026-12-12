@@ -34,3 +34,15 @@ export function typeLabel(type?: string | null): string {
   const normalized = normalizeType(type)
   return TYPE_LABEL[normalized] ?? type ?? '文本'
 }
+
+/** 关系基数简写，和图谱编辑器的关系列表一致（1:1 / 1:N / N:1 / N:N）；不认识的原样显示。 */
+const CARDINALITY_LABEL: Record<string, string> = {
+  'one-to-one': '1:1',
+  'one-to-many': '1:N',
+  'many-to-one': 'N:1',
+  'many-to-many': 'N:N',
+}
+
+export function cardinalityLabel(cardinality?: string | null): string {
+  return (cardinality && CARDINALITY_LABEL[cardinality]) || cardinality || ''
+}

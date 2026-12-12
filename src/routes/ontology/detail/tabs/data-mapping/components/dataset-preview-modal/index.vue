@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue'
+import { computed, h, ref, useCssModule, watch } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
-import { ResourcePagination } from '@/components'
 import { ApiError } from '@/http'
 import * as datasetsApi from '@/http/ontology/datasets'
 import {
+  REVIEW_COLOR,
+  REVIEW_LABEL,
   formatCount,
+  isReviewIssue,
+  previewColumns,
   type MappingDataset,
 } from '../../mapping-model'
 
@@ -17,7 +20,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: [] }>()
 
+const styles = useCssModule()
+
 const PAGE_SIZES = [10, 20, 50]
+const pageSizeItems = PAGE_SIZES.map((size) => ({ label: String(size), value: size }))
 const page = ref(1)
 const pageSize = ref(20)
 const loading = ref(false)
@@ -27,11 +33,27 @@ const rows = ref<Record<string, unknown>[]>([])
 const totalRows = ref(props.dataset.rows ?? 0)
 
 const offset = computed(() => (page.value - 1) * pageSize.value)
+const totalPages = computed(() => Math.max(1, Math.ceil(totalRows.value / pageSize.value)))
+const rangeText = computed(() => {
+  const total = formatCount(totalRows.value)
+  if (!rows.value.length) return `0 / ${total} 行`
+  const end = Math.min(offset.value + rows.value.length, totalRows.value)
+  return `${offset.value + 1}–${end} / ${total} 行`
+})
 
-/** 数据集内可能同时有中文显示名与列名，表头取显示名，悬浮给出列名。 */
-function columnLabel(name: string): string {
+function onPageSize(value: number) {
+  pageSize.value = value
+  page.value = 1
+}
+
+/** 表头第一行取显示名，和列名不同时第二行写原列名。 */
+function columnHeader(name: string) {
   const column = props.dataset.columns.find((item) => item.name === name)
-  return column?.displayName || name
+  const label = column?.displayName || name
+  return h('span', { class: styles.colHead, title: name }, [
+    h('span', label),
+    label !== name ? h('small', { class: ['mono', styles.colName] }, name) : null,
+  ])
 }
 
 function displayValue(value: unknown): string {
@@ -60,7 +82,7 @@ async function load() {
   try {
     const result = await datasetsApi.previewDataset(props.dataset.id, { limit: pageSize.value, offset: offset.value })
     if (current !== token) return
-    columns.value = result.columns
+    columns.value = previewColumns(result.columns, props.dataset)
     rows.value = result.rows
     totalRows.value = result.total_rows
   } catch (caught) {
@@ -83,12 +105,15 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => [
     meta: { class: { th: 'w-12', td: 'w-12' } },
     cell: ({ row }) => h('span', { class: 'mono' }, String(offset.value + row.index + 1)),
   },
-  ...columns.value.map((name) => ({
+  ...columns.value.map((name): TableColumn<Record<string, unknown>> => ({
     id: `col-${name}`,
-    header: columnLabel(name),
+    header: () => columnHeader(name),
     enableSorting: false,
-    accessorFn: (row: Record<string, unknown>) => displayValue(row[name]),
-    meta: { class: { td: 'whitespace-nowrap' } },
+    cell: ({ row }) => {
+      const value = displayValue(row.original[name])
+      return h('span', { title: value }, value)
+    },
+    meta: { class: { th: 'max-w-[280px]', td: 'max-w-[280px] truncate' } },
   })),
 ])
 </script>
@@ -97,10 +122,27 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => [
   <UModal
     :open="true"
     :title="dataset.name"
-    :description="`${dataset.sourceLabel} · ${formatCount(totalRows)} 行`"
-    :ui="{ content: 'w-[calc(100vw-2rem)] max-w-[56rem]', body: 'max-h-[64vh] overflow-auto' }"
+    :description="`${dataset.sourceLabel} · 分页数据预览`"
+    :ui="{ content: 'w-[calc(100vw-2rem)] max-w-[56rem]', wrapper: $style.wrapper, body: 'max-h-[64vh] overflow-auto' }"
     @update:open="(open: boolean) => { if (!open) emit('close') }"
   >
+    <template #title>
+      <span :class="$style.headIcon" :data-source="dataset.source" aria-hidden="true">
+        <UIcon name="i-lucide-table-2" />
+      </span>
+      <span :class="$style.title">
+        <span :class="$style.titleText">{{ dataset.name }}</span>
+        <UBadge :label="`${formatCount(totalRows)} 行`" color="neutral" variant="soft" size="xs" />
+        <UBadge
+          v-if="isReviewIssue(dataset.review)"
+          :label="REVIEW_LABEL[dataset.review]"
+          :color="REVIEW_COLOR[dataset.review]"
+          variant="soft"
+          size="xs"
+        />
+      </span>
+    </template>
+
     <template #body>
       <div v-if="loading" :class="$style.skeletons" aria-busy="true">
         <USkeleton v-for="n in 6" :key="n" :class="$style.skeletonRow" />
@@ -116,7 +158,7 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => [
         :actions="[{ label: '重新加载', color: 'neutral', variant: 'outline', onClick: load }]"
       />
 
-      <p v-else-if="!rows.length" :class="$style.none">当前数据集暂无可预览数据</p>
+      <p v-else-if="!columns.length || !rows.length" :class="$style.none">当前数据集暂无可预览数据</p>
 
       <UTable
         v-else
@@ -128,15 +170,41 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => [
     </template>
 
     <template #footer>
-      <ResourcePagination
-        :shown="rows.length"
-        :total="totalRows"
-        :page="page"
-        :items-per-page="pageSize"
-        :page-sizes="PAGE_SIZES"
-        @update:page="(value: number) => { page = value }"
-        @update:items-per-page="(value: number) => { pageSize = value }"
-      />
+      <div :class="$style.footer">
+        <span :class="$style.pageSizeLabel">
+          每页
+          <USelect
+            :model-value="pageSize"
+            :items="pageSizeItems"
+            aria-label="数据预览每页显示条数"
+            :class="$style.pageSize"
+            @update:model-value="onPageSize"
+          />
+          行
+        </span>
+        <span :class="$style.range">{{ rangeText }}</span>
+        <div :class="$style.pager">
+          <UButton
+            icon="i-lucide-chevron-left"
+            color="neutral"
+            variant="outline"
+            square
+            aria-label="上一页"
+            :disabled="page <= 1 || loading"
+            @click="page = Math.max(1, page - 1)"
+          />
+          <span :class="$style.pageText">第 {{ page }} / {{ totalPages }} 页</span>
+          <UButton
+            icon="i-lucide-chevron-right"
+            color="neutral"
+            variant="outline"
+            square
+            aria-label="下一页"
+            :disabled="page >= totalPages || loading"
+            @click="page = Math.min(totalPages, page + 1)"
+          />
+        </div>
+      </div>
     </template>
   </UModal>
 </template>

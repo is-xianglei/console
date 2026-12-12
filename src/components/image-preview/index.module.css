@@ -1,0 +1,78 @@
+.content {
+  width: min(1400px, calc(100vw - 32px));
+  max-width: none;
+  height: min(900px, calc(100dvh - 32px));
+  max-height: calc(100dvh - 32px);
+}
+
+.body {
+  display: flex;
+  min-height: 0;
+  padding: var(--space-md);
+  overflow: hidden;
+  background: var(--bg-surface);
+}
+
+/* 拖动平移、滚轮缩放：触摸手势交给脚本，拖动时不选中文字 */
+.viewport {
+  position: relative;
+  isolation: isolate;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.viewport:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ui-primary);
+}
+
+.dragging {
+  cursor: grabbing;
+}
+
+.stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.toolbar {
+  position: absolute;
+  top: var(--space-sm);
+  right: var(--space-sm);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  cursor: default;
+}
+
+.percent {
+  width: 44px;
+  color: var(--text-muted);
+  font-family: var(--font-data);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}

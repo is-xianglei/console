@@ -9,6 +9,7 @@ import {
   buildOperationsRows,
   findTriggerFiring,
   firingMatchedInstanceIds,
+  releaseLogs,
   renderMessageTemplate,
   resolvePendingContext,
   sentinelState,
@@ -18,27 +19,27 @@ import {
 } from './story-model'
 
 const firing = (overrides: Partial<FiringLike> = {}): FiringLike => ({
-  id: 'f1',
-  sentinelId: 'sen-vib',
-  sentinelName: '振动超限',
+  id: 1,
+  sentinel_id: 'sen-vib',
+  sentinel_name: '振动超限',
   status: 'pending',
-  matchCount: 1,
+  match_count: 1,
   matches: [{ d: 'dev-1', s: 'sen-01' }],
   entered: ['dev-1'],
-  actionResults: [{ logId: 'log-1' }],
+  action_results: [{ log_id: 101 }],
   ...overrides,
 })
 
 const stat = (actionId: string, overrides: Partial<AutonomyLike> = {}): AutonomyLike => ({
-  actionId,
-  actionName: actionId,
+  action_id: actionId,
+  action_name: actionId,
   level: 'L1',
   sentinels: [],
-  decisions: { approved: 0, rejected: 0, total: 0, approvalRate: null, recentCount: 0, recentApprovalRate: null },
-  autoRuns: { total: 0, failed: 0 },
+  decisions: { approved: 0, rejected: 0, total: 0, approval_rate: null, recent_count: 0, recent_approval_rate: null },
+  auto_runs: { total: 0, failed: 0 },
   recommendation: null,
-  recommendationReason: null,
-  thresholds: { promoteMinDecisions: 10, promoteRate: 0.9 },
+  recommendation_reason: null,
+  thresholds: { promote_min_decisions: 10, promote_rate: 0.9 },
   ...overrides,
 })
 
@@ -53,10 +54,10 @@ const rule = (config: ActionRule['config'], overrides: Partial<ActionRule> = {})
 })
 
 describe('findTriggerFiring / firingMatchedInstanceIds', () => {
-  it('经 actionResults.logId 找到触发记录', () => {
+  it('经 action_results.log_id 找到触发记录', () => {
     const hit = firing()
-    expect(findTriggerFiring({ id: 'log-1' }, [firing({ id: 'f0', actionResults: [] }), hit])).toBe(hit)
-    expect(findTriggerFiring({ id: 'log-x' }, [hit])).toBeNull()
+    expect(findTriggerFiring({ id: 101 }, [firing({ id: 2, action_results: [] }), hit])).toBe(hit)
+    expect(findTriggerFiring({ id: 999 }, [hit])).toBeNull()
   })
 
   it('命中实例去重，区分新进入与持续命中', () => {
@@ -67,22 +68,22 @@ describe('findTriggerFiring / firingMatchedInstanceIds', () => {
 
 describe('resolvePendingContext', () => {
   const sentinels: SentinelLike[] = [
-    { id: 'sen-vib', displayName: '振动超限', actionIds: ['act-stop'] },
-    { id: 'sen-stock', displayName: '库存低', actionIds: ['act-replenish'] },
+    { id: 'sen-vib', display_name: '振动超限', action_ids: ['act-stop'] },
+    { id: 'sen-stock', display_name: '库存低', action_ids: ['act-replenish'] },
   ]
-  const actions = [{ id: 'act-stop', displayName: '停机检修' }]
+  const actions = [{ id: 'act-stop', display_name: '停机检修' }]
 
   it('优先用触发记录定位哨兵', () => {
-    const context = resolvePendingContext({ id: 'log-1', actionId: 'act-stop' }, [firing()], sentinels, actions)
-    expect(context.firing?.id).toBe('f1')
+    const context = resolvePendingContext({ id: 101, action_id: 'act-stop' }, [firing()], sentinels, actions)
+    expect(context.firing?.id).toBe(1)
     expect(context.sentinel?.id).toBe('sen-vib')
     expect(context.actionDef?.id).toBe('act-stop')
   })
 
   it('没有触发记录时按 triggerSource，再按动作绑定兜底；人工发起不找哨兵', () => {
-    expect(resolvePendingContext({ id: 'l', actionId: 'act-stop', triggerSource: 'sentinel:sen-stock' }, [], sentinels, actions).sentinel?.id).toBe('sen-stock')
-    expect(resolvePendingContext({ id: 'l', actionId: 'act-replenish' }, [], sentinels, actions).sentinel?.id).toBe('sen-stock')
-    expect(resolvePendingContext({ id: 'l', actionId: 'act-stop', triggerSource: 'manual' }, [], sentinels, actions).sentinel).toBeNull()
+    expect(resolvePendingContext({ id: 1, action_id: 'act-stop', trigger_source: 'sentinel:sen-stock' }, [], sentinels, actions).sentinel?.id).toBe('sen-stock')
+    expect(resolvePendingContext({ id: 1, action_id: 'act-replenish' }, [], sentinels, actions).sentinel?.id).toBe('sen-stock')
+    expect(resolvePendingContext({ id: 1, action_id: 'act-stop', trigger_source: 'manual' }, [], sentinels, actions).sentinel).toBeNull()
   })
 })
 
@@ -93,10 +94,10 @@ describe('buildOperationsRows', () => {
         stat('act-a', { sentinels: [{ id: 's1', name: '哨兵 1', muted: false, enabled: true }] }),
         stat('act-b', { sentinels: [{ id: 's2', name: '哨兵 2', muted: true, enabled: true }] }),
       ],
-      pending: [{ id: 'log-1', actionId: 'act-b' }],
-      firings: [{ sentinelId: 's1', matchCount: 2 }, { sentinelId: 's1', matchCount: 3 }, { sentinelId: 's2', matchCount: 1 }],
+      pending: [{ id: 101, action_id: 'act-b' }],
+      firings: [{ sentinel_id: 's1', match_count: 2 }, { sentinel_id: 's1', match_count: 3 }, { sentinel_id: 's2', match_count: 1 }],
     })
-    expect(rows.map((row) => row.stat.actionId)).toEqual(['act-b', 'act-a'])
+    expect(rows.map((row) => row.stat.action_id)).toEqual(['act-b', 'act-a'])
     expect(rows[0]!.pendings).toHaveLength(1)
     expect(rows[0]!.sentinelViews[0]).toMatchObject({ status: 'muted', recentHits: 1 })
     expect(rows[1]!.sentinelViews[0]).toMatchObject({ status: 'online', recentHits: 5 })
@@ -112,10 +113,10 @@ describe('buildOperationsRows', () => {
 describe('条件与绑定可读化', () => {
   it('结构化条件按逻辑连接，属性比较带别名', () => {
     expect(buildConditionSentence({
-      conditionLogic: 'or',
-      conditionRows: [
-        { leftAlias: 's', leftProp: 'latest_value', op: '>=', rightKind: 'property', rightAlias: 's', rightProp: 'upper_limit' },
-        { leftAlias: 's', leftProp: 'status', op: '!=', rightKind: 'value', rightValue: '正常' },
+      condition_logic: 'or',
+      condition_rows: [
+        { left_alias: 's', left_prop: 'latest_value', op: '>=', right_kind: 'property', right_alias: 's', right_prop: 'upper_limit' },
+        { left_alias: 's', left_prop: 'status', op: '!=', right_kind: 'value', right_value: '正常' },
       ],
     })).toBe('s.latest_value ≥ s.upper_limit 或 s.status ≠ 正常')
   })
@@ -128,8 +129,8 @@ describe('条件与绑定可读化', () => {
   it('绑定句去重类型名并带关系数', () => {
     const names: Record<string, string> = { ot1: '设备', ot2: '传感器' }
     expect(buildBindingSentence({
-      bindings: [{ alias: 'd', objectTypeId: 'ot1' }, { alias: 's', objectTypeId: 'ot2' }, { alias: 'd2', objectTypeId: 'ot1' }],
-      links: [{ from: 'd', linkTypeId: 'lt', to: 's' }],
+      bindings: [{ alias: 'd', object_type_id: 'ot1' }, { alias: 's', object_type_id: 'ot2' }, { alias: 'd2', object_type_id: 'ot1' }],
+      links: [{ from: 'd', link_type_id: 'lt', to: 's' }],
     }, (id) => names[id] ?? id)).toBe('监听 设备、传感器，经由 1 条关系关联')
     expect(buildBindingSentence({ bindings: [] }, (id) => id)).toBe('未配置监听对象')
   })
@@ -150,8 +151,8 @@ describe('buildEffectPreview', () => {
       action: {
         description: '紧急停机并通知主管',
         rules: [
-          rule({ type: 'update_property', targetProperty: 'status', valueSource: 'constant', value: '停机' }),
-          rule({ type: 'notification', channel: 'sms', recipientSource: 'constant', recipient: '设备主管', messageTemplate: '{{device_name}} 已停机' }),
+          rule({ type: 'update_property', target_property: 'status', value_source: 'constant', value: '停机' }),
+          rule({ type: 'notification', channel: 'sms', recipient_source: 'constant', recipient: '设备主管', message_template: '{{device_name}} 已停机' }),
           rule({ type: 'webhook', url: 'https://x', method: 'POST' }, { enabled: false }),
         ],
       },
@@ -168,16 +169,24 @@ describe('buildEffectPreview', () => {
     const items = buildEffectPreview({
       action: {
         rules: [
-          rule({ type: 'update_property', targetProperty: 'qty', valueSource: 'parameter', value: 'quantity' }),
-          rule({ type: 'update_property', targetProperty: 'dispatched_at', valueSource: 'expression', value: 'now()' }),
+          rule({ type: 'update_property', target_property: 'qty', value_source: 'parameter', value: 'quantity' }),
+          rule({ type: 'update_property', target_property: 'dispatched_at', value_source: 'expression', value: 'now()' }),
         ],
       },
       parameters: { quantity: 20 },
-      effects: [{ type: 'update_property', description: '', property: 'qty', oldValue: 3 }],
+      effects: [{ type: 'update_property', description: '', property: 'qty', old_value: 3 }],
       targetLabel: '备件',
     })
     expect(items[0]!.sentence).toBe('把 备件 的「qty」从 3 改为 20')
     expect(items[1]!.sentence).toBe('把 备件 的「dispatched_at」改为 当前时间')
+  })
+
+  it('webhook 不展示请求方法与地址', () => {
+    const items = buildEffectPreview({
+      action: { rules: [rule({ type: 'webhook', url: 'https://hooks.example.com/x', method: 'POST' }, { name: '通知 MES' })] },
+      targetLabel: 'x',
+    })
+    expect(items).toEqual([{ type: 'webhook', sentence: '调用外部 Webhook 通知下游系统', detail: '通知 MES' }])
   })
 
   it('动作定义缺失或没有规则时给出说明', () => {
@@ -188,27 +197,49 @@ describe('buildEffectPreview', () => {
 
 describe('buildAutonomyTimeline', () => {
   it('批准只画执行那条，拒绝取裁决时间，过滤预演与其他动作', () => {
+    const [EXEC, DEC, REJ, WAIT, PEND, RUN] = [1, 2, 3, 6, 7, 8]
     const dots = buildAutonomyTimeline([
-      { id: 'exec', actionId: 'a', status: 'success', executedAt: 't3', relatedLogId: 'dec' },
-      { id: 'dec', actionId: 'a', status: 'approved', executedAt: 't1', relatedLogId: 'exec' },
-      { id: 'rej', actionId: 'a', status: 'rejected', executedAt: 't0', decidedAt: 't2', decisionReason: '已处理' },
-      { id: 'dry', actionId: 'a', status: 'success', dryRun: true },
-      { id: 'other', actionId: 'b', status: 'failed' },
-      { id: 'wait', actionId: 'a', status: 'approved' },
-      { id: 'pend', actionId: 'a', status: 'pending' },
+      { id: EXEC, action_id: 'a', status: 'success', executed_at: 't3', related_log_id: DEC },
+      { id: DEC, action_id: 'a', status: 'approved', executed_at: 't1', related_log_id: EXEC },
+      { id: REJ, action_id: 'a', status: 'rejected', executed_at: 't0', decided_at: 't2', decision_reason: '已处理' },
+      { id: 4, action_id: 'a', status: 'success', dry_run: true },
+      { id: 5, action_id: 'b', status: 'failed' },
+      { id: WAIT, action_id: 'a', status: 'approved' },
+      { id: PEND, action_id: 'a', status: 'pending' },
+      { id: RUN, action_id: 'a', status: 'executing' },
     ], 'a')
+    // 未知状态（这里是没有执行日志的 approved）算待审批
     expect(dots.map((dot) => [dot.id, dot.status])).toEqual([
-      ['exec', 'success'],
-      ['rej', 'rejected'],
-      ['wait', 'executing'],
-      ['pend', 'pending'],
+      [EXEC, 'success'],
+      [REJ, 'rejected'],
+      [WAIT, 'pending'],
+      [PEND, 'pending'],
+      [RUN, 'executing'],
     ])
     expect(dots[1]).toMatchObject({ at: 't2', reason: '已处理' })
   })
 
-  it('按 limit 截断', () => {
-    const logs = Array.from({ length: 20 }, (_, index) => ({ id: `l${index}`, actionId: 'a', status: 'success' }))
+  it('默认取最近 14 次，可按 limit 截断', () => {
+    const logs = Array.from({ length: 20 }, (_, index) => ({ id: index + 1, action_id: 'a', status: 'success' }))
+    expect(buildAutonomyTimeline(logs, 'a')).toHaveLength(14)
     expect(buildAutonomyTimeline(logs, 'a', 5)).toHaveLength(5)
+  })
+})
+
+describe('releaseLogs', () => {
+  const logs = [
+    { id: 1, ontology_release_id: 7 },
+    { id: 2, ontology_release_id: 5 },
+    { id: 3, ontology_release_id: null },
+    { id: 4 },
+  ]
+
+  it('只留当前发布和没标发布的日志', () => {
+    expect(releaseLogs(logs, 7).map((log) => log.id)).toEqual([1, 3, 4])
+  })
+
+  it('还没有发布时不过滤', () => {
+    expect(releaseLogs(logs, null)).toHaveLength(4)
   })
 })
 

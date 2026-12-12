@@ -3,6 +3,8 @@
 
   width: 240px;
   border: 1px solid var(--border);
+  /* 同参考：顶部一条按节点类型着色的色条 */
+  border-top: 3px solid var(--node-accent);
   border-radius: var(--radius-lg);
   background: var(--bg-panel);
   color: var(--text-primary);
@@ -28,17 +30,40 @@
 
 .head {
   display: flex;
-  min-height: 46px;
+  min-height: 49px;
   align-items: center;
   gap: var(--space-sm);
-  padding: 6px 8px 6px 12px;
+  padding: 6px 8px 6px 10px;
   border-bottom: 1px solid var(--border);
 }
 
 .headIcon {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
   flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--node-accent) 12%, transparent);
   color: var(--node-accent);
-  font-size: 16px;
+  font-size: 15px;
+}
+
+.endpoints {
+  display: flex;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--status-warning) 7%, transparent);
+  color: var(--status-warning);
+  font-size: var(--fs-xs);
+}
+
+.endpoints i {
+  font-size: 11px;
 }
 
 .headText {

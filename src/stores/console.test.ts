@@ -9,6 +9,7 @@ import {
   getPendingInteraction,
   getSessionList,
   getSessionMessageList,
+  getSessionPendingInputList,
   getSessionTasks,
   sendMessage,
   shareSession,
@@ -209,7 +210,7 @@ describe('console store 会话恢复', () => {
     store.resetConsole()
     store.dispatch('你好')
     const handlers = vi.mocked(sendMessage).mock.calls.at(-1)![1]
-    handlers.onEvent({ type: 'run_started', sequence: 1, session_id: 42, turn_id: 'turn-1' })
+    handlers.onEvent({ type: 'run_started', session_id: 42, turn_id: 'turn-1' })
     expect(store.state.activeSessionId).toBe('42')
     handlers.onError?.(new Error('断线'))
     await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2))
@@ -217,9 +218,9 @@ describe('console store 会话恢复', () => {
     expect(getActiveTurn).not.toHaveBeenCalled()
     expect(subscribeTurn).not.toHaveBeenCalled()
     // 起始发言的重发按订阅语义：run_snapshot 开头。
-    vi.mocked(sendMessage).mock.calls[1]![1].onEvent({ type: 'run_snapshot', turn_id: 'turn-1', sequence: 3, state: {
-      status: 'running', last_offset: 3,
-      main: { segment: 1, in_turn: true, blocks: [{ segment: 1, index: 0, kind: 'text', text: '你好！', closed: false, sequence: 2 }] },
+    vi.mocked(sendMessage).mock.calls[1]![1].onEvent({ type: 'run_snapshot', turn_id: 'turn-1', state: {
+      status: 'running',
+      main: { segment: 1, in_turn: true, blocks: [{ segment: 1, index: 0, kind: 'text', text: '你好！', closed: false}] },
       sub_runs: [],
     } })
     expect(store.state.messages.map((item) => [item.role, item.turnId, item.text ?? item.blocks?.map((block) => block.kind === 'answer' && block.text)])).toEqual([
@@ -232,7 +233,7 @@ describe('console store 会话恢复', () => {
     vi.mocked(getSessionMessageList).mockResolvedValue([])
     vi.mocked(getPendingInteraction).mockResolvedValue(null)
     vi.mocked(getActiveTurn).mockResolvedValue({
-      turn_id: 'turn-1', status: 'running', executing: true, last_event_offset: 1,
+      turn_id: 'turn-1', status: 'running', executing: true, last_event_offset: 0,
     })
     const store = useConsoleStore()
     await store.reloadConsole()
@@ -244,9 +245,9 @@ describe('console store 会话恢复', () => {
     })
     try {
       const handlers = vi.mocked(subscribeTurn).mock.calls.at(-1)![2]
-      handlers.onEvent({ type: 'block_start', sequence: 2, session_id: 42,
+      handlers.onEvent({ type: 'block_start', session_id: 42,
         turn_id: 'turn-1', block: { index: 0, block_type: 'text' } })
-      handlers.onEvent({ type: 'text_delta', sequence: 3, session_id: 42,
+      handlers.onEvent({ type: 'text_delta', session_id: 42,
         turn_id: 'turn-1', block: { index: 0 }, text: '恢复后的增量' })
       await nextTick()
       expect(rendered).toBe('恢复后的增量')
@@ -264,7 +265,7 @@ describe('console store 会话恢复', () => {
     const handlers = vi.mocked(sendMessage).mock.calls.at(-1)![1]
     let resolveHistory!: (messages: typeof message[]) => void
     vi.mocked(getSessionMessageList).mockImplementationOnce(() => new Promise((resolve) => { resolveHistory = resolve }))
-    handlers.onEvent({ type: 'run_end', sequence: 5, session_id: 42, turn_id: 'turn-1' })
+    handlers.onEvent({ type: 'run_end', session_id: 42, turn_id: 'turn-1' })
     expect(store.dispatch('第二轮')).toBe(true)
     resolveHistory([message])
     await nextTick()
@@ -272,27 +273,25 @@ describe('console store 会话恢复', () => {
     expect(store.state.messages.some((item) => item.role === 'user' && item.text === '第二轮')).toBe(true)
   })
 
-  it.each([false, true])('完整快照去重且截断快照保留更早历史: truncated=%s', async (truncated) => {
+  it('完整快照替换本回合的列表内容，不重复画', async () => {
     vi.mocked(getSessionMessageList).mockResolvedValue([{ ...message, turn_id: 'turn-1', content: '暂停前回答' }])
     vi.mocked(getPendingInteraction).mockResolvedValue(null)
     vi.mocked(getActiveTurn).mockResolvedValue({
-      turn_id: 'turn-1', status: 'running', executing: true, last_event_offset: 10,
+      turn_id: 'turn-1', status: 'running', executing: true, last_event_offset: 0,
     })
     const store = useConsoleStore()
     await store.reloadConsole()
     await vi.waitFor(() => expect(subscribeTurn).toHaveBeenCalled())
     const handlers = vi.mocked(subscribeTurn).mock.calls.at(-1)![2]
-    handlers.onEvent({ type: 'run_snapshot', sequence: 10, session_id: 42, turn_id: 'turn-1', state: {
-      truncated, last_offset: 10,
+    handlers.onEvent({ type: 'run_snapshot', session_id: 42, turn_id: 'turn-1', state: {
       main: { segment: 1, in_turn: true,
-        blocks: [{ segment: 1, index: 0, kind: 'text', text: truncated ? '恢复后回答' : '暂停前回答', closed: true }] },
+        blocks: [{ segment: 1, index: 0, kind: 'text', text: '暂停前回答', closed: true }] },
       sub_runs: [],
-      errors: [{ sequence: 9,
-        error: { code: 'RETRY', message: '可恢复错误', retriable: true, fatal: false } }],
+      errors: [{ error: { code: 'RETRY', message: '可恢复错误', retriable: true, fatal: false } }],
     } })
     const answers = store.state.messages.flatMap((item) => item.blocks ?? [])
       .filter((block) => block.kind === 'answer').map((block) => block.text)
-    expect(answers).toEqual(truncated ? ['暂停前回答', '恢复后回答'] : ['暂停前回答'])
+    expect(answers).toEqual(['暂停前回答'])
     expect(store.state.messages.at(-1)?.blocks).toContainEqual(expect.objectContaining({
       kind: 'tool', tag: 'ERROR', body: '可恢复错误',
     }))
@@ -306,13 +305,13 @@ describe('console store 会话恢复', () => {
     store.dispatch('查一下')
     const handlers = vi.mocked(sendMessage).mock.calls.at(-1)![1]
     const fault = { source: 'mcp:linear', server_id: 3, kind: 'auth_required', message: '需要授权' }
-    handlers.onEvent({ type: 'run_started', sequence: 1, session_id: 42, turn_id: 'turn-9' })
-    handlers.onEvent({ type: 'tool_sources', sequence: 2, session_id: 42, turn_id: 'turn-9', data: { session_id: 42, faults: [fault] } })
+    handlers.onEvent({ type: 'run_started', session_id: 42, turn_id: 'turn-9' })
+    handlers.onEvent({ type: 'tool_sources', session_id: 42, turn_id: 'turn-9', data: { session_id: 42, faults: [fault] } })
     vi.mocked(getSessionMessageList).mockResolvedValue([
       { ...message, id: 8, turn_id: 'turn-9', content: [{ type: 'text', text: '第一段' }] },
       { ...message, id: 9, turn_id: 'turn-9', content: [{ type: 'text', text: '第二段' }] },
     ])
-    handlers.onEvent({ type: 'run_end', sequence: 5, session_id: 42, turn_id: 'turn-9' })
+    handlers.onEvent({ type: 'run_end', session_id: 42, turn_id: 'turn-9' })
     await vi.waitFor(() => expect(store.state.messages[0]?.blocks?.[0]).toEqual({ kind: 'sources', faults: [fault] }))
     expect(store.state.messages[1]?.blocks?.some((block) => block.kind === 'sources')).toBe(false)
   })
@@ -321,16 +320,15 @@ describe('console store 会话恢复', () => {
     vi.mocked(getSessionMessageList).mockResolvedValue([])
     vi.mocked(getPendingInteraction).mockResolvedValue(null)
     vi.mocked(getActiveTurn).mockResolvedValue({
-      turn_id: 'turn-1', status: 'running', executing: true, last_event_offset: 3,
+      turn_id: 'turn-1', status: 'running', executing: true, last_event_offset: 0,
     })
     const store = useConsoleStore()
     await store.reloadConsole()
     await vi.waitFor(() => expect(subscribeTurn).toHaveBeenCalled())
     const handlers = vi.mocked(subscribeTurn).mock.calls.at(-1)![2]
     const fault = { source: 'mcp:linear', server_id: 3, kind: 'auth_required', message: '需要授权' }
-    handlers.onEvent({ type: 'tool_sources', sequence: 2, session_id: 42, turn_id: 'turn-1', data: { session_id: 42, faults: [fault] } })
-    handlers.onEvent({ type: 'run_snapshot', sequence: 3, session_id: 42, turn_id: 'turn-1', state: {
-      last_offset: 3,
+    handlers.onEvent({ type: 'tool_sources', session_id: 42, turn_id: 'turn-1', data: { session_id: 42, faults: [fault] } })
+    handlers.onEvent({ type: 'run_snapshot', session_id: 42, turn_id: 'turn-1', state: {
       main: { segment: 1, in_turn: true,
         blocks: [{ segment: 1, index: 0, kind: 'text', text: '继续回答', closed: true }] },
       sub_runs: [],
@@ -361,7 +359,7 @@ describe('console store 会话恢复', () => {
       vi.mocked(getSessionMessageList).mockResolvedValue([])
       vi.mocked(getPendingInteraction).mockResolvedValue(null)
       vi.mocked(getActiveTurn).mockResolvedValue({
-        turn_id: 'turn-1', status: 'running', executing: true, last_event_offset: 1,
+        turn_id: 'turn-1', status: 'running', executing: true, last_event_offset: 0,
       })
       const store = useConsoleStore()
       await store.reloadConsole()
@@ -387,6 +385,69 @@ describe('console store 会话恢复', () => {
     expect(store.state.messages[0]?.blocks?.[0]).toMatchObject({
       kind: 'answer',
       text: '字符串历史正文',
+    })
+  })
+
+  it('历史 user 消息恢复附件名称和媒体类型', async () => {
+    vi.mocked(getSessionMessageList).mockResolvedValue([{
+      ...message,
+      role: 'user',
+      content: [
+        { kind: 'text', text: '请分析这份报告' },
+        { kind: 'artifact', artifact_id: 'artifact-1', filename: 'report.pdf', content_type: 'application/pdf' },
+      ],
+    }])
+    vi.mocked(getPendingInteraction).mockResolvedValue(null)
+
+    const store = useConsoleStore()
+    expect(await store.reloadConsole()).toBe(true)
+    expect(store.state.messages[0]).toMatchObject({
+      role: 'user',
+      text: '请分析这份报告',
+      artifacts: [{ artifactId: 'artifact-1', filename: 'report.pdf', contentType: 'application/pdf' }],
+    })
+  })
+
+  it('恢复排队中的纯附件输入', async () => {
+    vi.mocked(getSessionMessageList).mockResolvedValue([])
+    vi.mocked(getSessionPendingInputList).mockResolvedValue([{
+      input_id: 123,
+      client_input_id: 'client-input-1',
+      session_id: 42,
+      turn_id: 'turn-1',
+      content: '',
+      artifact_ids: ['artifact-1'],
+      created_at: '2026-08-01T00:00:00Z',
+    }])
+    vi.mocked(getPendingInteraction).mockResolvedValue(null)
+
+    const store = useConsoleStore()
+    expect(await store.reloadConsole()).toBe(true)
+    expect(store.state.messages).toContainEqual(expect.objectContaining({
+      id: 'input-123',
+      role: 'user',
+      text: '',
+      queued: true,
+      artifacts: [{ artifactId: 'artifact-1' }],
+    }))
+  })
+
+  it('发送纯附件消息时只提交附件 ID，乐观消息保留展示信息', () => {
+    const store = useConsoleStore()
+    store.resetConsole()
+    expect(store.dispatch('', {
+      artifactIds: ['artifact-1'],
+      artifacts: [{ artifactId: 'artifact-1', filename: 'report.pdf', contentType: 'application/pdf' }],
+    })).toBe(true)
+
+    expect(vi.mocked(sendMessage).mock.calls.at(-1)?.[0]).toMatchObject({
+      content: '',
+      artifact_ids: ['artifact-1'],
+    })
+    expect(store.state.messages[0]).toMatchObject({
+      role: 'user',
+      text: '',
+      artifacts: [{ artifactId: 'artifact-1', filename: 'report.pdf', contentType: 'application/pdf' }],
     })
   })
 
@@ -622,8 +683,6 @@ describe('console store 会话恢复', () => {
 })
 
 describe('console store Workflow 对话', () => {
-  let sequence = 0
-
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.resetAllMocks()
@@ -631,7 +690,6 @@ describe('console store Workflow 对话', () => {
     vi.mocked(getSessionSubAgentRuns).mockResolvedValue([])
     vi.mocked(getActiveTurn).mockResolvedValue(null)
     vi.mocked(sendMessage).mockReturnValue(() => {})
-    sequence = 0
   })
 
   /** 以 Workflow 5 派发一条消息并拿到 SSE 回调。 */
@@ -646,10 +704,8 @@ describe('console store Workflow 对话', () => {
   }
 
   function progressEvent(progress: NonNullable<SseEvent['progress']>): SseEvent {
-    sequence += 1
     return {
       type: 'workflow_progress',
-      sequence,
       session_id: 12,
       progress,
     }
@@ -705,10 +761,8 @@ describe('console store Workflow 对话', () => {
 
   it('session_ready 后会话对象锁定 workflowId 并清空草稿', () => {
     const { store, emit } = startWorkflowStream()
-    sequence += 1
     emit({
       type: 'session_ready',
-      sequence,
       session_id: 12,
       data: { session_id: 12, title: '按 Workflow 执行', status: 'running' },
     })
@@ -771,8 +825,6 @@ describe('console store Workflow 对话', () => {
 })
 
 describe('console store 推理块收尾兜底', () => {
-  let sequence = 0
-
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.resetAllMocks()
@@ -780,7 +832,6 @@ describe('console store 推理块收尾兜底', () => {
     vi.mocked(getSessionSubAgentRuns).mockResolvedValue([])
     vi.mocked(getActiveTurn).mockResolvedValue(null)
     vi.mocked(sendMessage).mockReturnValue(() => {})
-    sequence = 0
   })
 
   /** 派发一条消息,并灌入一个只有开头、没有 block_stop 的推理块。 */
@@ -790,10 +841,7 @@ describe('console store 推理块收尾兜底', () => {
     expect(store.dispatch('你好')).toBe(true)
     const handlers = vi.mocked(sendMessage).mock.calls.at(-1)?.[1]
     if (!handlers) throw new Error('未捕获到 SSE handlers')
-    const event = (type: SseEvent['type'], overrides: Partial<SseEvent>): SseEvent => {
-      sequence += 1
-      return { type, sequence, session_id: 12, ...overrides }
-    }
+    const event = (type: SseEvent['type'], overrides: Partial<SseEvent>): SseEvent => ({ type, session_id: 12, ...overrides })
     handlers.onEvent(event('block_start', { block: { index: 0, block_type: 'thinking' } }))
     handlers.onEvent(event('thinking_delta', { block: { index: 0 }, text: '分析中' }))
     const thinkBlock = () => store.state.messages.at(-1)?.blocks?.[0]
@@ -815,8 +863,8 @@ describe('console store 推理块收尾兜底', () => {
 
   it('连接出错时,未结束的回答块停止流式光标', () => {
     const { handlers } = startThinkingStream()
-    handlers.onEvent({ type: 'block_start', sequence: 90, session_id: 12, block: { index: 1, block_type: 'text' } })
-    handlers.onEvent({ type: 'text_delta', sequence: 91, session_id: 12, block: { index: 1 }, text: '半截回答' })
+    handlers.onEvent({ type: 'block_start', session_id: 12, block: { index: 1, block_type: 'text' } })
+    handlers.onEvent({ type: 'text_delta', session_id: 12, block: { index: 1 }, text: '半截回答' })
     const store = useConsoleStore()
     const answer = () => store.state.messages.at(-1)?.blocks?.find((b) => b.kind === 'answer')
     expect(answer()).toMatchObject({ streaming: true })
@@ -827,13 +875,13 @@ describe('console store 推理块收尾兜底', () => {
   /** 再灌入一个子运行：推理块和回答块都只开了头，没有 block_stop / turn_end */
   function startSubAgentStream(handlers: ReturnType<typeof startThinkingStream>['handlers']) {
     const run = { parent_id: 'toolu_01A', sub_run_id: 'run-9', agent_id: null, agent_name: 'research' }
-    const sub = (sub_type: string, sequence: number, overrides: Partial<SseEvent> = {}): SseEvent =>
-      ({ type: 'subagent_event', sub_type, sequence, session_id: 12, ...run, ...overrides })
-    handlers.onEvent(sub('turn_start', 80))
-    handlers.onEvent(sub('block_start', 81, { block: { index: 0, block_type: 'thinking' } }))
-    handlers.onEvent(sub('thinking_delta', 82, { block: { index: 0 }, text: '查历史' }))
-    handlers.onEvent(sub('block_start', 83, { block: { index: 1, block_type: 'text' } }))
-    handlers.onEvent(sub('text_delta', 84, { block: { index: 1 }, text: '半截' }))
+    const sub = (sub_type: string, overrides: Partial<SseEvent> = {}): SseEvent =>
+      ({ type: 'subagent_event', sub_type, session_id: 12, ...run, ...overrides })
+    handlers.onEvent(sub('turn_start'))
+    handlers.onEvent(sub('block_start', { block: { index: 0, block_type: 'thinking' } }))
+    handlers.onEvent(sub('thinking_delta', { block: { index: 0 }, text: '查历史' }))
+    handlers.onEvent(sub('block_start', { block: { index: 1, block_type: 'text' } }))
+    handlers.onEvent(sub('text_delta', { block: { index: 1 }, text: '半截' }))
     const stream = () => useConsoleStore().state.agents.find((a) => a.id === 'run-9')?.stream
     expect(stream()).toEqual([
       { kind: 'think', text: '查历史', done: false },
@@ -883,7 +931,7 @@ describe('聊天模型选项状态', () => {
     await store.setChatSelection({ model_provider_id: 'custom', thinking_effort: 'high' })
     expect(store.dispatch('首条消息')).toBe(true)
     expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ model_provider_id: 'custom', thinking_effort: 'high' }), expect.any(Object))
-    vi.mocked(sendMessage).mock.calls[0]![1].onEvent({ type: 'session_ready', sequence: 0, session_id: 42, data: { session_id: 42 } })
+    vi.mocked(sendMessage).mock.calls[0]![1].onEvent({ type: 'session_ready', session_id: 42, data: { session_id: 42 } })
     expect(store.state.activeSessionId).toBe('42')
     expect(store.activeChatSelection()).toEqual({ model_provider_id: 'custom', thinking_effort: 'high' })
   })
@@ -920,8 +968,8 @@ describe('聊天模型选项状态', () => {
     expect(store.dispatch('那上海呢')).toBe(true)
     const [body, handlers] = vi.mocked(sendMessage).mock.calls[0]!
     expect(body).toStrictEqual({ session_id: 101, content: '那上海呢', model_provider_id: null, thinking_effort: 'fast', client_input_id: expect.any(String) })
-    handlers.onEvent({ type: 'run_started', turn_id: '00000000-0000-4000-8000-0000000000a0', session_id: 101, sequence: 1 })
-    handlers.onEvent({ type: 'run_end', turn_id: '00000000-0000-4000-8000-0000000000a0', status: 'completed', sequence: 65 })
+    handlers.onEvent({ type: 'run_started', turn_id: '00000000-0000-4000-8000-0000000000a0', session_id: 101})
+    handlers.onEvent({ type: 'run_end', turn_id: '00000000-0000-4000-8000-0000000000a0', status: 'completed'})
 
     expect(await store.setChatSelection({ model_provider_id: 'prov-claude', thinking_effort: 'high' })).toBe(true)
     expect(vi.mocked(updateSessionChatSelection).mock.calls[0]).toStrictEqual(['101', { model_provider_id: 'prov-claude', thinking_effort: 'high' }])
@@ -1010,7 +1058,7 @@ describe('console store Team 会话', () => {
   async function followAutoTurn(store: ReturnType<typeof useConsoleStore>) {
     const abortAuto = vi.fn()
     vi.mocked(subscribeTurn).mockReturnValue(abortAuto)
-    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'turn-auto', status: 'running', executing: true, last_event_offset: 1 })
+    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'turn-auto', status: 'running', executing: true, last_event_offset: 0})
     teamStreams[0]!.onEvent({ type: 'team_lead_turn', session_id: 42, turn_id: 'turn-auto', cursor: '1-0' })
     await vi.waitFor(() => expect(subscribeTurn).toHaveBeenCalledWith(42, 'turn-auto', expect.any(Object)))
     expect(store.state.busy).toBe(true)
@@ -1045,7 +1093,7 @@ describe('console store Team 会话', () => {
     store.setNewSessionTeam(3)
     store.dispatch('写一份周报')
     vi.mocked(sendMessage).mock.calls.at(-1)![1].onEvent({
-      type: 'session_ready', sequence: 1, session_id: 42, data: { session_id: 42, title: '写一份周报' },
+      type: 'session_ready', session_id: 42, data: { session_id: 42, title: '写一份周报' },
     })
     expect(store.state.sessions.find((item) => item.id === '42')?.teamDefinitionId).toBe(3)
     expect(store.state.newSessionTeamId).toBeNull()
@@ -1077,7 +1125,7 @@ describe('console store Team 会话', () => {
     expect(store.dispatch('继续')).toBe(true)
     const handlers = vi.mocked(sendMessage).mock.calls.at(-1)![1]
     handlers.onEvent({
-      type: 'subagent_event', sub_type: 'turn_start', sequence: 1, session_id: 42,
+      type: 'subagent_event', sub_type: 'turn_start', session_id: 42,
       parent_id: 'toolu_01A', sub_run_id: 'run-2', agent_id: null, agent_name: 'general-purpose', task: '查一下',
     })
     expect(store.state.agents.map((agent) => [agent.id, agent.parentId])).toEqual([['run-2', 'toolu_01A']])
@@ -1090,16 +1138,16 @@ describe('console store Team 会话', () => {
     vi.useFakeTimers()
     store.dispatch('分派任务')
     const handlers = vi.mocked(sendMessage).mock.calls.at(-1)![1]
-    handlers.onEvent({ type: 'tool_use', sequence: 1, session_id: 42, turn_id: 'turn-2', tool: { id: 'c-1', name: 'SendMessage', input: { recipient: 'writer' } } })
+    handlers.onEvent({ type: 'tool_use', session_id: 42, turn_id: 'turn-2', tool: { id: 'c-1', name: 'SendMessage', input: { recipient: 'writer' } } })
     const before = vi.mocked(getSessionTeamMemberList).mock.calls.length
-    handlers.onEvent({ type: 'tool_result', sequence: 2, session_id: 42, turn_id: 'turn-2', tool: { id: 'c-1', name: 'SendMessage', output: '已投递' } })
+    handlers.onEvent({ type: 'tool_result', session_id: 42, turn_id: 'turn-2', tool: { id: 'c-1', name: 'SendMessage', output: '已投递' } })
     await vi.advanceTimersByTimeAsync(300)
     expect(vi.mocked(getSessionTeamMemberList).mock.calls.length).toBe(before + 1)
   })
 
   it('team_lead_turn 在空闲时订阅这个自动回合；已结束的旧通知不重拉历史', async () => {
     const store = await openTeamSession()
-    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'turn-old', status: 'completed', executing: false, last_event_offset: 9 })
+    vi.mocked(getActiveTurn).mockResolvedValue({ turn_id: 'turn-old', status: 'completed', executing: false, last_event_offset: 0})
     const historyCalls = vi.mocked(getSessionMessageList).mock.calls.length
     teamStreams[0]!.onEvent({ type: 'team_lead_turn', session_id: 42, turn_id: 'turn-old', cursor: '0-1' })
     await vi.waitFor(() => expect(getActiveTurn).toHaveBeenCalledTimes(2))

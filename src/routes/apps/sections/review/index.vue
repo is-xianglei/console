@@ -278,6 +278,7 @@ async function onDialogSubmit(text: string) {
 
     <ResourcePagination
       v-if="marketStore.state.reviewTotal > 0"
+      :class="$style.pagination"
       :shown="marketStore.state.reviewItems.length"
       :total="marketStore.state.reviewTotal"
       :page="page"

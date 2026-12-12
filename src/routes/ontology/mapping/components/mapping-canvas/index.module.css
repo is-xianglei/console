@@ -1,6 +1,9 @@
 .wrap {
+  container: mapping-canvas / size;
   width: 100%;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
 }
 
 .flow {
@@ -16,6 +19,18 @@
   overflow: hidden;
 }
 
+.zoomBadge {
+  margin: 0 var(--space-sm) var(--space-xs) 0;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 .stats {
   padding: 4px 10px;
   border: 1px solid var(--border);
@@ -24,14 +39,218 @@
   color: var(--text-muted);
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .dot {
   margin: 0 6px;
 }
 
-@media (max-width: 760px) {
+.sync {
+  color: var(--status-success);
+}
+
+.sync[data-dirty='true'] {
+  color: var(--status-warning);
+}
+
+/* 连线追踪面板：浮在画布左上角，不挡画布操作，只有「清除聚焦」可点 */
+.trace {
+  position: absolute;
+  z-index: 5;
+  top: 15px;
+  left: 15px;
+  display: flex;
+  max-width: min(720px, calc(100% - 30px));
+  min-height: 44px;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  pointer-events: none;
+}
+
+.traceIssue {
+  border-color: color-mix(in srgb, var(--status-error) 40%, var(--border));
+  color: var(--status-error);
+}
+
+.traceIcon {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--status-info) 12%, transparent);
+  color: var(--status-info);
+  font-size: 14px;
+}
+
+.traceIconRelation {
+  background: color-mix(in srgb, var(--status-warning) 14%, transparent);
+  color: var(--status-warning);
+}
+
+.traceIssue .traceIcon {
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+  color: var(--status-error);
+}
+
+.traceContent {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.traceTitle {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.traceIssue .traceTitle {
+  color: var(--status-error);
+}
+
+.traceMeta {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.traceRoute {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+}
+
+.traceRoute strong {
+  max-width: 150px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.traceRoute code {
+  max-width: 145px;
+  padding: 1px 5px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  font-family: var(--font-code);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.traceArrow {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 4px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend i {
+  width: 15px;
+  height: 3px;
+  border-radius: var(--radius-pill);
+}
+
+.legendObject {
+  background: var(--status-info);
+}
+
+.legendRelation {
+  background: var(--status-warning);
+}
+
+.legend .legendIssue {
+  height: 0;
+  border-top: 2px dashed var(--status-error);
+  border-radius: 0;
+}
+
+.traceClear {
+  flex: none;
+  margin-left: auto;
+  pointer-events: auto;
+}
+
+@container mapping-canvas (max-width: 900px) {
+  .trace {
+    max-width: calc(100% - 30px);
+  }
+
+  .legend {
+    display: none;
+  }
+
+  .traceRoute {
+    flex-wrap: wrap;
+  }
+}
+
+@container mapping-canvas (max-width: 760px) {
   .minimap {
     display: none;
+  }
+
+  .counts {
+    display: none;
+  }
+
+  .stats {
+    left: auto;
+    right: 8px;
+    max-width: calc(100% - 64px);
+    transform: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@container mapping-canvas (max-height: 360px) {
+  .minimap {
+    display: none;
+  }
+
+  .trace {
+    top: 8px;
+    left: 8px;
+    min-height: 30px;
+    padding: 4px 6px;
+  }
+
+  .traceIcon {
+    width: 22px;
+    height: 22px;
   }
 }

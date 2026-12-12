@@ -1,10 +1,12 @@
+/* 版本演化占概况卡剩下的高度；下限随视口在 120–222px 之间（同参考 profile-evolution），画布再往下压到 88px 为止 */
 .evolution {
   display: flex;
-  min-height: 0;
-  flex: 1;
+  min-height: clamp(120px, 16vh, 222px);
+  flex: 1 1 clamp(120px, 16vh, 222px);
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: clamp(4px, 0.8vh, var(--space-sm));
 }
+
 
 .head {
   display: flex;
@@ -31,7 +33,7 @@
 }
 
 .placeholder {
-  min-height: 240px;
+  min-height: clamp(88px, 12vh, 157px);
   flex: 1;
   border-radius: var(--radius-lg);
 }
@@ -45,4 +47,17 @@
   background: color-mix(in srgb, var(--bg-deep) 55%, var(--bg-panel));
   color: var(--text-muted);
   font-size: var(--fs-sm);
+}
+
+.stateTitle {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+/* 总览改单列后按内容自然排高，画布给固定的 222px（照参考 1250px 档） */
+@media (max-width: 1250px) {
+  .evolution {
+    min-height: 222px;
+    flex-basis: 222px;
+  }
 }

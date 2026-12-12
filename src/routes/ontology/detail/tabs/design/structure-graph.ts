@@ -15,16 +15,16 @@ import type {
 } from '@/interfaces/ontology/model'
 
 /** 画布上的哨兵：发布内置与助手动态哨兵合并后的统一形态。 */
-export type StructureSentinel = Omit<Sentinel, 'origin' | 'releaseId'> & {
+export type StructureSentinel = Omit<Sentinel, 'origin' | 'release_id'> & {
   origin: 'release_builtin' | 'assistant_dynamic'
-  validationReport?: DynamicSentinel['validationReport']
-  trialCurrent?: boolean
+  validation_report?: DynamicSentinel['validation_report']
+  trial_current?: boolean
 }
 
 /** 结构画布需要的工作区切片（当前发布 + 合并后的哨兵 + 生效布局）。 */
 export interface StructureWorkspace {
   version: string
-  versionId: string
+  versionId: number
   objectTypes: ObjectType[]
   linkTypes: LinkType[]
   actions: OntologyAction[]
@@ -45,7 +45,6 @@ export type StructureNodeData = {
   label: string
   technicalName: string
   subtitle: string
-  primaryKey?: string
 }
 
 export type StructureEdgeData = {
@@ -167,10 +166,10 @@ function objectComponents(objectIds: string[], links: LinkType[]) {
   const known = new Set(objectIds)
   const adjacency = new Map(objectIds.map((id) => [id, new Set<string>()]))
   links.forEach((link) => {
-    if (!known.has(link.sourceObjectTypeId) || !known.has(link.targetObjectTypeId)) return
-    if (link.sourceObjectTypeId === link.targetObjectTypeId) return
-    adjacency.get(link.sourceObjectTypeId)?.add(link.targetObjectTypeId)
-    adjacency.get(link.targetObjectTypeId)?.add(link.sourceObjectTypeId)
+    if (!known.has(link.source_object_type_id) || !known.has(link.target_object_type_id)) return
+    if (link.source_object_type_id === link.target_object_type_id) return
+    adjacency.get(link.source_object_type_id)?.add(link.target_object_type_id)
+    adjacency.get(link.target_object_type_id)?.add(link.source_object_type_id)
   })
   const visited = new Set<string>()
   const components: string[][] = []
@@ -264,8 +263,8 @@ function forceObjectLayout(workspace: Pick<StructureWorkspace, 'objectTypes' | '
 
     const componentSet = new Set(component)
     const springs = workspace.linkTypes
-      .filter((link) => componentSet.has(link.sourceObjectTypeId) && componentSet.has(link.targetObjectTypeId) && link.sourceObjectTypeId !== link.targetObjectTypeId)
-      .map((link) => [link.sourceObjectTypeId, link.targetObjectTypeId] as const)
+      .filter((link) => componentSet.has(link.source_object_type_id) && componentSet.has(link.target_object_type_id) && link.source_object_type_id !== link.target_object_type_id)
+      .map((link) => [link.source_object_type_id, link.target_object_type_id] as const)
     const baseDistance = 318
     const iterations = count > 180 ? 70 : count > 100 ? 100 : count > 50 ? 150 : 240
 
@@ -483,6 +482,64 @@ export function routeStructureEdges(edges: StructureEdge[], nodes: StructureNode
   })
 }
 
+/** 两组边的连接点是否一致：拖动中只有换了连接边才需要替换边数组。 */
+export function sameEdgeHandles(left: StructureEdge[], right: StructureEdge[]): boolean {
+  if (left.length !== right.length) return false
+  return left.every((edge, index) => {
+    const other = right[index]
+    return edge.id === other.id && edge.sourceHandle === other.sourceHandle && edge.targetHandle === other.targetHandle
+  })
+}
+
+/**
+ * 保存落地后的定向吸附：把本批键（`l1:` / `l2:` 前缀）对应的节点吸到重建后的位置，
+ * 让碰撞让位和坐标取整马上呈现；其余节点保持屏幕上的位置。
+ */
+export function resyncSavedNodes(current: StructureNode[], built: StructureNode[], keys: string[]): StructureNode[] {
+  const ids = new Set(keys.map((key) => key.slice(3)))
+  const positions = new Map(built.map((node) => [node.id, node.position]))
+  return current.map((node) => {
+    if (!ids.has(node.id)) return node
+    const position = positions.get(node.id)
+    return position ? { ...node, position: { ...position } } : node
+  })
+}
+
+/** 详情/哨兵面板是盖在画布右缘的 340px 浮层（含右边距与间隙约 364px）。 */
+export const STRUCTURE_PANEL_RESERVED_WIDTH = 364
+
+/** 流坐标系下的节点包围盒。 */
+export interface PanelYieldBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/**
+ * 面板让位：选中元素被右缘面板挡住时，保持当前缩放，把元素平移到面板左侧剩余可视区的中心；
+ * 没被挡住返回 null。窄画布下面板预留宽度最多算画布宽的一半。
+ */
+export function computePanelYieldViewport(input: {
+  canvasWidth: number
+  canvasHeight: number
+  /** 当前视口平移量（viewport.x）。 */
+  viewX: number
+  zoom: number
+  boxes: PanelYieldBox[]
+  panelReservedWidth?: number
+}): { x: number; y: number; zoom: number } | null {
+  const { canvasWidth, canvasHeight, viewX, zoom, boxes } = input
+  if (!boxes.length || !(canvasWidth > 0) || !(canvasHeight > 0) || !(zoom > 0)) return null
+  const reserved = input.panelReservedWidth ?? STRUCTURE_PANEL_RESERVED_WIDTH
+  const panelLeft = canvasWidth - Math.min(reserved, canvasWidth / 2)
+  if (!boxes.some((box) => viewX + (box.x + box.width) * zoom > panelLeft)) return null
+  const centers = boxes.map((box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 }))
+  const centerX = (Math.min(...centers.map((center) => center.x)) + Math.max(...centers.map((center) => center.x))) / 2
+  const centerY = (Math.min(...centers.map((center) => center.y)) + Math.max(...centers.map((center) => center.y))) / 2
+  return { x: panelLeft / 2 - centerX * zoom, y: canvasHeight / 2 - centerY * zoom, zoom }
+}
+
 /** 同一对对象之间的多条关系（不分方向）按 34px 间距对称错开。 */
 function offsetParallelRelations(edges: StructureEdge[]): StructureEdge[] {
   const relationGroups = new Map<string, StructureEdge[]>()
@@ -508,6 +565,8 @@ export function buildStructureGraph(
 ): { nodes: StructureNode[]; edges: StructureEdge[] } {
   const nodes: StructureNode[] = []
   const edges: StructureEdge[] = []
+  const actionCount = new Map<string, number>()
+  for (const action of workspace.actions) actionCount.set(action.object_type_id, (actionCount.get(action.object_type_id) ?? 0) + 1)
 
   for (const objectType of workspace.objectTypes) {
     nodes.push({
@@ -517,10 +576,9 @@ export function buildStructureGraph(
       data: {
         kind: 'object',
         entityId: objectType.id,
-        label: objectType.displayName || objectType.name,
+        label: objectType.display_name || objectType.name,
         technicalName: objectType.name,
-        subtitle: '',
-        primaryKey: objectType.primaryKey,
+        subtitle: `${objectType.properties.length} 个属性 · ${actionCount.get(objectType.id) ?? 0} 个动作`,
       },
     })
     if (level !== 2) continue
@@ -534,7 +592,7 @@ export function buildStructureGraph(
           kind: 'property',
           entityId: property.id || property.name,
           parentObjectId: objectType.id,
-          label: property.displayName || property.name,
+          label: property.display_name || property.name,
           technicalName: property.name,
           subtitle: `${property.type || 'unknown'}${property.required ? ' · 必填' : ''}${property.source === 'computed' ? ' · 派生' : ''}`,
         },
@@ -553,23 +611,23 @@ export function buildStructureGraph(
         data: {
           kind: 'action',
           entityId: action.id,
-          parentObjectId: action.objectTypeId,
-          label: action.displayName || action.name,
+          parentObjectId: action.object_type_id,
+          label: action.display_name || action.name,
           technicalName: action.name,
-          subtitle: `${action.rules.length} 条规则${action.requiresApproval ? ' · 需审批' : ''}`,
+          subtitle: `${action.rules.length} 条规则${action.requires_approval ? ' · 需审批' : ''}`,
         },
       })
-      edges.push({ id: `acts:${id}`, source: action.objectTypeId, target: id, type: 'structure', selectable: false, data: { kind: 'action', offset: 0 } })
+      edges.push({ id: `acts:${id}`, source: action.object_type_id, target: id, type: 'structure', selectable: false, data: { kind: 'action', offset: 0 } })
     }
   }
 
   for (const link of workspace.linkTypes) {
     edges.push({
       id: relationEdgeId(link.id),
-      source: link.sourceObjectTypeId,
-      target: link.targetObjectTypeId,
+      source: link.source_object_type_id,
+      target: link.target_object_type_id,
       type: 'structure',
-      data: { kind: 'relation', entityId: link.id, label: link.displayName || link.name, offset: 0 },
+      data: { kind: 'relation', entityId: link.id, label: link.display_name || link.name, offset: 0 },
     })
   }
 
@@ -578,7 +636,7 @@ export function buildStructureGraph(
   for (const objectType of workspace.objectTypes) {
     clusterGeometries.set(objectType.id, clusterGeometry(
       objectType.properties.map((property) => propertyNodeId(objectType.id, property)),
-      workspace.actions.filter((action) => action.objectTypeId === objectType.id).map((action) => actionNodeId(action.id)),
+      workspace.actions.filter((action) => action.object_type_id === objectType.id).map((action) => actionNodeId(action.id)),
     ))
   }
   // 对象位置只有一套共享锚点：L1 直接用，L2 在其上放大展开；历史写入的 l2:<objectId> 不再生效
@@ -630,13 +688,13 @@ export function functionUsage(workspace: Pick<StructureWorkspace, 'objectTypes' 
   let propertyCount = 0
   let actionCount = 0
 
-  if (fn.targetObjectTypeId) {
-    result.nodes.add(fn.targetObjectTypeId)
+  if (fn.target_object_type_id) {
+    result.nodes.add(fn.target_object_type_id)
     objectCount += 1
   }
   for (const objectType of workspace.objectTypes) {
     for (const property of objectType.properties) {
-      if (property.functionId !== functionId) continue
+      if (property.function_id !== functionId) continue
       const nodeId = propertyNodeId(objectType.id, property)
       result.nodes.add(nodeId)
       result.contextNodes.add(objectType.id)
@@ -645,14 +703,14 @@ export function functionUsage(workspace: Pick<StructureWorkspace, 'objectTypes' 
     }
   }
   for (const action of workspace.actions) {
-    if (action.id !== fn.targetActionId && action.validationFunctionId !== functionId && !containsFunctionReference(action.rules, functionId)) continue
+    if (action.id !== fn.target_action_id && action.validation_function_id !== functionId && !containsFunctionReference(action.rules, functionId)) continue
     const nodeId = actionNodeId(action.id)
     result.nodes.add(nodeId)
-    result.contextNodes.add(action.objectTypeId)
+    result.contextNodes.add(action.object_type_id)
     result.edges.add(`acts:${nodeId}`)
     actionCount += 1
   }
-  result.summary = `${fn.displayName || fn.name}：${objectCount} 个对象、${propertyCount} 个属性、${actionCount} 个动作直接使用`
+  result.summary = `${fn.display_name || fn.name}：${objectCount} 个对象、${propertyCount} 个属性、${actionCount} 个动作直接使用`
   return result
 }
 
@@ -666,14 +724,14 @@ export function sentinelUsage(workspace: Pick<StructureWorkspace, 'objectTypes' 
 
   const aliasMap = new Map<string, string>()
   const bindingFilters: string[] = []
-  const primaryAlias = sentinel.primaryAlias || sentinel.bindings[0]?.alias
+  const primaryAlias = sentinel.primary_alias || sentinel.bindings[0]?.alias
   for (const binding of sentinel.bindings) {
-    aliasMap.set(binding.alias, binding.objectTypeId)
-    result.nodes.add(binding.objectTypeId)
+    aliasMap.set(binding.alias, binding.object_type_id)
+    result.nodes.add(binding.object_type_id)
     if (binding.filter) bindingFilters.push(binding.filter)
-    if (binding.alias === primaryAlias) result.primaryNodes.add(binding.objectTypeId)
+    if (binding.alias === primaryAlias) result.primaryNodes.add(binding.object_type_id)
   }
-  for (const link of sentinel.links) result.edges.add(relationEdgeId(link.linkTypeId))
+  for (const link of sentinel.links) result.edges.add(relationEdgeId(link.link_type_id))
 
   const propertyNodes = new Set<string>()
   const addProperty = (alias: unknown, propertyName: unknown) => {
@@ -688,9 +746,9 @@ export function sentinelUsage(workspace: Pick<StructureWorkspace, 'objectTypes' 
     result.contextNodes.add(object.id)
     result.edges.add(`owns:${id}`)
   }
-  for (const row of sentinel.conditionRows ?? []) {
-    addProperty(row.leftAlias, row.leftProp)
-    if (row.rightKind === 'property') addProperty(row.rightAlias, row.rightProp)
+  for (const row of sentinel.condition_rows ?? []) {
+    addProperty(row.left_alias, row.left_prop)
+    if (row.right_kind === 'property') addProperty(row.right_alias, row.right_prop)
   }
 
   const condition = [sentinel.condition ?? '', ...bindingFilters].join(' ')
@@ -713,23 +771,23 @@ export function sentinelUsage(workspace: Pick<StructureWorkspace, 'objectTypes' 
     }
     if (!value || typeof value !== 'object') return
     const record = value as Record<string, unknown>
-    const source = String(record.sourceType ?? record.source ?? '')
+    const source = String(record.source_type ?? record.source ?? '')
     if (source === 'property' || source === 'match' || source === 'match_property') {
-      addProperty(record.alias, record.property ?? record.sourceValue)
+      addProperty(record.alias, record.property ?? record.source_value)
     }
     Object.values(record).forEach(visitParameter)
   }
-  visitParameter(sentinel.actionParameters)
+  visitParameter(sentinel.action_parameters)
 
-  for (const actionId of sentinel.actionIds) {
+  for (const actionId of sentinel.action_ids) {
     const action = workspace.actions.find((item) => item.id === actionId)
     if (!action) continue
     const id = actionNodeId(action.id)
     result.nodes.add(id)
-    result.contextNodes.add(action.objectTypeId)
+    result.contextNodes.add(action.object_type_id)
     result.edges.add(`acts:${id}`)
   }
-  result.summary = `${sentinel.displayName || sentinel.name}：覆盖 ${aliasMap.size} 个对象、${result.edges.size - propertyNodes.size} 个关系/动作连接、${propertyNodes.size} 个条件属性、${sentinel.actionIds.length} 个动作`
+  result.summary = `${sentinel.display_name || sentinel.name}：覆盖 ${aliasMap.size} 个对象、${result.edges.size - propertyNodes.size} 个关系/动作连接、${propertyNodes.size} 个条件属性、${sentinel.action_ids.length} 个动作`
   return result
 }
 
@@ -759,15 +817,15 @@ export interface SearchResult {
 }
 
 export const SEARCH_KIND_LABEL: Record<SearchKind, string> = {
-  object: '对象',
-  relation: '关系',
-  property: '属性',
-  action: '动作',
+  object: '对象实体',
+  relation: '实体关系',
+  property: '实体属性',
+  action: '执行动作',
 }
 
 export function objectDisplayName(workspace: Pick<StructureWorkspace, 'objectTypes'>, id: string): string {
   const item = workspace.objectTypes.find((objectType) => objectType.id === id)
-  return item?.displayName || item?.name || id
+  return item?.display_name || item?.name || id
 }
 
 /** L1 只能搜对象与关系；L2 再加属性与动作。 */
@@ -775,28 +833,28 @@ export function buildSearchIndex(
   workspace: Pick<StructureWorkspace, 'objectTypes' | 'linkTypes' | 'actions'>,
   level: StructureLevel,
 ): SearchResult[] {
-  const objects = workspace.objectTypes.map((item): SearchResult => ({ id: item.id, kind: 'object', label: item.displayName || item.name, technicalName: item.name }))
+  const objects = workspace.objectTypes.map((item): SearchResult => ({ id: item.id, kind: 'object', label: item.display_name || item.name, technicalName: item.name }))
   const relations = workspace.linkTypes.map((item): SearchResult => ({
     id: relationEdgeId(item.id),
     kind: 'relation',
-    label: item.displayName || item.name,
+    label: item.display_name || item.name,
     technicalName: item.name,
-    context: `${objectDisplayName(workspace, item.sourceObjectTypeId)} → ${objectDisplayName(workspace, item.targetObjectTypeId)}`,
+    context: `${objectDisplayName(workspace, item.source_object_type_id)} → ${objectDisplayName(workspace, item.target_object_type_id)}`,
   }))
   if (level === 1) return [...objects, ...relations]
   const properties = workspace.objectTypes.flatMap((objectType) => objectType.properties.map((property): SearchResult => ({
     id: propertyNodeId(objectType.id, property),
     kind: 'property',
-    label: property.displayName || property.name,
+    label: property.display_name || property.name,
     technicalName: property.name,
-    context: objectType.displayName || objectType.name,
+    context: objectType.display_name || objectType.name,
   })))
   const actions = workspace.actions.map((item): SearchResult => ({
     id: actionNodeId(item.id),
     kind: 'action',
-    label: item.displayName || item.name,
+    label: item.display_name || item.name,
     technicalName: item.name,
-    context: objectDisplayName(workspace, item.objectTypeId),
+    context: objectDisplayName(workspace, item.object_type_id),
   }))
   return [...objects, ...relations, ...properties, ...actions]
 }
@@ -814,6 +872,28 @@ export function filterSearch(index: SearchResult[], query: string, limit = SEARC
 /** 函数体为空或显式停用都算未启用；body 缺省（老快照）不算。 */
 export function isFunctionDisabled(fn: Pick<OntologyFunction, 'enabled' | 'body'>): boolean {
   return fn.enabled === false || (fn.body !== undefined && !fn.body.trim())
+}
+
+/** 计算函数选择器的元信息（照参考 functionDependencyMeta）：布尔表达式是校验，其余是派生。 */
+export function functionDependencyMeta(fn: Pick<OntologyFunction, 'language' | 'return_type' | 'enabled' | 'body'>): string {
+  const validation = fn.language === 'expression' && fn.return_type === 'boolean'
+  return [validation ? '校验表达式' : '派生表达式', isFunctionDisabled(fn) ? '未启用' : null].filter(Boolean).join(' · ')
+}
+
+/** 哨兵选择器的元信息（照参考）：状态 · 触发方式；内置哨兵启用时不报状态。 */
+export function sentinelDependencyMeta(
+  sentinel: Pick<StructureSentinel, 'origin' | 'enabled' | 'validation_report' | 'trial_current' | 'on_schedule' | 'on_change'>,
+): string {
+  let state: string | null
+  if (sentinel.origin === 'assistant_dynamic') {
+    if (sentinel.validation_report?.passed === false) state = '版本不兼容'
+    else if (sentinel.trial_current === false) state = '待试跑'
+    else state = sentinel.enabled === false ? '已停用' : '已启用'
+  } else {
+    state = sentinel.enabled === false ? '已停用' : null
+  }
+  const trigger = sentinel.on_schedule ? '定时扫描' : sentinel.on_change ? '变更触发' : '规则触发'
+  return [state, trigger].filter(Boolean).join(' · ')
 }
 
 // ============================================================
@@ -904,21 +984,23 @@ export function objectFunctions(
   objectId: string,
 ): OntologyFunction[] {
   const object = workspace.objectTypes.find((item) => item.id === objectId)
-  const actions = workspace.actions.filter((item) => item.objectTypeId === objectId)
+  const actions = workspace.actions.filter((item) => item.object_type_id === objectId)
   const ids = new Set<string>()
   object?.properties.forEach((property) => {
-    if (property.functionId) ids.add(property.functionId)
+    if (property.function_id) ids.add(property.function_id)
   })
   actions.forEach((action) => {
-    if (action.validationFunctionId) ids.add(action.validationFunctionId)
+    if (action.validation_function_id) ids.add(action.validation_function_id)
   })
   return workspace.functions.filter((fn) =>
-    fn.targetObjectTypeId === objectId
+    fn.target_object_type_id === objectId
     || ids.has(fn.id)
-    || (fn.targetActionId !== undefined && actions.some((action) => action.id === fn.targetActionId)))
+    || (fn.target_action_id !== undefined && actions.some((action) => action.id === fn.target_action_id)))
 }
 
 /** 对象依赖的哨兵：绑定范围里包含该对象的哨兵。 */
 export function objectSentinels(workspace: Pick<StructureWorkspace, 'sentinels'>, objectId: string): StructureSentinel[] {
-  return workspace.sentinels.filter((sentinel) => sentinel.bindings.some((binding) => binding.objectTypeId === objectId))
+  return workspace.sentinels.filter((sentinel) =>
+    (sentinel.bindings ?? []).some((binding) => binding.object_type_id === objectId),
+  )
 }

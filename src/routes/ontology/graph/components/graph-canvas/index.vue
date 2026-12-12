@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 import {
   Background,
   ConnectionMode,
   Controls,
   MarkerType,
   MiniMap,
+  Panel,
   VueFlow,
   setupVueFlow,
   type Edge,
@@ -20,7 +22,7 @@ import { edgeHandleSides, parallelOffsets, type NodeBox } from '../../edges'
 import type { GraphWorkspaceStore } from '../../store'
 import { NODE_WIDTH, estimateNodeSize } from '../../types'
 import type { ElementRef } from '../../model'
-import { CARDINALITY_LABEL, NODE_PROPERTY_LIMIT, PROPERTY_TYPE_LABEL, type LinkEdgeData, type ObjectNodeData } from '../../types'
+import { CARDINALITY_LABEL, NODE_PROPERTY_LIMIT, type LinkEdgeData, type ObjectNodeData } from '../../types'
 import ObjectNode from '../object-node/index.vue'
 import LinkEdge from '../link-edge/index.vue'
 
@@ -31,6 +33,7 @@ const emit = defineEmits<{
   connect: [payload: { source: string; target: string }]
   startLink: [sourceId: string]
   browseInstances: [objectTypeId: string]
+  requestDelete: [ref: ElementRef]
 }>()
 
 const store = props.workspace
@@ -41,16 +44,39 @@ const FALLBACK_HEIGHT = 220
 const FALLBACK_WIDTH = NODE_WIDTH
 
 const canvasRef = ref<HTMLElement | null>(null)
+const canvasSize = ref({ width: 0, height: 0 })
+const showMiniMap = computed(() => canvasSize.value.width >= 620 && canvasSize.value.height >= 340)
+const compactMiniMap = computed(() => canvasSize.value.width < 960 || canvasSize.value.height < 520)
 const nodes = shallowRef<Node<ObjectNodeData, 'object'>[]>([])
 const edges = shallowRef<Edge<LinkEdgeData, 'link'>[]>([])
 const nodeTypes = markRaw({ object: ObjectNode })
 const edgeTypes = markRaw({ link: LinkEdge })
+const zoom = ref(1)
 
 let fitted = false
+let resizeFrame = 0
+let lastVisibleSize = { width: 0, height: 0 }
 /** 自动布局后等节点重新测量完再贴合，直接用测量尺寸算包围盒。 */
 let fitAfterLayout = false
+/** 画布首次贴合完成前先不显示：默认视口在左上角，直接播贴合动画会看到内容从角落滑到中间。 */
+const ready = ref(false)
 /** 节点重建后恢复选中，避免编辑结构时选中态丢失。 */
 let pendingSelection: ElementRef | null = null
+
+useResizeObserver(canvasRef, ([entry]) => {
+  if (!entry) return
+  const width = Math.round(entry.contentRect.width)
+  const height = Math.round(entry.contentRect.height)
+  // 缓存页签临时离开文档时会变为零，保留上次可见尺寸和用户视角。
+  if (width <= 0 || height <= 0) return
+  canvasSize.value = { width, height }
+  const changed = lastVisibleSize.width > 0
+    && (width !== lastVisibleSize.width || height !== lastVisibleSize.height)
+  lastVisibleSize = { width, height }
+  if (!changed || !fitted) return
+  cancelAnimationFrame(resizeFrame)
+  resizeFrame = requestAnimationFrame(() => fitAll(false))
+})
 
 function toBoxes(overrides?: Record<string, { x: number; y: number }>): NodeBox[] {
   return store.structure.value.objectTypes.map((item) => {
@@ -70,15 +96,15 @@ function buildNodes(): Node<ObjectNodeData, 'object'>[] {
     const rows = item.properties.slice(0, NODE_PROPERTY_LIMIT).map((property) => ({
       id: property.id,
       name: property.name,
-      label: property.displayName || property.name,
-      type: PROPERTY_TYPE_LABEL[property.type],
+      label: property.display_name || property.name,
+      type: property.type,
       required: property.required,
-      primary: property.name === item.primaryKey,
+      primary: property.name === item.primary_key,
       computed: property.source === 'computed',
     }))
     const related = actions
-      .filter((action) => action.objectTypeId === item.id)
-      .map((action) => ({ id: action.id, label: action.displayName || action.name, requiresApproval: action.requiresApproval }))
+      .filter((action) => action.object_type_id === item.id)
+      .map((action) => ({ id: action.id, label: action.display_name || action.name, requiresApproval: action.requires_approval }))
     const selected = store.selection.value?.kind === 'object' && store.selection.value.id === item.id
     const size = estimateNodeSize(item.properties.length, related.length)
     return {
@@ -89,7 +115,7 @@ function buildNodes(): Node<ObjectNodeData, 'object'>[] {
       initialHeight: size.height,
       selected,
       data: {
-        title: item.displayName || item.name,
+        title: item.display_name || item.name,
         name: item.name,
         icon: item.icon,
         color: item.color,
@@ -104,25 +130,25 @@ function buildNodes(): Node<ObjectNodeData, 'object'>[] {
 function buildEdges(baseNodes: NodeBox[]): Edge<LinkEdgeData, 'link'>[] {
   const links = store.structure.value.linkTypes
   const offsets = parallelOffsets(
-    links.map((item) => ({ id: item.id, source: item.sourceObjectTypeId, target: item.targetObjectTypeId })),
+    links.map((item) => ({ id: item.id, source: item.source_object_type_id, target: item.target_object_type_id })),
   )
   const byId = new Map(baseNodes.map((node) => [node.id, node]))
   return links.map((item) => {
-    const source = byId.get(item.sourceObjectTypeId)
-    const target = byId.get(item.targetObjectTypeId)
+    const source = byId.get(item.source_object_type_id)
+    const target = byId.get(item.target_object_type_id)
     const [sourceSide, targetSide] = source && target ? edgeHandleSides(source, target) : ['right', 'left']
     const selected = store.selection.value?.kind === 'link' && store.selection.value.id === item.id
     return {
       id: item.id,
       type: 'link',
-      source: item.sourceObjectTypeId,
-      target: item.targetObjectTypeId,
+      source: item.source_object_type_id,
+      target: item.target_object_type_id,
       sourceHandle: `source-${sourceSide}`,
       targetHandle: `target-${targetSide}`,
       selected,
-      label: `${item.displayName || item.name}  ${CARDINALITY_LABEL[item.cardinality] ?? ''}`.trim(),
+      label: `${item.display_name || item.name}  ${CARDINALITY_LABEL[item.cardinality] ?? ''}`.trim(),
       markerEnd: MarkerType.ArrowClosed,
-      data: { label: item.displayName || item.name, offset: offsets.get(item.id) ?? 0 },
+      data: { label: item.display_name || item.name, offset: offsets.get(item.id) ?? 0 },
     }
   })
 }
@@ -158,11 +184,28 @@ watch(
 
 // 换版本/重新加载后重新贴合视口
 watch(
-  () => store.workspace.value?.versionId,
+  () => store.workspace.value?.version_id,
   () => {
     fitted = false
   },
 )
+
+/**
+ * 节点或边的集合一变（新建、删除、撤销、导入）就贴合视口（照参考 Canvas topologyKey，延迟 80ms 等新节点渲染）。
+ * 只改属性、拖动不触发；首次加载由 onNodesInitialized 贴合。
+ */
+const topologyKey = computed(() => {
+  const current = store.structure.value
+  const nodeIds = current.objectTypes.map((item) => item.id).sort().join(',')
+  const edgeIds = current.linkTypes.map((item) => item.id).sort().join(',')
+  return `${nodeIds}|${edgeIds}`
+})
+let topologyTimer: ReturnType<typeof setTimeout> | undefined
+watch(topologyKey, () => {
+  if (!fitted) return
+  clearTimeout(topologyTimer)
+  topologyTimer = setTimeout(fitAll, 80)
+})
 
 /** 拖动节点时端点换侧：只更新连到该节点的边，且只改真正换侧的。 */
 let dragFrame = 0
@@ -191,8 +234,13 @@ function onNodeDragStop({ node }: NodeDragEvent<Node<ObjectNodeData, 'object'>>)
   store.moveNodes({ [node.id]: { x: Math.round(node.position.x), y: Math.round(node.position.y) } })
 }
 
+// 照参考：单击只选中，双击才打开定义面板；点空白只清选中，不关面板
 function onNodeClick({ node }: NodeMouseEvent<Node<ObjectNodeData, 'object'>>) {
   store.select({ kind: 'object', id: node.id })
+}
+
+function onNodeDoubleClick({ node }: NodeMouseEvent<Node<ObjectNodeData, 'object'>>) {
+  store.openEdit({ kind: 'object', id: node.id })
 }
 
 function onEdgeClick({ edge }: EdgeMouseEvent<Edge<LinkEdgeData, 'link'>>) {
@@ -200,7 +248,7 @@ function onEdgeClick({ edge }: EdgeMouseEvent<Edge<LinkEdgeData, 'link'>>) {
 }
 
 function onEdgeDoubleClick({ edge }: EdgeMouseEvent<Edge<LinkEdgeData, 'link'>>) {
-  store.select({ kind: 'link', id: edge.id })
+  store.openEdit({ kind: 'link', id: edge.id })
 }
 
 function onPaneClick() {
@@ -225,14 +273,16 @@ function onNodesInitialized() {
   }
   if (fitted) return
   fitted = true
-  fitAll()
+  // 宽屏保持原来的 100% 初始视角，嵌入小工作区则完整展示节点。
+  const compact = (canvasRef.value?.clientWidth ?? 0) < 960 || (canvasRef.value?.clientHeight ?? 0) < 480
+  fitAll(false, compact ? undefined : 1)
 }
 
 /**
  * 自己算包围盒再设视口。内置 fitView 依赖刚重建节点的测量缓存，
  * 自动布局后常常按旧尺寸换算，节点会被裁在视口外。
  */
-function fitAll() {
+function fitAll(animate = true, forceZoom?: number) {
   const el = canvasRef.value
   if (!el) return
   const boxes: Array<{ x: number; y: number; width: number; height: number }> = []
@@ -249,15 +299,31 @@ function fitAll() {
   }
   const width = el.clientWidth
   const height = el.clientHeight
-  if (!boxes.length || !width || !height) return
+  if (!boxes.length || !width || !height) {
+    // 没有对象可贴合（空图）：画布照常显示，只是没什么可定位的
+    if (!boxes.length) ready.value = true
+    return
+  }
   const minX = Math.min(...boxes.map((box) => box.x))
   const minY = Math.min(...boxes.map((box) => box.y))
   const maxX = Math.max(...boxes.map((box) => box.x + box.width))
   const maxY = Math.max(...boxes.map((box) => box.y + box.height))
   // 数字 padding 的单位是像素：左侧让出工具栏、底部让出阶段条
-  const padding = { top: 40, right: 48, bottom: 72, left: 72 }
-  const viewport = getViewportForBounds({ x: minX, y: minY, width: maxX - minX, height: maxY - minY }, width, height, 0.1, 0.9, padding)
-  void setViewport(viewport, { duration: 200 })
+  const compact = width < 620 || height < 340
+  const padding = compact
+    ? { top: 52, right: 24, bottom: 64, left: 64 }
+    : { top: 40, right: 48, bottom: 72, left: 72 }
+  const viewport = forceZoom !== undefined
+    ? { x: (width - padding.left - padding.right) / 2 - forceZoom * (minX + maxX) / 2, y: (height - padding.top - padding.bottom) / 2 - forceZoom * (minY + maxY) / 2, zoom: forceZoom }
+    : getViewportForBounds({ x: minX, y: minY, width: maxX - minX, height: maxY - minY }, width, height, 0.1, 0.9, padding)
+  if (ready.value && animate) {
+    void setViewport(viewport, { duration: 200 })
+    return
+  }
+  // 首次贴合直接落位，贴合完成后再显示画布，省掉「从左上角滑到中间」的动画
+  void setViewport(viewport, { duration: 0 }).then(() => {
+    ready.value = true
+  })
 }
 
 /** 搜索/校验定位：把目标元素移到视口中心。 */
@@ -274,7 +340,7 @@ function focusElement(ref: ElementRef) {
   if (ref.kind === 'link') {
     const link = store.structure.value.linkTypes.find((item) => item.id === ref.id)
     if (!link) return
-    const points = [link.sourceObjectTypeId, link.targetObjectTypeId].map((id) => getInternalNode(id))
+    const points = [link.source_object_type_id, link.target_object_type_id].map((id) => getInternalNode(id))
     const centers = points.map((internal) => internal?.internals.positionAbsolute).filter((point): point is { x: number; y: number } => Boolean(point))
     if (!centers.length) return
     const x = centers.reduce((sum, point) => sum + point.x + FALLBACK_WIDTH / 2, 0) / centers.length
@@ -318,42 +384,51 @@ const menuItems = computed(() => {
   const editable = store.editable.value
   if (target.kind === 'node') {
     return [
-      { label: '编辑定义', icon: 'i-lucide-pencil', onSelect: () => store.select({ kind: 'object', id: target.id }) },
-      { label: '新建关系', icon: 'i-lucide-link', disabled: !editable, onSelect: () => emit('startLink', target.id) },
+      // 文案照参考 Canvas 右键菜单；只读态是我们多出来的，按列表的「查看…详情」
+      { label: editable ? '编辑对象' : '查看对象详情', icon: editable ? 'i-lucide-pencil' : 'i-lucide-eye', onSelect: () => store.openEdit({ kind: 'object', id: target.id }) },
+      { label: '创建关系', icon: 'i-lucide-link', disabled: !editable, onSelect: () => emit('startLink', target.id) },
       {
-        label: '浏览实例',
+        label: '浏览实例数据',
         icon: 'i-lucide-table',
-        disabled: !store.isRuntime.value,
+        // 和运行时菜单一致：各阶段都能打开，不可浏览的阶段由面板显示「仅查看」
         onSelect: () => emit('browseInstances', target.id),
       },
       { label: '居中显示', icon: 'i-lucide-crosshair', onSelect: () => focusElement({ kind: 'object', id: target.id }) },
-      { label: '删除…', icon: 'i-lucide-trash-2', color: 'error' as const, disabled: !editable, onSelect: () => store.deleteElement({ kind: 'object', id: target.id }) },
+      { label: '删除…', icon: 'i-lucide-trash-2', color: 'error' as const, disabled: !editable, onSelect: () => emit('requestDelete', { kind: 'object', id: target.id }) },
     ]
   }
   if (target.kind === 'edge') {
     return [
-      { label: '编辑定义', icon: 'i-lucide-pencil', onSelect: () => store.select({ kind: 'link', id: target.id }) },
+      { label: editable ? '编辑关系' : '查看关系详情', icon: editable ? 'i-lucide-pencil' : 'i-lucide-eye', onSelect: () => store.openEdit({ kind: 'link', id: target.id }) },
       { label: '居中显示', icon: 'i-lucide-crosshair', onSelect: () => focusElement({ kind: 'link', id: target.id }) },
-      { label: '删除…', icon: 'i-lucide-trash-2', color: 'error' as const, disabled: !editable, onSelect: () => store.deleteElement({ kind: 'link', id: target.id }) },
+      { label: '删除…', icon: 'i-lucide-trash-2', color: 'error' as const, disabled: !editable, onSelect: () => emit('requestDelete', { kind: 'link', id: target.id }) },
     ]
   }
   return [
     {
-      label: '在此新建对象',
+      label: '在此创建对象',
       icon: 'i-lucide-box',
       disabled: !editable,
       onSelect: () => {
         if (target.kind !== 'pane') return
-        const position = screenToFlowPosition({ x: target.x, y: target.y })
-        store.addObject({ x: Math.round(position.x), y: Math.round(position.y) })
+        // 打开创建表单，应用后落在右键点击的位置（照参考 Canvas 的 pendingNodePosition）
+        store.openCreate('object', screenToFlowPosition({ x: target.x, y: target.y }))
       },
     },
     { label: '自动布局', icon: 'i-lucide-layout-grid', onSelect: () => store.autoLayout('dagre', 'LR') },
-    { label: '显示全部', icon: 'i-lucide-crosshair', onSelect: fitAll },
+    { label: '显示全部', icon: 'i-lucide-crosshair', onSelect: () => fitAll() },
   ]
 })
 
-onBeforeUnmount(() => cancelAnimationFrame(dragFrame))
+onBeforeUnmount(() => {
+  cancelAnimationFrame(dragFrame)
+  cancelAnimationFrame(resizeFrame)
+  clearTimeout(topologyTimer)
+})
+
+function onViewportChange({ zoom: z }: { zoom: number }) {
+  zoom.value = z
+}
 
 defineExpose({ focusElement, fitAll })
 </script>
@@ -367,7 +442,7 @@ defineExpose({ focusElement, fitAll })
           v-model:edges="edges"
           :node-types="nodeTypes"
           :edge-types="edgeTypes"
-          :class="$style.flow"
+          :class="[$style.flow, { [$style.hidden]: !ready }]"
           :connection-mode="ConnectionMode.Loose"
           :nodes-draggable="true"
           :nodes-connectable="store.editable.value"
@@ -382,6 +457,7 @@ defineExpose({ focusElement, fitAll })
           :pro-options="{ hideAttribution: true }"
           @connect="onConnect"
           @node-click="onNodeClick"
+          @node-double-click="onNodeDoubleClick"
           @node-drag="onNodeDrag"
           @node-drag-stop="onNodeDragStop"
           @node-context-menu="onNodeContextMenu"
@@ -391,10 +467,12 @@ defineExpose({ focusElement, fitAll })
           @pane-click="onPaneClick"
           @pane-context-menu="onPaneContextMenu"
           @nodes-initialized="onNodesInitialized"
+          @viewport-change="onViewportChange"
         >
           <Background :gap="24" :size="1" />
-          <MiniMap :class="$style.minimap" pannable zoomable :node-border-radius="4" :width="160" :height="110" />
+          <MiniMap v-if="showMiniMap" :class="$style.minimap" pannable zoomable :node-border-radius="4" :width="compactMiniMap ? 120 : 160" :height="compactMiniMap ? 80 : 110" />
           <Controls :class="$style.controls" :show-interactive="false" position="bottom-left" />
+          <Panel position="bottom-left" :class="$style.zoomBadge">{{ Math.round(zoom * 100) }}%</Panel>
         </VueFlow>
       </div>
     </UContextMenu>
@@ -402,8 +480,8 @@ defineExpose({ focusElement, fitAll })
     <div v-if="store.structure.value.objectTypes.length === 0" :class="$style.empty">
       <div :class="$style.emptyCard">
         <i :class="[$style.emptyIcon, 'icon icon-box']" />
-        <p :class="$style.emptyText">{{ store.editable.value ? '还没有对象，先建一个对象再连线' : '该版本没有对象' }}</p>
-        <UButton v-if="store.editable.value" label="新建对象" @click="store.addObject()" />
+        <p :class="$style.emptyText">{{ store.editable.value ? '从第一个对象开始' : '暂无模型结构可展示' }}</p>
+        <UButton v-if="store.editable.value" icon="i-lucide-plus" label="创建对象" @click="store.openCreate('object')" />
       </div>
     </div>
   </div>

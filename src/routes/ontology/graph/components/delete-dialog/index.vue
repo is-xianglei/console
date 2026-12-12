@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ElementRef } from '../../model'
 import type { GraphWorkspaceStore } from '../../store'
 
@@ -10,7 +10,7 @@ const emit = defineEmits<{ close: []; deleted: [] }>()
 
 const open = ref(true)
 const impact = computed(() => props.workspace.impactOf(props.target))
-const title = computed(() => `删除${props.workspace.elementLabelOf(props.target)}`)
+const title = computed(() => `删除${props.workspace.elementLabelOf(props.target)}？`)
 const removedCount = computed(() => {
   const groups = impact.value?.groups.filter((group) => group.tone === 'removed') ?? []
   return groups.reduce((sum, group) => sum + group.items.length, 0)
@@ -21,13 +21,28 @@ function confirm() {
   emit('deleted')
   emit('close')
 }
+
+/**
+ * 回车确认删除（照参考 DeleteSelectedDialog）；捕获阶段拦截，避免焦点所在按钮再响应一次。
+ * 键盘焦点停在「取消」上时回车仍是取消。
+ */
+function onKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Enter' || event.repeat || event.isComposing) return
+  if (event.target instanceof HTMLElement && event.target.closest('[data-delete-cancel]')) return
+  event.preventDefault()
+  event.stopPropagation()
+  confirm()
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown, true))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
 </script>
 
 <template>
   <UModal v-model:open="open" :title="title" @update:open="(value) => { if (!value) emit('close') }">
     <template #body>
       <p :class="$style.target">
-        {{ removedCount > 0 ? `以下 ${removedCount} 项会一并删除：` : '没有关联内容，只删除元素本身。可用 Ctrl+Z 撤销。' }}
+        {{ removedCount > 0 ? '以下关联内容将被一并删除：' : '无级联影响，仅删除该元素本身。可用 Ctrl+Z 撤销。' }}
       </p>
       <div
         v-for="group in impact?.groups ?? []"
@@ -49,8 +64,8 @@ function confirm() {
       </div>
     </template>
     <template #footer>
-      <UButton label="取消" color="neutral" variant="outline" @click="emit('close')" />
-      <UButton label="删除" color="error" @click="confirm" />
+      <UButton label="取消" color="neutral" variant="outline" data-delete-cancel @click="emit('close')" />
+      <UButton icon="i-lucide-trash-2" label="删除（Enter）" color="error" @click="confirm" />
     </template>
   </UModal>
 </template>

@@ -22,7 +22,7 @@ const props = defineProps<{
   nodes: NetworkGraphNode[]
   edges: NetworkGraphEdge[]
   sections: Pick<NetworkOntologySection, 'id' | 'name'>[]
-  colors: Map<string, string>
+  colors: Map<number, string>
   highlight: NetworkCanvasHighlight
   selectedNodeId?: string
 }>()
@@ -41,11 +41,14 @@ const FOCUS_ZOOM = 1.35
 const RESIZE_SETTLE_MS = 150
 /** 按下到松开移动超过这个距离算平移，不当作点空白取消选中。 */
 const CLICK_SLOP = 4
+/** 同参考：节点不超过这个数用 SVG（文字清晰），超过改用 canvas。 */
+const RENDERER_CANVAS_THRESHOLD = 120
 
 const theme = useChartTheme()
 const hostRef = ref<HTMLElement | null>(null)
 const viewport = shallowRef<{ width: number; height: number } | null>(null)
 const arranged = shallowRef<{ positions: Map<string, Point>; center: [number, number] } | null>(null)
+const zoom = ref(1)
 
 // 用户平移 / 缩放后的视图只存在 echarts 实例里；重建 option 时读回来，避免选中、高亮变化让视图跳回原位。
 let userRoamed = false
@@ -70,6 +73,8 @@ function measure() {
 }
 
 useResizeObserver(hostRef, measure)
+
+const renderer = computed(() => (props.nodes.length > RENDERER_CANVAS_THRESHOLD ? 'canvas' : 'svg'))
 
 // 只按节点 / 边 id 判断数据是否变化：分析结果叠加时数组会换新，但同一批节点不必重新布局。
 const dataKey = computed(() => `${props.nodes.map((node) => node.id).join('\n')}\u0001${props.edges.map((edge) => edge.id).join('\n')}`)
@@ -114,7 +119,11 @@ function bindChart(chart: ECharts) {
     const id = (params.data as { id?: string } | undefined)?.id ?? params.name
     if (id && !isNetworkViewPin(id)) emit('select', id)
   })
-  chart.on('graphroam', () => { userRoamed = true })
+  chart.on('graphroam', () => {
+    userRoamed = true
+    const view = readView(chart)
+    if (view) zoom.value = view.zoom
+  })
   const zr = chart.getZr()
   zr.on('mousedown', (event: { offsetX: number; offsetY: number }) => { pointerDown = { x: event.offsetX, y: event.offsetY } })
   zr.on('click', (event: { target?: unknown; offsetX: number; offsetY: number }) => {
@@ -156,18 +165,24 @@ function applyView(view: View) {
 }
 
 const api: NetworkCanvasApi = {
+  get zoom() {
+    return zoom.value
+  },
   zoomBy(factor) {
     const chart = chartInstance()
     const layout = arranged.value
     if (!chart || !layout) return
     const view = readView(chart) ?? { zoom: 1, center: layout.center }
     userRoamed = true
-    applyView({ zoom: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.zoom * factor)), center: view.center })
+    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.zoom * factor))
+    zoom.value = next
+    applyView({ zoom: next, center: view.center })
   },
   fit() {
     const layout = arranged.value
     if (!layout) return
     userRoamed = false
+    zoom.value = 1
     applyView({ zoom: 1, center: layout.center })
   },
   focusNode(nodeId) {
@@ -176,11 +191,13 @@ const api: NetworkCanvasApi = {
     if (!chart || !target) return
     const view = readView(chart)
     userRoamed = true
-    applyView({ zoom: Math.max(view?.zoom ?? 1, FOCUS_ZOOM), center: [target.x, target.y] })
+    const next = Math.max(view?.zoom ?? 1, FOCUS_ZOOM)
+    zoom.value = Math.min(next, ZOOM_MAX)
+    applyView({ zoom: next, center: [target.x, target.y] })
   },
 }
 
-defineExpose(api)
+defineExpose({ ...api, zoom })
 
 onMounted(() => {
   measure()
@@ -195,7 +212,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="hostRef" :class="$style.host">
-    <EChart :option="option" renderer="canvas" height="100%" label="本体网络画布" />
+    <EChart :option="option" :renderer="renderer" height="100%" label="本体网络画布" />
   </div>
 </template>
 

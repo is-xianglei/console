@@ -1,0 +1,70 @@
+/* 画布底部居中的分析摘要浮卡。 */
+.card {
+  position: absolute;
+  z-index: 3;
+  bottom: var(--space-sm);
+  left: 50%;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  width: min(520px, calc(100% - 2 * var(--space-md)));
+  padding: 10px var(--space-sm) 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  transform: translateX(-50%);
+}
+
+.icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.meta {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.disclaimer {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 0;
+  color: var(--status-warning);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+
+.disclaimerIcon {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  margin-top: 2px;
+}

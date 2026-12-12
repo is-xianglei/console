@@ -6,6 +6,7 @@
   padding: 12px 40px 16px;
 }
 .composer-inner {
+  position: relative;
   width: 100%;
   max-width: var(--composer-max);
   margin: 0 auto;
@@ -218,7 +219,7 @@
   82%, 100% { background-position: 0% 0; }
 }
 
-/* ===== 附件（UChatAttachment，前端占位，不上传）===== */
+/* ===== 附件 ===== */
 .attachments {
   display: flex;
   flex-wrap: wrap;
@@ -227,7 +228,100 @@
   /* 只收紧附件 → 文本的间距，不动文本 → 工具栏的间距 */
   margin-bottom: -4px;
 }
-/* 占位提示小字：告知用户附件不会真正上传 */
+.attachment-item {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+.attachment-progress-mask,
+.attachment-error-mask {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
+  pointer-events: none;
+}
+.attachment-progress-mask {
+  flex-direction: column;
+  gap: 4px;
+}
+.attachment-error-mask {
+  background: color-mix(in srgb, var(--bg-deep) 88%, transparent);
+}
+.attachment-error-mask > span {
+  pointer-events: none;
+}
+.attachment-progress {
+  --attachment-progress-radius: 999px;
+  appearance: none;
+  inline-size: min(72%, 116px);
+  block-size: 4px;
+  border: 0 solid;
+  border-radius: var(--attachment-progress-radius);
+  background: color-mix(in srgb, var(--text-dim) 28%, transparent);
+}
+.attachment-progress::-webkit-progress-bar {
+  border-radius: var(--attachment-progress-radius);
+  background: color-mix(in srgb, var(--text-dim) 28%, transparent);
+}
+.attachment-progress::-webkit-progress-value {
+  border-radius: var(--attachment-progress-radius);
+  background: var(--accent-agent);
+  transition: inline-size 180ms ease-out;
+}
+.attachment-progress::-moz-progress-bar {
+  border-radius: var(--attachment-progress-radius);
+  background: var(--accent-agent);
+}
+.attachment-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-visible);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.attachment-retry:hover {
+  background: var(--bg-hover);
+}
+.upload-confirmation {
+  position: absolute;
+  z-index: 30;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(560px, 100%);
+  padding: 9px 12px;
+  border: 1px solid var(--border-visible);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--bg-deep) 45%, transparent);
+}
+.upload-confirmation > :first-child {
+  flex: none;
+  margin-top: 1px;
+  color: var(--status-info);
+}
+/* 上传进度提示 */
 .attachments-note {
   font-size: var(--fs-sm);
   color: var(--text-dim);

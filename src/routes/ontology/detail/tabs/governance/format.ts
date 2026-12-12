@@ -4,14 +4,14 @@
 import type { FactKind } from '@/interfaces/ontology/model'
 
 export interface TargetLabelLike {
-  objectTypeName?: string | null
-  objectInstanceLabel?: string | null
+  object_type_name?: string | null
+  object_instance_label?: string | null
 }
 
 /** 目标摘要：实例标签已带类型名前缀时不再重复拼接。 */
 export function readableTargetSummary(target: TargetLabelLike, fallback = '未提供可读目标名称'): string {
-  const type = target.objectTypeName?.trim() || ''
-  const label = target.objectInstanceLabel?.trim() || ''
+  const type = target.object_type_name?.trim() || ''
+  const label = target.object_instance_label?.trim() || ''
   if (type && label) {
     if (label === type) return label
     if (label.startsWith(`${type} · `) || label.startsWith(`${type}·`)) return label
@@ -171,7 +171,7 @@ export function formatPercent(rate: number | null | undefined): string {
   return rate === null || rate === undefined || !Number.isFinite(rate) ? '—' : `${Math.round(rate * 100)}%`
 }
 
-/** 自治等级晋升条件的可读说明（工作台批准率单元格的悬停提示）。 */
+/** 工作台 L1 行「去草稿提升自治等级」下方常显的晋升条件（照参考 buildPromoteCtaReason）。 */
 export function buildPromoteReason(input: {
   recommendation: 'promote' | 'demote' | 'observe' | null
   recentCount: number
@@ -179,18 +179,65 @@ export function buildPromoteReason(input: {
   promoteMinDecisions: number
   promoteRate: number
 }): string {
-  if (input.recommendation === 'promote') return '批准率已达标，在草稿中提高自治等级并重新发布后生效'
-  return `晋升条件：近 ${input.promoteMinDecisions} 次批准率 ≥ ${Math.round(input.promoteRate * 100)}%（当前 ${input.recentCount} 次 · ${formatPercent(input.recentApprovalRate)}）`
+  if (input.recommendation === 'promote') return '批准率已达标。请在草稿中提高自治等级并重新发布后生效。'
+  return `晋升条件：近 ${input.promoteMinDecisions} 次批准率 ≥ ${Math.round(input.promoteRate * 100)}%（当前 ${input.recentCount} 次 / ${formatPercent(input.recentApprovalRate)}）`
+}
+
+export interface AutonomyGuideLike {
+  level: string
+  recommendation: 'promote' | 'demote' | 'observe' | null
+  recommendation_reason: string | null
+  decisions: { recent_count: number; recent_approval_rate: number | null }
+  thresholds: { promote_min_decisions: number; promote_rate: number }
+}
+
+/** L1 行的晋升入口：只有后端建议晋升时可点，晋升条件始终显示在按钮下方。 */
+export function promoteGuide(stat: AutonomyGuideLike): { enabled: boolean; hint: string } {
+  return {
+    enabled: stat.recommendation === 'promote',
+    hint: buildPromoteReason({
+      recommendation: stat.recommendation,
+      recentCount: stat.decisions.recent_count,
+      recentApprovalRate: stat.decisions.recent_approval_rate,
+      promoteMinDecisions: stat.thresholds.promote_min_decisions,
+      promoteRate: stat.thresholds.promote_rate,
+    }),
+  }
+}
+
+/** 非 L1 行显示后端给的建议原因（L1 行看晋升条件）；降级建议标红。 */
+export function recommendationNote(stat: AutonomyGuideLike): { text: string; tone: 'error' | 'muted' } | null {
+  const text = stat.recommendation_reason?.trim()
+  if (!text || stat.level === 'L1') return null
+  return { text, tone: stat.recommendation === 'demote' ? 'error' : 'muted' }
+}
+
+/** 非管理员打开待审批详情时的提示，也是禁用的「拒绝」「批准并执行」的悬停说明。 */
+export const NON_ADMIN_DECIDE_HINT = '你的账号无审批权限（需要管理员）。仍可查看前因后果。'
+
+export interface FactMarker {
+  key: 'caused' | 'supersedes'
+  label: string
+  /** 悬停只给数据（因果指针），不放释义句。 */
+  tip?: string
+}
+
+/** 事实流行尾的标记：由已批准的动作执行引起（caused_by），覆盖了同属性的旧值（supersedes_id）。 */
+export function factMarkers(fact: { caused_by?: string | null; supersedes_id?: number | null }): FactMarker[] {
+  const markers: FactMarker[] = []
+  if (fact.caused_by) markers.push({ key: 'caused', label: '因果', tip: `指针 ${fact.caused_by}` })
+  if (fact.supersedes_id) markers.push({ key: 'supersedes', label: '覆盖' })
+  return markers
 }
 
 function pad(value: number): string {
   return String(value).padStart(2, '0')
 }
 
-/** 本地时间 HH:mm（同步条的「更新」时间）。 */
+/** 本地时间 HH:mm:ss（同步条的「最近刷新」，照参考带秒）。 */
 export function formatClock(at: number | Date): string {
   const date = at instanceof Date ? at : new Date(at)
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
 /** 本地时间 MM-DD HH:mm（履历、待审批条目）。 */
@@ -201,12 +248,26 @@ export function formatDateTime(iso: string | null | undefined): string {
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-/** UTC 日期键 YYYY-MM-DD → 图表横轴 M/D。 */
+/** UTC 日期键 YYYY-MM-DD → 图表横轴 MM-DD（照参考 RuntimeTrendChart）。 */
 export function formatDayLabel(date: string): string {
   const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(date)
-  return match ? `${Number(match[1])}/${Number(match[2])}` : date
+  return match ? `${match[1]}-${match[2]}` : date
 }
 
 export function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
+}
+
+/** 裁决失败的服务端原因，去掉句末标点，方便拼进整句；取不到时用兜底。 */
+export function decideFailureReason(error: unknown, fallback = '未知原因'): string {
+  return errorText(error, '').trim().replace(/[。.！!；;]+$/u, '') || fallback
+}
+
+/** 裁决失败：toast 与页头红条用的完整句，必须带可行动的原因（照参考 formatDecideFailureMessage）。 */
+export function formatDecideFailureMessage(error: unknown): string {
+  return `裁决提交失败：${decideFailureReason(error)}。请刷新待办后重试`
+}
+
+export function formatDecideSuccessMessage(decision: 'approved' | 'rejected'): string {
+  return decision === 'approved' ? '已批准并执行。可在事实流查看记录。' : '已拒绝。可在事实流查看记录。'
 }

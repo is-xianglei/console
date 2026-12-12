@@ -17,11 +17,11 @@ export type ObjectMappingPrimaryKeyResolution =
  * 已有映射里显式写过的 __primary_key__ 可能是刻意指定的（含复合主键），优先于连线推出的列。
  */
 export function resolveObjectMappingPrimaryKey(
-  object: Pick<ObjectType, 'primaryKey' | 'properties'>,
+  object: Pick<ObjectType, 'primary_key' | 'properties'>,
   visibleFieldMapping: Record<string, string>,
   existingFieldMapping?: Record<string, unknown>,
 ): ObjectMappingPrimaryKeyResolution {
-  const primaryKey = object.primaryKey
+  const primaryKey = object.primary_key
   if (!primaryKey) return { ok: false, issue: 'object_primary_key_missing' }
 
   const property = object.properties.find((candidate) => candidate.id === primaryKey || candidate.name === primaryKey)

@@ -1,9 +1,14 @@
 .installed {
   display: flex;
+  min-height: 100%;
   min-width: 0;
   flex-direction: column;
   gap: 14px;
   container: market-installed / inline-size;
+}
+
+.pagination {
+  margin-block-start: auto;
 }
 
 .toolbar {

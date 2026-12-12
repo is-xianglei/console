@@ -26,7 +26,7 @@
 
 .currentRelease {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 4px;
   padding: 2px 10px;
   border-radius: var(--radius-pill);
@@ -37,7 +37,14 @@
 
 .currentRelease b {
   color: var(--ui-primary);
+  font-family: var(--font-code);
   font-weight: 600;
+}
+
+.currentReleaseIcon {
+  flex-shrink: 0;
+  color: var(--ui-primary);
+  font-size: 14px;
 }
 
 /* 三段流转示意：只给状态色，不加说明段落 */
@@ -69,6 +76,30 @@
   color: var(--text-dim);
 }
 
+/* 提示条与门禁红框固定在弹窗顶部，下面的图和版本树单独滚动 */
+.pinned {
+  flex: none;
+}
+
+.gateList {
+  max-height: 96px;
+  margin: 0;
+  padding: 0 var(--space-sm) 0 0;
+  overflow-y: auto;
+  list-style: none;
+  line-height: 1.6;
+}
+
+.scroller {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-md);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .loading {
   display: flex;
   flex-direction: column;
@@ -90,6 +121,31 @@
   color: var(--text-dim);
   font-size: var(--fs-sm);
   text-align: center;
+}
+
+.treeHead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.treeTitle {
+  color: var(--text-primary);
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+
+.treeCurrent {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+  font-weight: 600;
 }
 
 .tree {
@@ -161,6 +217,22 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs) var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.identity:hover .number {
+  color: var(--ui-primary);
+}
+
+.identity:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
 }
 
 .dot {
@@ -182,16 +254,38 @@
 }
 
 .stage {
-  color: var(--text-muted);
   font-size: var(--fs-sm);
+  font-weight: 500;
 }
 
+/* 自定义分支标签：书签图标 + 斜体弱色（照参考），不做成色块 */
 .tag {
-  padding: 1px 6px;
-  border-radius: var(--radius-control);
-  background: var(--bg-surface);
-  color: var(--text-muted);
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-dim);
   font-size: var(--fs-xs);
+  font-style: italic;
+}
+
+.tagIcon {
+  flex-shrink: 0;
+  font-size: 11px;
+}
+
+.tagText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recovery {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--text-dim);
+  font-size: 12px;
 }
 
 .description {
@@ -207,12 +301,68 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: var(--space-xs);
+  gap: 6px;
+}
+
+.actionButton {
+  min-height: 28px;
+  flex-shrink: 0;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px var(--space-sm);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+}
+
+.secondaryAction {
+  background: color-mix(in srgb, var(--ui-bg-elevated) 35%, transparent);
+  color: var(--ui-text-muted);
+}
+
+.secondaryAction:hover:not(:disabled),
+.secondaryAction:focus-visible {
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text);
+}
+
+.moreAction {
+  min-width: 28px;
+  padding-inline: 0;
+  color: var(--ui-text-muted);
+}
+
+.moreAction:hover,
+.moreAction:focus-visible,
+.moreAction[data-state='open'] {
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text);
+}
+
+@media (pointer: coarse) {
+  .actionButton {
+    min-height: 44px;
+  }
+
+  .moreAction {
+    min-width: 44px;
+  }
 }
 
 @media (max-width: 760px) {
   .row {
     flex-wrap: wrap;
+  }
+
+  .identity {
+    flex-basis: 100%;
+  }
+
+  .actions {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    margin-left: auto;
   }
 
   .description {

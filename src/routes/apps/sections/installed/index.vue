@@ -108,6 +108,7 @@ watch(
 
     <ResourcePagination
       v-if="total > 0"
+      :class="$style.pagination"
       :shown="items.length"
       :total="total"
       :page="state.page"

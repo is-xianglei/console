@@ -1,8 +1,9 @@
 .bar {
   position: absolute;
-  top: var(--space-md);
+  top: 50%;
   left: var(--space-md);
   z-index: 5;
+  transform: translateY(-50%);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -17,6 +18,13 @@
   flex-direction: column;
   gap: 2px;
 }
+.embedded {
+  max-block-size: calc(100% - 96px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.embedded > * { flex-shrink: 0; }
 .divider {
   height: 1px;
   margin: 3px 4px;
@@ -42,9 +50,109 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* 按类型着色（照参考 Toolbar 的 indigo / cyan / yellow / pink、自动布局 emerald、重新加载 red） */
+.item.toneObject:not(:disabled) {
+  color: var(--status-info);
+}
+.item.toneLink:not(:disabled) {
+  color: var(--accent-agent);
+}
+.item.toneAction:not(:disabled) {
+  color: var(--status-warning);
+}
+.item.toneFunction:not(:disabled) {
+  color: color-mix(in srgb, var(--status-error) 55%, var(--status-think));
+}
+.item.toneLayout {
+  color: var(--status-success);
+}
+.item.toneReload {
+  color: var(--status-error);
+}
 @media (max-width: 760px) {
   .bar {
-    top: var(--space-sm);
     left: var(--space-sm);
   }
+}
+/* 自动布局弹层 */
+.layoutPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  width: 280px;
+  padding: var(--space-md);
+}
+.layoutHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.layoutTitle {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.layoutClose {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+}
+.layoutClose:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.layoutField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.layoutLabel {
+  margin-bottom: 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+.option:hover,
+.direction:hover {
+  color: var(--text-primary);
+}
+.optionName {
+  flex: 1;
+}
+.directions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.direction {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+}
+.optionActive {
+  border-color: color-mix(in srgb, var(--ui-primary) 40%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
 }

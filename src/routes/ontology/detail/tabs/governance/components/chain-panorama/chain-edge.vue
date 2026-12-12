@@ -21,29 +21,28 @@ const path = computed(() => getBezierPath({ ...props, curvature: 0.3 })[0])
 </template>
 
 <style module>
-/* 覆盖 .vue-flow__edge-path 自带的 stroke；描边不随缩放变粗。 */
+/* 覆盖 .vue-flow__edge-path 自带的 stroke；描边不随缩放变粗。
+   配色照参考 ChainPanorama 的 EDGE_STYLE：flow 绿、hit 玫红、auto 灰虚线；高亮只加粗、提不透明度，不换色。 */
 .edge {
   fill: none;
-  stroke: var(--ui-border-accented);
+  stroke: var(--status-success);
   stroke-width: 1.25;
+  opacity: 0.6;
   transition: opacity var(--dur-fast) var(--ease-out);
 }
 
 .edge[data-kind='hit'] {
-  stroke: var(--status-warning);
+  stroke: var(--status-error);
 }
 
 .edge[data-kind='auto'] {
+  stroke: var(--text-dim);
   stroke-dasharray: 5 4;
 }
 
 .highlighted {
-  stroke: var(--ui-primary);
   stroke-width: 2;
-}
-
-.edge[data-kind='hit'].highlighted {
-  stroke: var(--status-warning);
+  opacity: 1;
 }
 
 .dimmed {

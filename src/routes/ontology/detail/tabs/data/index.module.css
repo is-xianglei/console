@@ -1,5 +1,6 @@
 .root {
   display: flex;
+  flex: 1 0 auto;
   container: instance-data / inline-size;
   flex-direction: column;
   gap: var(--space-lg);
@@ -22,7 +23,7 @@
 }
 
 .skeletonKpi {
-  height: 52px;
+  height: 68px;
   border-radius: var(--radius-lg);
 }
 
@@ -53,25 +54,35 @@
   border-radius: var(--radius-lg);
 }
 
-/* 目录在左，表格在右；两者头部同一行，分组标题在卡片外 */
+/* 目录在左，表格在右；目录 + 表格撑满标签剩余高度。
+   两列共用两行（照参考）：头部一行、卡片一行。表格头部多出过滤条时，左边目录卡也跟着下移，两张卡顶边始终对齐 */
 .browser {
   display: grid;
+  flex: 1 0 auto;
   grid-template-columns: minmax(200px, 248px) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-md);
+  grid-template-rows: auto 1fr;
+  gap: var(--space-sm) var(--space-md);
 }
 
 .catalogGroup,
 .tableGroup {
+  display: grid;
+  min-width: 0;
+  grid-row: span 2;
+  grid-template-rows: auto 1fr;
+  grid-template-rows: subgrid;
+}
+
+/* 目录标题停在头部行顶端，和右边的类型标题同一水平线 */
+.catalogGroup > .groupHeader {
+  align-self: start;
+}
+
+.tableHeader {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: var(--space-sm);
-}
-
-/* 锚定到表格头部时给外壳吸顶条留出空间 */
-.tableGroup {
-  scroll-margin-top: 96px;
 }
 
 .groupHeader {
@@ -90,17 +101,30 @@
   font-weight: 600;
 }
 
-.release {
-  color: var(--text-dim);
-  font-size: var(--fs-xs);
-}
-
 .typeTitle {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
+}
+
+/* 对象数据集 / 关系数据集：对象用信息色，关系用紫色，同目录分组 */
+.kindTag {
+  padding: 1px var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.kindTag[data-kind='object'] {
+  --tone: var(--status-info);
+}
+
+.kindTag[data-kind='link'] {
+  --tone: var(--status-think);
 }
 
 .code {
@@ -124,17 +148,25 @@
 
 .catalogCard {
   /* 类型多时目录内部滚动，不把表格推下去 */
-  max-height: 560px;
-  overflow-y: auto;
+  position: relative;
+  min-height: 240px;
+  flex: 1 0 auto;
+}
+
+.tableCard {
+  flex: 1 0 auto;
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
-  border-bottom: 1px solid var(--border);
+  gap: 6px;
+}
+
+.chipsLabel {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
 }
 
 .inlineAlert {
@@ -160,12 +192,14 @@
 }
 
 .tableEmpty {
+  flex: 1;
   padding: var(--space-xl) var(--space-md);
 }
 
 .footer {
   display: flex;
   flex-wrap: wrap;
+  margin-top: auto;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm) var(--space-md);
@@ -186,8 +220,45 @@
   gap: var(--space-sm);
 }
 
+.pageSizeLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-right: var(--space-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
 .pageSize {
-  width: 110px;
+  width: 96px;
+}
+
+.pageJump {
+  display: inline-flex;
+  min-width: 64px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.pageInput {
+  width: 48px;
+}
+
+/* 历史实例横幅正文：数量、阻塞原因各占一行；归属失败原因用错误色另起一行 */
+.legacyText {
+  white-space: pre-line;
+}
+
+.legacyError {
+  display: block;
+  margin-top: var(--space-xs);
+  color: var(--status-error);
+  font-weight: 500;
 }
 
 /* 外壳左侧有活动栏和模块栏，按内容区宽度而不是视口收敛 */
@@ -197,8 +268,19 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* 单列时依次是目录头、目录卡、表格头、表格卡；目录卡固定一段高度，多出来的高度给表格 */
+  .browser {
+    grid-template-rows: auto auto auto 1fr;
+  }
+
   .catalogCard {
-    max-height: 280px;
+    min-height: 280px;
+    flex: none;
+  }
+
+  /* 单列时行距统一是 --space-sm，目录卡和表格头之间多留一点 */
+  .tableGroup {
+    margin-top: var(--space-xs);
   }
 
   .searchInput {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import { ApiError } from '@/http'
-import { blockState, createQuery, useAutoRefresh } from './query'
+import { blockState, createQuery, isSettled, useAutoRefresh } from './query'
 
 async function flush() {
   await nextTick()
@@ -109,5 +109,18 @@ describe('createQuery', () => {
     await query.run()
     expect(query.error.value).toBe('网络错误')
     expect(blockState([query])).toBe('error')
+  })
+
+  it('成功或失败都算首次加载结束，加载中与重置后不算', async () => {
+    const ok = createQuery(async () => [])
+    const failed = createQuery(async () => {
+      throw new Error('网络错误')
+    })
+    expect(isSettled(ok)).toBe(false)
+    await Promise.all([ok.run(), failed.run()])
+    expect(isSettled(ok)).toBe(true)
+    expect(isSettled(failed)).toBe(true)
+    ok.reset()
+    expect(isSettled(ok)).toBe(false)
   })
 })

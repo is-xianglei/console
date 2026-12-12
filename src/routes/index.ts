@@ -5,6 +5,13 @@ import AppsLoader from './apps/Loader.vue'
 import MarketDetailLoader from './apps/detail/Loader.vue'
 import { resolveMarketSection } from './apps/sections'
 import ChatLoader from './chat/Loader.vue'
+import FileAssetDownloadLoader from './data/file-asset-download/Loader.vue'
+import ManualShareLoader from './data/manual-share/Loader.vue'
+import DataPipelinesLoader from './data/pipelines/Loader.vue'
+import DataPipelineScriptLoader from './data/pipelines/script/Loader.vue'
+import DataPipelineStewardLoader from './data/pipelines/steward/Loader.vue'
+import DataPipelineTasksLoader from './data/pipelines/sync-tasks/Loader.vue'
+import DataStructuredLoader from './data/structured/Loader.vue'
 import LoginLoader from './login/Loader.vue'
 import McpOAuthCallbackLoader from './mcp-oauth-callback/Loader.vue'
 import MemoriesLoader from './memories/Loader.vue'
@@ -12,6 +19,8 @@ import MemoryCreateLoader from './memories/create/Loader.vue'
 import MemoryDetailLoader from './memories/detail/Loader.vue'
 import MemoryEditLoader from './memories/edit/Loader.vue'
 import OntologyDetailLoader from './ontology/detail/Loader.vue'
+import OntologyDomainsLoader from './ontology/domains/Loader.vue'
+import OntologyExploreLoader from './ontology/explore/Loader.vue'
 import OntologyGraphLoader from './ontology/graph/Loader.vue'
 import OntologyListLoader from './ontology/list/Loader.vue'
 import OntologyMappingLoader from './ontology/mapping/Loader.vue'
@@ -67,6 +76,28 @@ const router = createRouter({
       name: 'ontology-mapping',
       component: OntologyMappingLoader,
       meta: { requiresAuth: true },
+    },
+    {
+      // 业务澄清 / 在线配置工作台：全屏，不套外壳，入口在版本演进的草稿行
+      path: '/ontology/explore',
+      name: 'ontology-explore',
+      component: OntologyExploreLoader,
+      meta: { requiresAuth: true },
+    },
+    {
+      // 流水线附件登录下载页：要求登录（未登录先去登录页，登录后经 ?redirect= 回来），不套外壳。
+      // 地址由附件卡「登录地址」复制，形如 {origin}{BASE_URL}file-assets/{id}/download
+      path: '/file-assets/:assetId/download',
+      name: 'file-asset-download',
+      component: FileAssetDownloadLoader,
+      meta: { requiresAuth: true },
+    },
+    {
+      // 人工数据集公开分享页：免登录，不套外壳
+      path: '/share/manual/:token',
+      name: 'manual-dataset-share',
+      component: ManualShareLoader,
+      meta: { requiresAuth: false },
     },
     {
       path: '/',
@@ -249,7 +280,10 @@ const router = createRouter({
           redirect: '/ontology/ontologies',
         },
         {
+          // /new 深链（同参考 /ontologies/new）：同一个列表页，进入后自动打开新建弹窗，关掉或建好后回到列表地址。
+          // 用别名而不是另起一条路由：路由名不变，页面不重挂载；静态段优先于 :id，不会被当成详情。
           path: 'ontology/ontologies',
+          alias: 'ontology/ontologies/new',
           name: 'ontology-list',
           component: OntologyListLoader,
           meta: { requiresAuth: true, platform: true, module: 'ontology' },
@@ -266,6 +300,51 @@ const router = createRouter({
           name: 'ontology-network',
           component: OntologyNetworkLoader,
           meta: { requiresAuth: true, platform: true, module: 'ontology' },
+        },
+        {
+          path: 'ontology/domains',
+          name: 'ontology-domains',
+          component: OntologyDomainsLoader,
+          meta: { requiresAuth: true, platform: true, module: 'ontology' },
+        },
+        {
+          // 照参考：数据集成的首页是数据流水线
+          path: 'data',
+          redirect: '/data/pipelines',
+        },
+        {
+          // ?search= 只在进入时作为搜索初值（资产湖「来源流水线」按流水线 ID 跳过来）
+          path: 'data/pipelines',
+          name: 'data-pipelines',
+          component: DataPipelinesLoader,
+          meta: { requiresAuth: true, platform: true, module: 'data' },
+        },
+        {
+          // ?pipeline= 打开新建并预选流水线（读一次后删掉）；?pipeline_id= 流水线筛选初值；?task_id=&run_id= 深链打开执行记录
+          path: 'data/pipelines/sync-tasks',
+          name: 'data-pipeline-tasks',
+          component: DataPipelineTasksLoader,
+          meta: { requiresAuth: true, platform: true, module: 'data' },
+        },
+        {
+          // 数据管家：侧栏按 /data/pipelines 前缀高亮「数据流水线」；?record=<流水线 ID> 预选并展开右侧对应流水线
+          path: 'data/pipelines/steward',
+          name: 'data-pipeline-steward',
+          component: DataPipelineStewardLoader,
+          meta: { requiresAuth: true, platform: true, module: 'data' },
+        },
+        {
+          path: 'data/pipelines/script/:pipelineId',
+          name: 'data-pipeline-script',
+          component: DataPipelineScriptLoader,
+          meta: { requiresAuth: true, platform: true, module: 'data' },
+        },
+        {
+          // ?tab= curated（缺省）| raw；?dataset= 深链到某个数据集
+          path: 'data/structured',
+          name: 'data-structured',
+          component: DataStructuredLoader,
+          meta: { requiresAuth: true, platform: true, module: 'data' },
         },
         {
           // 缺省、未知或当前角色不可见的模块由下方守卫统一重定向到个人信息

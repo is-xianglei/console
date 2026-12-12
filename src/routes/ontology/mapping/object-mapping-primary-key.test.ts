@@ -3,11 +3,11 @@ import type { ObjectType, OntologyProperty } from '@/interfaces/ontology/model'
 import { resolveObjectMappingPrimaryKey } from './object-mapping-primary-key'
 
 function property(name: string, type: OntologyProperty['type'] = 'string'): OntologyProperty {
-  return { id: `prop-${name}`, name, displayName: name, type, required: false }
+  return { id: `prop-${name}`, name, display_name: name, type, required: false }
 }
 
-function object(primaryKey: string, properties: OntologyProperty[]): Pick<ObjectType, 'primaryKey' | 'properties'> {
-  return { primaryKey, properties }
+function object(primaryKey: string, properties: OntologyProperty[]): Pick<ObjectType, 'primary_key' | 'properties'> {
+  return { primary_key: primaryKey, properties }
 }
 
 describe('resolveObjectMappingPrimaryKey', () => {

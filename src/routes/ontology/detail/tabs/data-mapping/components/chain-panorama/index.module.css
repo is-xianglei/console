@@ -1,33 +1,44 @@
-/* 链路全景：两列只读画布，容器高度按节点规模算好，超出部分在画布内平移。 */
+/* 链路全景：两列画布，节点可拖动微调。用户要求撑满标签内容区的剩余高度（不照参考的 clamp 定高），最矮 440px；超出部分在画布内平移。 */
 .wrap {
   display: flex;
+  min-height: 440px;
+  flex: 1 0 auto;
   flex-direction: column;
-  gap: var(--space-sm);
 }
 
 .canvas {
   position: relative;
+  min-height: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-panel);
 }
 
-.flow {
-  width: 100%;
-  height: 100%;
+/* 画布盒的高度来自 flex 伸展，百分比高度不可靠：绝对定位铺满容器 */
+.canvas .flow {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
 }
 
 .empty {
-  border: 1px solid var(--border);
+  flex: 1 1 auto;
+  border: 1px dashed var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-panel);
   padding: var(--space-xl) var(--space-md);
 }
 
-/* 只读画布不需要节点选中框，留给高亮的描边表达 */
-.flow :global(.vue-flow__node) {
+/* 节点卡可点可拖，列头只是标注 */
+.flow :global(.vue-flow__node-chain) {
   cursor: pointer;
+}
+
+.flow :global(.vue-flow__node-header) {
+  cursor: default;
 }
 
 .flow :global(.vue-flow__node:focus-visible) {

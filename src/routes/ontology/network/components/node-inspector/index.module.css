@@ -1,23 +1,40 @@
+/* 同参考：贴画布右侧、上下撑满，宽 300（窄画布时不超过 44%，至少 250）。 */
 .inspector {
   position: absolute;
   z-index: 3;
   top: var(--space-sm);
   right: var(--space-sm);
+  bottom: var(--space-sm);
   display: flex;
-  width: min(280px, calc(100% - 2 * var(--space-sm)));
-  max-height: calc(100% - 2 * var(--space-sm));
+  width: min(300px, 44%);
+  min-width: min(250px, calc(100% - 2 * var(--space-sm)));
   flex-direction: column;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-panel);
-  box-shadow: 0 6px 20px -12px rgb(0 0 0 / 0.35);
 }
 
 .head {
   display: flex;
+  flex-shrink: 0;
   align-items: flex-start;
   gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-sm) var(--space-sm) 12px;
+  padding: 12px var(--space-sm) 12px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+  font-size: 15px;
 }
 
 .headMain {
@@ -26,59 +43,102 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding-top: 3px;
 }
 
 .name {
   overflow: hidden;
   color: var(--text-primary);
-  font-size: var(--fs-md);
+  font-size: var(--fs-base);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-}
-
-.metaText {
   overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.dot {
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-pill);
+.body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+/* 对象类型：实例数 + 说明，技术名单独一行 */
+.summary {
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.summaryTitle {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.summaryText {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
+.technical {
+  margin: -4px 0 0;
+  color: var(--text-dim);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
 }
 
 .actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
-  padding: 0 12px var(--space-sm);
 }
 
-.body {
-  min-height: 0;
-  flex: 1;
-  overflow-y: auto;
-  border-top: 1px solid var(--border-subtle);
+.wide {
+  grid-column: 1 / -1;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.sectionCount {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
 }
 
 .fields {
   display: flex;
   flex-direction: column;
   margin: 0;
-  padding: 0 12px;
 }
 
 .field {
@@ -86,21 +146,12 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding: 7px 0;
   font-size: var(--fs-sm);
-}
-
-.field + .field {
-  border-top: 1px solid var(--border-subtle);
 }
 
 .field dt {
   flex-shrink: 0;
-  max-width: 45%;
-  overflow: hidden;
   color: var(--text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .field dd {
@@ -114,30 +165,89 @@
   white-space: nowrap;
 }
 
-.skeletons {
+/* 实例字段行可点：点了切到推演并预填该字段 */
+.fieldButtons {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
-  padding: 12px;
-}
-
-.skeleton {
-  height: 14px;
-}
-
-.error {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-sm);
-  padding: 12px;
-  color: var(--status-error);
-  font-size: var(--fs-sm);
-}
-
-.empty {
+  gap: 4px;
   margin: 0;
-  padding: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.fieldButton {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.fieldButton:hover {
+  border-color: var(--border);
+  background: var(--bg-hover);
+}
+
+.fieldButton:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: -2px;
+}
+
+.fieldNames {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.fieldLabel,
+.fieldTechnical {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fieldLabel {
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.fieldTechnical {
+  color: var(--text-dim);
+  font-family: var(--font-code);
+  font-size: var(--fs-micro);
+}
+
+.fieldValue {
+  max-width: 48%;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 4px 0;
   color: var(--text-muted);
   font-size: var(--fs-sm);
+}
+
+.spinner {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
 }

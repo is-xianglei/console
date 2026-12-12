@@ -178,14 +178,31 @@
   color: var(--status-error);
 }
 
+.factId {
+  margin: var(--space-sm) 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  word-break: break-all;
+}
+
 .issueIcon {
   width: 15px;
   height: 15px;
   color: var(--status-error);
 }
 
+.issueTitle {
+  display: block;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .issueCount {
-  padding-right: var(--space-sm);
+  margin-left: auto;
+  padding-right: var(--space-xs);
   color: var(--status-error);
   font-size: var(--fs-xs);
   font-weight: 400;
@@ -197,7 +214,13 @@
   gap: var(--space-xs);
 }
 
-.issueSub,
+.issueSub {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
 .issueMessage {
   margin: 0;
   color: var(--text-muted);

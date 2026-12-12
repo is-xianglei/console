@@ -13,13 +13,14 @@ import type {
 export type Point = { x: number; y: number }
 
 /**
- * 本体 → 分类色。按传入顺序取色板固定槽位，不循环：超出色板的本体不进映射，
- * 由调用方归入「其他」灰色（同色复用会让两个本体看起来是同一个）。
+ * 本体 → 分类色（同参考）：按本次建图返回的本体顺序循环取色板，勾选变化时颜色会跟着变。
+ * console 色板是 8 色，第 9 个本体起从头复用。
  */
-export function ontologyColorMap(sections: { id: string }[], palette: readonly string[]): Map<string, string> {
-  const map = new Map<string, string>()
+export function ontologyColorMap(sections: { id: number }[], palette: readonly string[]): Map<number, string> {
+  const map = new Map<number, string>()
+  if (!palette.length) return map
   sections.forEach((section, index) => {
-    if (index < palette.length) map.set(section.id, palette[index]!)
+    map.set(section.id, palette[index % palette.length]!)
   })
   return map
 }
@@ -270,11 +271,11 @@ export function clusterLayout(nodes: NetworkGraphNode[], edges: NetworkGraphEdge
   const positions = new Map<string, Point>()
   const instanceNodes = nodes.filter((node) => node.kind !== 'object_type')
 
-  const byOntology = new Map<string, NetworkGraphNode[]>()
+  const byOntology = new Map<number, NetworkGraphNode[]>()
   for (const node of nodes) {
-    const bucket = byOntology.get(node.ontologyId) ?? []
+    const bucket = byOntology.get(node.ontology_id) ?? []
     if (node.kind === 'object_type') bucket.push(node)
-    byOntology.set(node.ontologyId, bucket)
+    byOntology.set(node.ontology_id, bucket)
   }
 
   const packed = packClusterRows([...byOntology.values()].map((types) => ontologyBlock(types, edges)))
@@ -293,12 +294,12 @@ export function clusterLayout(nodes: NetworkGraphNode[], edges: NetworkGraphEdge
   const objectTypeIdToNodeId = new Map<string, string>()
   for (const node of nodes) {
     if (node.kind !== 'object_type') continue
-    if (node.objectTypeId) objectTypeIdToNodeId.set(`${node.ontologyId}\u0000${node.objectTypeId}`, node.id)
-    else if (node.entityId) objectTypeIdToNodeId.set(`${node.ontologyId}\u0000${node.entityId}`, node.id)
+    if (node.object_type_id) objectTypeIdToNodeId.set(`${node.ontology_id}\u0000${node.object_type_id}`, node.id)
+    else if (node.entity_id) objectTypeIdToNodeId.set(`${node.ontology_id}\u0000${node.entity_id}`, node.id)
   }
   // 类型 id 可能在不同本体重名，锚点按「本体 + 类型」查。
   const anchorKey = (node: NetworkGraphNode) =>
-    objectTypeIdToNodeId.get(`${node.ontologyId}\u0000${node.objectTypeId || ''}`) || ''
+    objectTypeIdToNodeId.get(`${node.ontology_id}\u0000${node.object_type_id || ''}`) || ''
 
   const instancesByType = new Map<string, NetworkGraphNode[]>()
   for (const node of instanceNodes) {
@@ -324,15 +325,15 @@ export function clusterLayout(nodes: NetworkGraphNode[], edges: NetworkGraphEdge
   })
 
   // 所属类型不在图里的实例：退回同本体首个类型节点为锚，保证可见。
-  const firstTypeByOntology = new Map<string, Point>()
+  const firstTypeByOntology = new Map<number, Point>()
   for (const node of nodes) {
     if (node.kind !== 'object_type') continue
     const anchor = positions.get(node.id)
-    if (anchor && !firstTypeByOntology.has(node.ontologyId)) firstTypeByOntology.set(node.ontologyId, anchor)
+    if (anchor && !firstTypeByOntology.has(node.ontology_id)) firstTypeByOntology.set(node.ontology_id, anchor)
   }
   for (const node of instanceNodes) {
     if (positions.has(node.id)) continue
-    const anchor = firstTypeByOntology.get(node.ontologyId)
+    const anchor = firstTypeByOntology.get(node.ontology_id)
     if (!anchor) continue
     positions.set(node.id, { x: anchor.x + INSTANCE_RING_RX, y: anchor.y + INSTANCE_RING_RY })
   }
@@ -505,12 +506,12 @@ export function relaxForClearance(
   const degrees = degreeMap(edges)
   const maxDegree = maxDegreeOf(edges)
   const byId = new Map(nodes.map((node) => [node.id, node]))
-  const entries: { id: string; point: Point; occ: Occupancy; clusterId: string }[] = []
+  const entries: { id: string; point: Point; occ: Occupancy; clusterId: number }[] = []
   for (const [id, point] of relaxed) {
     const node = byId.get(id)
     if (!node) continue
     const radius = nodeSize(node, degrees.get(id) || 0, maxDegree) / 2
-    entries.push({ id, point, occ: occupancyOf(node, radius), clusterId: node.ontologyId })
+    entries.push({ id, point, occ: occupancyOf(node, radius), clusterId: node.ontology_id })
   }
 
   if (bounds && entries.length > 0) {
@@ -524,7 +525,7 @@ export function relaxForClearance(
     }
   }
 
-  const centroidSum = new Map<string, { x: number; y: number; n: number }>()
+  const centroidSum = new Map<number, { x: number; y: number; n: number }>()
   for (const entry of entries) {
     const bucket = centroidSum.get(entry.clusterId) ?? { x: 0, y: 0, n: 0 }
     bucket.x += entry.point.x
@@ -532,7 +533,7 @@ export function relaxForClearance(
     bucket.n += 1
     centroidSum.set(entry.clusterId, bucket)
   }
-  const centroids = new Map<string, Point>()
+  const centroids = new Map<number, Point>()
   for (const [clusterId, bucket] of centroidSum) centroids.set(clusterId, { x: bucket.x / bucket.n, y: bucket.y / bucket.n })
 
   const clampToBounds = (point: Point) => {
@@ -720,39 +721,36 @@ export function mergeOverlay(
   base: Pick<NetworkGraphData, 'nodes' | 'edges'>,
   overlayNodes: NetworkGraphNode[],
   overlayEdges: NetworkGraphEdge[],
-  fallbackOntologyId = '',
+  fallbackOntologyId = 0,
 ): { nodes: NetworkGraphNode[]; edges: NetworkGraphEdge[] } {
   if (!overlayNodes.length && !overlayEdges.length) return { nodes: base.nodes, edges: base.edges }
   const nodeMap = new Map(base.nodes.map((node) => [node.id, node]))
   const edgeMap = new Map(base.edges.map((edge) => [edge.id, edge]))
   for (const node of overlayNodes) {
-    nodeMap.set(node.id, node.ontologyId ? node : { ...node, ontologyId: fallbackOntologyId })
+    nodeMap.set(node.id, node.ontology_id ? node : { ...node, ontology_id: fallbackOntologyId })
   }
   for (const edge of overlayEdges) edgeMap.set(edge.id, edge)
   return { nodes: [...nodeMap.values()], edges: [...edgeMap.values()] }
 }
 
-export const OTHER_LEGEND_ID = '__other__'
-
 export interface NetworkLegendItem {
-  id: string
+  id: number
   label: string
   color: string
+  /** 同参考：未发布的本体在图例里带「未发布」徽标。 */
+  published: boolean
 }
 
-/** 图例条目：有分类色的本体逐个列出，超出色板的合并成一条「其他」。 */
+/** 图例条目：本次建图的本体逐个列出，颜色同画布。 */
 export function legendItems(
-  sections: Pick<NetworkOntologySection, 'id' | 'name'>[],
-  colors: Map<string, string>,
-  otherColor: string,
+  sections: Pick<NetworkOntologySection, 'id' | 'name' | 'published'>[],
+  colors: Map<number, string>,
+  fallbackColor: string,
 ): NetworkLegendItem[] {
-  const items: NetworkLegendItem[] = []
-  let others = 0
-  for (const section of sections) {
-    const color = colors.get(section.id)
-    if (color) items.push({ id: section.id, label: section.name, color })
-    else others += 1
-  }
-  if (others > 0) items.push({ id: OTHER_LEGEND_ID, label: `其他 ${others} 个`, color: otherColor })
-  return items
+  return sections.map((section) => ({
+    id: section.id,
+    label: section.name,
+    color: colors.get(section.id) ?? fallbackColor,
+    published: section.published,
+  }))
 }

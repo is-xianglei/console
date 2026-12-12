@@ -1,35 +1,55 @@
 .overview {
+  --ov-gap: clamp(10px, 1.8vh, var(--space-md));
+
   display: flex;
   min-width: 0;
+  flex: 1 0 auto;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--ov-gap);
 }
 
-/* 左栏概况跨两行；右栏上面关键指标、下面运行汇总。窄屏改单列 */
+/*
+ * 单屏设计（照参考 overview-dashboard.css）：
+ * - 网格 flex-basis 为 0，只从外壳内容区剩余的高度取高；图表和版本演化画布都是绝对定位铺满，不把画布高度反推给行高；
+ * - 卡片里的间距、图表、版本演化画布都用 vh 夹取高度，常见屏幕上一屏放下，多出来的高度给第二行和左栏；
+ * - 屏幕太矮时不压扁：网格和三张卡片的下限都是内容高度（min-content，卡片根节点 overflow: hidden，
+ *   不写的话自动下限是 0，内容会压到下一张卡片上），放不下时由外壳内容区内部滚动。
+ */
 .grid {
   display: grid;
   min-width: 0;
+  min-height: min-content;
+  flex: 1 1 0;
   grid-template-columns: minmax(360px, 34%) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--space-md);
+  grid-template-rows: auto minmax(min-content, 1fr);
+  gap: var(--ov-gap);
 }
 
 .profile {
   grid-row: 1 / span 2;
   grid-column: 1;
   min-width: 0;
+  min-height: min-content;
+}
+
+.profileBody {
+  gap: clamp(10px, 1.8vh, var(--space-md));
+  padding: clamp(14px, 2vh, var(--space-lg)) var(--space-lg) clamp(12px, 1.8vh, var(--space-lg));
 }
 
 .kpi {
   grid-row: 1;
   grid-column: 2;
   min-width: 0;
+  min-height: min-content;
 }
 
+/* 运行汇总下限照参考 clamp(196px, 30vh, 320px)；内容更高时第二行（minmax(min-content, 1fr)）会让出来 */
 .runtime {
   grid-row: 2;
   grid-column: 2;
   min-width: 0;
+  min-height: clamp(196px, 30vh, 320px);
   container-type: inline-size;
 }
 
@@ -47,10 +67,13 @@
   gap: var(--space-md);
 }
 
+/* 概况头像：照参考的圆形网络图形，主色描边浅底，随视口在 56–72px 之间伸缩 */
 .mark {
+  --mark: clamp(56px, 8vh, 72px);
+
   display: grid;
-  width: 64px;
-  height: 64px;
+  width: var(--mark);
+  height: var(--mark);
   flex-shrink: 0;
   place-items: center;
   border: 1px solid color-mix(in srgb, var(--ui-primary) 22%, var(--border));
@@ -61,8 +84,8 @@
 
 .mark :global(svg),
 .mark :global([class*='i-']) {
-  width: 30px;
-  height: 30px;
+  width: calc(var(--mark) * 0.5);
+  height: calc(var(--mark) * 0.5);
 }
 
 .identityText {
@@ -138,35 +161,43 @@
   white-space: nowrap;
 }
 
-/* 待处理提示：一行一条，行间用细线分隔 */
+/* 待处理事项：同参考一条一块、横向排开放不下就换行；warn 整块琥珀、action 整块红色 */
 .health {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.health li + li {
-  border-top: 1px solid var(--border-subtle);
-}
-
-.healthRow {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.healthItem {
+  --tone: var(--status-warning);
+
+  display: flex;
+  min-width: 0;
+  flex: 1 1 280px;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-lg);
-  color: inherit;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--border));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--tone) 7%, var(--bg-panel));
+  color: var(--tone);
   font-size: var(--fs-sm);
   text-decoration: none;
-  transition: background-color var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 
-a.healthRow:hover {
-  background: color-mix(in srgb, var(--bg-hover) 40%, transparent);
+.healthItem[data-level='action'] {
+  --tone: var(--status-error);
 }
 
-a.healthRow:focus-visible {
+a.healthItem:hover {
+  border-color: color-mix(in srgb, var(--tone) 50%, var(--border));
+  background: color-mix(in srgb, var(--tone) 12%, var(--bg-panel));
+}
+
+a.healthItem:focus-visible {
   outline: 2px solid var(--ui-primary);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
 .healthIcon {
@@ -175,64 +206,59 @@ a.healthRow:focus-visible {
   flex-shrink: 0;
 }
 
-.health li[data-level='action'] .healthIcon {
-  color: var(--status-warning);
-}
-
-.health li[data-level='warn'] .healthIcon {
-  color: var(--status-info);
-}
-
 .healthMessage {
   min-width: 0;
-  flex: 1;
+  flex: 0 1 auto;
   overflow: hidden;
-  color: var(--text-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.healthHint {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .healthGo {
-  display: inline-flex;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
-  align-items: center;
-  gap: 2px;
-  color: var(--text-muted);
-}
-
-.healthGo :global([class^='icon-']),
-.healthGo svg {
-  width: 12px;
-  height: 12px;
+  margin-left: auto;
+  color: var(--text-dim);
 }
 
 .healthMore {
-  padding: var(--space-xs) var(--space-lg) var(--space-sm);
-  color: var(--text-dim);
-  font-size: var(--fs-sm);
+  align-self: center;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
 }
 
 .empty {
   padding: var(--space-xl) var(--space-md);
 }
 
-.skeletonProfile {
-  min-height: 600px;
+.skeletonProfile,
+.skeletonRuntime {
+  min-height: 0;
   border-radius: var(--radius-lg);
 }
 
 .skeletonKpi {
-  height: 176px;
+  height: clamp(150px, 21vh, 190px);
   border-radius: var(--radius-lg);
 }
 
-.skeletonRuntime {
-  height: 408px;
-  border-radius: var(--radius-lg);
-}
-
+/* 窄屏改单列，按内容自然排高，由外壳内容区整体滚动（照参考 1250px 档） */
 @media (max-width: 1250px) {
   .grid {
+    flex: 0 0 auto;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
   }
@@ -243,16 +269,25 @@ a.healthRow:focus-visible {
     grid-row: auto;
     grid-column: 1;
   }
+
+  .skeletonProfile {
+    height: 420px;
+  }
+
+  .skeletonRuntime {
+    height: 360px;
+  }
 }
 
 @media (max-width: 760px) {
-  .healthMessage {
+  .healthMessage,
+  .healthHint {
     white-space: normal;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .healthRow {
+  .healthItem {
     transition: none;
   }
 }

@@ -82,11 +82,6 @@
 .rowRequired {
   color: var(--text-primary);
 }
-.rowType {
-  flex: none;
-  color: var(--text-dim);
-  font-size: var(--fs-xs);
-}
 .extra {
   padding-top: 2px;
   color: var(--text-dim);
@@ -107,11 +102,24 @@
   gap: 3px;
   padding: 0 6px;
   border-radius: var(--radius-pill);
-  background: var(--accent-agent-dim);
-  color: var(--accent-agent);
+  background: color-mix(in srgb, var(--status-warning) 16%, transparent);
+  color: var(--status-warning);
   font-size: var(--fs-xs);
   line-height: 18px;
   white-space: nowrap;
+}
+.actionsLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+}
+.actionsLabel :global(.icon) {
+  color: var(--status-warning);
+  font-size: 11px;
 }
 .actionLock {
   font-size: 10px;

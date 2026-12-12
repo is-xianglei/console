@@ -21,6 +21,7 @@ const items = [
   { key: 'memories', label: '长期记忆', icon: 'brain', to: '/memories' },
   { key: 'build', label: '构建资源', icon: 'boxes', to: '/platform/build/agents' },
   { key: 'ontology', label: '本体模型', icon: 'orbit', to: '/ontology/ontologies' },
+  { key: 'data', label: '数据集成', icon: 'database', to: '/data/pipelines' },
   { key: 'market', label: '应用市场', icon: 'store', to: '/apps' },
   { key: 'governance', label: '治理控制台', icon: 'shield-check', to: '/platform/governance/policies' },
   { key: 'organization', label: '组织与权限', icon: 'building-2', to: '/platform/organization/departments' },
@@ -32,6 +33,7 @@ const activeModule = computed(() => {
   if (route.path.startsWith('/apps')) return 'market'
   if (route.path.startsWith('/skills')) return 'build'
   if (route.meta.module === 'ontology') return 'ontology'
+  if (route.meta.module === 'data') return 'data'
   if (route.name === 'platform-resource') return route.params.module
   return ''
 })

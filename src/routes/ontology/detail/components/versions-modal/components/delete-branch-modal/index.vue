@@ -6,7 +6,7 @@ import type { VersionNode } from '@/interfaces/ontology/model'
 /** 删除叶子草稿 / 试跑分支。发布版与非叶子节点后端会拒绝，前端不再给入口。 */
 defineOptions({ name: 'OntologyVersionDeleteModal' })
 
-const props = defineProps<{ ontologyId: string; node: VersionNode | null }>()
+const props = defineProps<{ ontologyId: number; node: VersionNode | null }>()
 const emit = defineEmits<{ deleted: [node: VersionNode]; 'update:node': [value: VersionNode | null] }>()
 
 const open = computed({
@@ -38,8 +38,8 @@ async function submit() {
   <UModal
     v-model:open="open"
     class="ag-confirm-modal"
-    :title="`删除分支 ${node?.version_number ?? ''}？`"
-    description="该分支的快照与试跑数据将被永久删除，版本编号不会复用。"
+    :title="`删除叶子分支 ${node?.version_number ?? ''}`"
+    description="该草稿或试跑快照及其隔离试跑数据将被永久删除，版本编号不会复用。"
     :close="!deleting"
     :dismissible="!deleting"
     :ui="{ footer: 'justify-end' }"

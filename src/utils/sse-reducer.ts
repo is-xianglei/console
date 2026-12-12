@@ -119,22 +119,16 @@ export function fmtToolCall(name: string, input?: Record<string, unknown>): stri
   return `${name}(${args})`
 }
 
-/** 续跑折叠时记在每个块上的位置信息；块对象本身不带，免得进视图。 */
+/** 结果未知、需要人工处理的错误码（lead 与 Workflow 回合）。 */
 interface ItemMeta {
-  /** 建块位置（block_start / tool_use / error 的 sequence）。 */
   sequence: number
-  /** 所属子运行：Workflow 回合按 sub_run_watermarks 折叠。主线的块没有这个字段。 */
   subRunId?: string
-  /** 工具卡的定位范围（主线 ''，子运行 sub_run_id）与 tool.id，结果被清掉后要重新登记，续跑的 tool_result 才能回填。 */
   scope: string
   toolId?: string
-  /** 工具结果的位置。 */
   resultSequence?: number
-  /** 中间对话区工具卡收到结果前的 tag（SPAWN / TOOL）。 */
   tag?: CliTag
 }
 
-/** 结果未知、需要人工处理的错误码（lead 与 Workflow 回合）。 */
 export const TURN_NEEDS_ATTENTION = 'TURN_NEEDS_ATTENTION'
 
 /**
@@ -212,11 +206,6 @@ export function createSseReducer(target: SseTarget) {
     if (target.mainPanel) settleAgent(target.mainPanel)
   }
 
-  /** 归约器写块的全部面板：右栏子运行面板，以及队友激活流的主线面板。 */
-  function targetPanels(): SubAgent[] {
-    return target.mainPanel ? [...target.agents, target.mainPanel] : target.agents
-  }
-
   function registerTool(scope: string, id: string, item: ToolItem) {
     const scoped = tools.get(scope) ?? new Map<string, ToolItem>()
     scoped.set(id, item)
@@ -247,6 +236,10 @@ export function createSseReducer(target: SseTarget) {
     if (!scoped.size) tools.delete(scope)
   }
 
+  function targetPanels(): SubAgent[] {
+    return target.mainPanel ? [...target.agents, target.mainPanel] : target.agents
+  }
+
   /** 回合需要人工处理：同一回合只挂一张提示卡，后到的 error 帧只补文案。 */
   function markAttention(message?: string) {
     for (const container of containers) {
@@ -260,7 +253,7 @@ export function createSseReducer(target: SseTarget) {
   }
 
   /**
-   * 还没收到结束帧的子运行一律收口：收到 run_end 或 run_resumed（先按水位丢块）时调用。
+   * 还没收到结束帧的子运行一律收口：收到 run_end 或 run_resumed 时调用。
    * 只改状态与收尾动画，不动 usage、stop_reason 和块。
    */
   function interruptAgents() {
@@ -367,6 +360,7 @@ export function createSseReducer(target: SseTarget) {
           ...toolCardFields(ev.tool?.name ?? 'tool', ev.tool?.input, ev.tool?.source),
           body: '',
           done: false,
+          ...(ev.tool?.id ? { toolId: ev.tool.id } : {}),
         }) as ToolItem
         rememberTool(ev, card)
         remember(card, ev, { tag, ...(ev.tool?.id ? { toolId: ev.tool.id } : {}) })
@@ -379,6 +373,7 @@ export function createSseReducer(target: SseTarget) {
         card.done = true
         card.tag = ev.tool?.is_error ? 'ERROR' : 'RESULT'
         card.body = typeof ev.tool?.output === 'string' ? ev.tool.output : ''
+        card.interactionKind = undefined
         const meta = metas.get(b)
         if (meta && typeof ev.sequence === 'number') meta.resultSequence = ev.sequence
         forgetTool(ev, b)
@@ -402,6 +397,10 @@ export function createSseReducer(target: SseTarget) {
       }
       case 'interaction_request': {
         if (ev.interaction) {
+          const toolCard = ev.interaction.tool_use_id
+            ? tools.get(lineKey(ev))?.get(ev.interaction.tool_use_id)
+            : undefined
+          if (toolCard && !toolCard.done) toolCard.interactionKind = ev.interaction.kind
           pushBlock({
             kind: 'interaction',
             interaction: ev.interaction,
@@ -412,13 +411,14 @@ export function createSseReducer(target: SseTarget) {
       }
       case 'error': {
         // 错误不参与续跑折叠，不记位置。
-        pushBlock({
+        const block = pushBlock({
           kind: 'tool',
           tag: 'ERROR',
           fn: ev.error?.code ?? 'ERROR',
           body: ev.error?.message ?? '未知错误',
           done: true,
         })
+        remember(block, ev)
         break
       }
     }
@@ -517,19 +517,13 @@ export function createSseReducer(target: SseTarget) {
           done: true,
           is_error: true,
         })
+        remember(a.stream[a.stream.length - 1]!, ev)
         break
       }
     }
   }
 
-  /**
-   * 收到 run_resumed：丢掉被打断那次执行已显示、但没落库的半截内容。
-   * start 是紧挨着的 run_started 的 sequence；主线用 watermark，
-   * 子运行在 sub_run_watermarks 里有自己的 sub_run_id 就用对应值，否则也用 watermark。
-   * 建块位置满足 w < sequence < start 的整块删除；保留下来的工具卡，结果位置落在这个区间的只清掉结果，
-   * 等续跑重新执行后回填。丢完之后，还没结束的子运行一律收口。
-   * errors、workflow 节点、interaction、会话与任务不动。
-   */
+  /** 收到 run_resumed 后按落库水位丢弃上次执行未落库的半截内容。 */
   function fold(start: number, watermark: number, subRunWatermarks: Record<string, number> = {}) {
     const limitOf = (meta: ItemMeta) =>
       meta.subRunId != null && typeof subRunWatermarks[meta.subRunId] === 'number'
@@ -542,30 +536,29 @@ export function createSseReducer(target: SseTarget) {
         const item = items[index]!
         const meta = metas.get(item)
         if (!meta) continue
-        const w = limitOf(meta)
-        if (stale(meta.sequence, w)) {
+        const itemWatermark = limitOf(meta)
+        if (stale(meta.sequence, itemWatermark)) {
           items.splice(index, 1)
           continue
         }
-        if (item.kind === 'tool' && meta.resultSequence != null && stale(meta.resultSequence, w)) {
+        if (
+          item.kind === 'tool'
+          && meta.resultSequence != null
+          && stale(meta.resultSequence, itemWatermark)
+        ) {
           item.done = false
           item.body = ''
           if ('tag' in item) item.tag = meta.tag ?? 'TOOL'
           if ('is_error' in item) delete item.is_error
           meta.resultSequence = undefined
         }
-        // 留下来的都已落库，不会再收到增量。
         settleItem(item)
       }
     }
 
     for (const container of containers) prune(container.blocks ?? [])
     for (const agent of targetPanels()) prune(agent.stream)
-
-    // 上一次执行里没结束的子运行不会再发帧（续跑重跑的是新的子运行），一律收口。
     interruptAgents()
-
-    // 续跑从新块开始；还没回填结果的工具卡重新登记，续跑的 tool_result 才能找到它。
     mainBlocks.clear()
     subBlocks.clear()
     tools.clear()
@@ -580,11 +573,21 @@ export function createSseReducer(target: SseTarget) {
     for (const agent of targetPanels()) relink(agent.stream)
   }
 
-  /** 接管一张别处建好的工具卡（截断快照里已落库、还在执行的调用），之后的 tool_result 回填到它。 */
+  function resume() {
+    interruptAgents()
+    mainBlocks.clear()
+  }
+
+  /** 接管一张别处建好的工具卡（如快照里已落库、还在执行的调用），之后的 tool_result 回填到它。 */
   function adoptTool(ev: SseEvent, item: ChatBlock) {
     if (item.kind !== 'tool') return
     rememberTool(ev, item)
-    remember(item, ev, ev.tool?.id ? { toolId: ev.tool.id, tag: item.tag } : { tag: item.tag })
+    metas.set(item, {
+      sequence: ev.sequence ?? 0,
+      scope: lineKey(ev),
+      ...(isSubRun(ev) && ev.sub_run_id ? { subRunId: ev.sub_run_id } : {}),
+      ...(ev.tool?.id ? { toolId: ev.tool.id, tag: item.tag } : { tag: item.tag }),
+    })
   }
 
   /** 快照整体重建前清掉块索引，旧引用不能再收到增量。 */
@@ -595,23 +598,14 @@ export function createSseReducer(target: SseTarget) {
     containers.clear()
   }
 
-  return { handle, settleStreams, fold, markAttention, adoptTool, reset, interruptAgents }
+  return { handle, settleStreams, fold, resume, markAttention, adoptTool, reset, interruptAgents }
 }
 
-/**
- * 跟随一条事件流时的位置：当前回合、已处理到的 sequence、最近一次 run_started 的位置。
- * 去重按「当前跟随的 turn_id + sequence」：不大于已处理最大值的帧丢弃。
- * run_snapshot 以快照覆盖到的位置为准（可能为 0）；run_switched 换回合后 sequence 从头计。
- */
 export interface StreamCursor {
   readonly turnId: string | null
-  /** 已处理的最大 sequence；还没处理任何帧时为 null。 */
   readonly sequence: number | null
-  /** 紧挨着 run_resumed 的那帧 run_started 的位置，续跑折叠的 start。 */
   readonly runStartedAt: number | null
-  /** 换到另一个回合跟随，sequence 重新计。 */
   follow(turnId: string): void
-  /** 这一帧是否要处理；顺带记下回合与位置。 */
   accept(ev: SseEvent): boolean
 }
 
@@ -638,7 +632,6 @@ export function createStreamCursor(initialTurnId: string | null = null): StreamC
         return true
       }
       if (ev.type === 'run_switched' && ev.turn_id) {
-        // 换到后继回合，即使 turn_id 碰巧相同也从头计。
         turnId = ev.turn_id
         sequence = null
         runStartedAt = null
@@ -680,15 +673,18 @@ type Wrap = (event: SseEvent) => SseEvent
 function replayBlock(block: Record<string, unknown>, emit: Emit, wrap: Wrap) {
   const index = Number(block.index ?? 0)
   const kind = block.kind
-  const at = Number(block.sequence ?? 0)
+  const sequence = Number(block.sequence ?? 0)
   if (kind === 'thinking' || kind === 'text') {
-    emit(wrap({ type: 'block_start', sequence: at, block: { index, block_type: kind } }))
+    emit(wrap({ type: 'block_start', sequence, block: { index, block_type: kind } }))
     if (typeof block.text === 'string' && block.text) {
       emit(wrap({
-        type: kind === 'thinking' ? 'thinking_delta' : 'text_delta', sequence: at, block: { index }, text: block.text,
+        type: kind === 'thinking' ? 'thinking_delta' : 'text_delta',
+        sequence,
+        block: { index },
+        text: block.text,
       }))
     }
-    if (block.closed !== false) emit(wrap({ type: 'block_stop', sequence: at, block: { index } }))
+    if (block.closed !== false) emit(wrap({ type: 'block_stop', sequence, block: { index } }))
     return
   }
   if (kind !== 'tool_use') return
@@ -697,7 +693,8 @@ function replayBlock(block: Record<string, unknown>, emit: Emit, wrap: Wrap) {
   const toolId = typeof tool.id === 'string' ? tool.id : `snapshot-tool-${index}`
   const toolName = typeof tool.name === 'string' ? tool.name : 'tool'
   emit(wrap({
-    type: 'tool_use', sequence: at,
+    type: 'tool_use',
+    sequence,
     tool: {
       id: toolId,
       name: toolName,
@@ -708,7 +705,8 @@ function replayBlock(block: Record<string, unknown>, emit: Emit, wrap: Wrap) {
   const result = snapshotRecord(block.result)
   if (!result) return
   emit(wrap({
-    type: 'tool_result', sequence: Number(block.result_sequence ?? block.sequence ?? 0),
+    type: 'tool_result',
+    sequence: Number(block.result_sequence ?? block.sequence ?? 0),
     tool: {
       id: typeof result.id === 'string' ? result.id : toolId,
       name: typeof result.name === 'string' ? result.name : toolName,
@@ -725,11 +723,13 @@ function replayErrors(rawErrors: unknown[], emit: Emit, wrap: Wrap) {
     const error = snapshotRecord(item?.error)
     if (!error) continue
     emit(wrap({
-      type: 'error', sequence: Number(item?.sequence ?? 0),
+      type: 'error',
+      sequence: Number(item?.sequence ?? 0),
       error: {
         code: typeof error.code === 'string' ? error.code : 'ERROR',
         message: typeof error.message === 'string' ? error.message : '执行失败',
-        retriable: error.retriable === true, fatal: error.fatal === true,
+        retriable: error.retriable === true,
+        fatal: error.fatal === true,
       },
     }))
   }
@@ -781,7 +781,12 @@ export function replaySnapshot(
       agent_name: typeof run.agent_name === 'string' ? run.agent_name : '',
     }
     const subWrap: Wrap = (ev) => ({ ...ev, ...outer, sub_type: ev.type })
-    handle({ ...outer, sub_type: 'turn_start', sequence: 0, ...(typeof run.task === 'string' ? { task: run.task } : {}) })
+    handle({
+      ...outer,
+      sub_type: 'turn_start',
+      sequence: 0,
+      ...(typeof run.task === 'string' ? { task: run.task } : {}),
+    })
     for (const rawBlock of snapshotList(run.blocks)) {
       const block = snapshotRecord(rawBlock)
       if (!block) continue

@@ -4,6 +4,9 @@ import type { ApiResponse } from '../interfaces/common/api'
  *  生产期同源部署也走 /api。需要改基址时只动这里。 */
 const BASE = '/api'
 
+/** 对外暴露的接口前缀：免登录的公开接口、XHR 上传等不走 request() 的调用也从这里取。 */
+export const API_BASE = BASE
+
 /** API 调用异常:携带后端 ErrorBody 的 code/message/details */
 export class ApiError extends Error {
   code: string
@@ -127,6 +130,7 @@ export async function request<T>(path: string, init?: ConsoleRequestInit): Promi
         })
       : await fetchFn()
   } catch (e) {
+    if (isAbortError(e)) throw e
     throw new ApiError(`网络请求失败: ${(e as Error).message}`, 'NETWORK_ERROR', 0)
   }
 
@@ -142,6 +146,62 @@ export async function request<T>(path: string, init?: ConsoleRequestInit): Promi
   if (!resp.ok || body.error) throw errorFromBody(body, resp.status)
 
   return body.data as T
+}
+
+/** 带上传进度的请求配置。 */
+export interface UploadOptions {
+  /** 缺省 POST。 */
+  method?: string
+  /** 上传进度 0～100（整数）；浏览器算不出总长时不回调。 */
+  onProgress?: (percent: number) => void
+  /** 中止上传（如关闭弹窗）；中止后 reject 一个 name 为 AbortError 的错误。 */
+  signal?: AbortSignal
+}
+
+/**
+ * 带上传进度的 multipart 请求：fetch 拿不到上传进度，这里改用 XMLHttpRequest。
+ * 鉴权头与 request() 一致（localStorage 的 auth_token），响应同样拆 {data, error, request_id} 外壳，
+ * 失败抛 ApiError；不做网络重试，避免重复提交。
+ */
+export function requestUpload<T>(path: string, body: FormData, options: UploadOptions = {}): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const abortError = () => Object.assign(new Error('上传已取消'), { name: 'AbortError' })
+    if (options.signal?.aborted) {
+      reject(abortError())
+      return
+    }
+
+    xhr.open(options.method ?? 'POST', BASE + path)
+    const token = localStorage.getItem('auth_token')
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+
+    xhr.upload.onprogress = (event: ProgressEvent) => {
+      if (!event.lengthComputable || !event.total || !options.onProgress) return
+      options.onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)))
+    }
+    xhr.onload = () => {
+      const status = xhr.status
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(xhr.responseText)
+      } catch {
+        // 非 JSON 响应：不能让解析异常覆盖原始状态码。
+        const ok = status >= 200 && status < 300
+        reject(ok ? new ApiError('响应不是合法 JSON', 'PARSE_ERROR', status) : new ApiError(`HTTP ${status}`, 'HTTP_ERROR', status))
+        return
+      }
+      if (status < 200 || status >= 300 || (isRecord(parsed) && parsed.error)) {
+        reject(errorFromBody(parsed, status))
+        return
+      }
+      resolve((isRecord(parsed) ? parsed.data : null) as T)
+    }
+    xhr.onerror = () => reject(new ApiError('网络请求失败', 'NETWORK_ERROR', 0))
+    xhr.onabort = () => reject(abortError())
+    options.signal?.addEventListener('abort', () => xhr.abort(), { once: true })
+    xhr.send(body)
+  })
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -163,10 +223,10 @@ export function errorFromBody(body: unknown, status: number): ApiError {
   )
 }
 
-/** 把统一外壳的 error 转成 ApiError;后端运行时不返回 code,缺省记为 HTTP_ERROR。 */
+/** 把统一外壳的 error 转成 ApiError;业务错误带 error_code,没有错误码时缺省记为 HTTP_ERROR。 */
 function envelopeError(body: Record<string, unknown>, status: number): ApiError {
   const error = isRecord(body.error) ? body.error : {}
-  const code = typeof error.code === 'string' && error.code ? error.code : 'HTTP_ERROR'
+  const code = typeof error.error_code === 'string' && error.error_code ? error.error_code : 'HTTP_ERROR'
   const msg = typeof error.message === 'string' && error.message ? error.message : `HTTP ${status}`
   const details = isRecord(error.details) ? error.details : {}
   return new ApiError(msg, code, status, details)
@@ -177,6 +237,27 @@ function envelopeError(body: Record<string, unknown>, status: number): ApiError 
  * 失败时响应是统一外壳的 JSON,解析后抛 ApiError;只走 Authorization 头,不在 query 里带 token。
  */
 export async function requestBlob(path: string, init?: ConsoleRequestInit): Promise<Blob> {
+  return (await requestFile(path, init)).blob
+}
+
+/** 从 Content-Disposition 取文件名:优先 RFC 5987 的 filename*=UTF-8''…,其次 filename="…"。 */
+function fileNameOf(disposition: string | null): string | null {
+  if (!disposition) return null
+  const encoded = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(disposition)
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim())
+    } catch {
+      // 编码异常时回落到普通 filename
+    }
+  }
+  const plain = /filename\s*=\s*"([^"]*)"|filename\s*=\s*([^;]+)/.exec(disposition)
+  const name = plain?.[1] ?? plain?.[2]?.trim()
+  return name || null
+}
+
+/** 同 requestBlob,另外带回响应头里的文件名(没有时为 null),供页面按服务端命名保存。 */
+export async function requestFile(path: string, init?: ConsoleRequestInit): Promise<{ blob: Blob; fileName: string | null }> {
   const headers: Record<string, string> = {}
   const token = localStorage.getItem('auth_token')
   if (token) headers['Authorization'] = `Bearer ${token}`
@@ -200,7 +281,7 @@ export async function requestBlob(path: string, init?: ConsoleRequestInit): Prom
     throw new ApiError(`网络请求失败: ${(e as Error).message}`, 'NETWORK_ERROR', 0)
   }
 
-  if (resp.ok) return resp.blob()
+  if (resp.ok) return { blob: await resp.blob(), fileName: fileNameOf(resp.headers.get('Content-Disposition')) }
 
   let body: Partial<ApiResponse<unknown>> | null = null
   try {

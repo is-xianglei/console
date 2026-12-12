@@ -67,10 +67,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-.marker {
-  width: 14px;
-  height: 14px;
-  color: var(--text-muted);
+/* 派生属性徽标，同表头 */
+.derived {
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--status-think) 14%, transparent);
+  color: var(--status-think);
+  font-size: var(--fs-xs);
+  line-height: 16px;
 }
 
 .hint {

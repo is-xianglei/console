@@ -11,11 +11,15 @@ const props = defineProps<{ module: PlatformModuleKey }>()
 const route = useRoute()
 const router = useRouter()
 const config = computed(() => PLATFORM_MODULES[props.module])
-// skills 列表、详情、新建、编辑都在 /skills 下，统一高亮 Skills 入口；本体模块按路径前缀高亮。
+// skills 列表、详情、新建、编辑都在 /skills 下，统一高亮 Skills 入口；本体、数据集成模块按路径前缀高亮。
 const activeResource = computed(() => {
   if (route.path.startsWith('/skills')) return 'skills'
   if (route.path.startsWith('/ontology/network')) return 'network'
+  if (route.path.startsWith('/ontology/domains')) return 'domains'
   if (route.path.startsWith('/ontology/ontologies')) return 'ontologies'
+  if (route.path.startsWith('/data/pipelines/sync-tasks')) return 'tasks'
+  if (route.path.startsWith('/data/pipelines')) return 'pipelines'
+  if (route.path.startsWith('/data/structured')) return 'structured'
   return String(route.params.resource ?? '')
 })
 

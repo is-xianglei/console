@@ -24,7 +24,10 @@
   background: var(--border-visible);
 }
 
+/* USplitter 的 panel 是横向 flex 容器：不设 flex: 1 时操作区只按内容宽度收缩，右侧留空 */
 .ops {
+  flex: 1;
+  min-width: 0;
   height: 100%;
   min-height: 0;
   overflow-y: auto;

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { VersionNode } from '@/interfaces/ontology/model'
 import { layoutVersionLanes } from '../version-tree'
-import { CURRENT_TAG_ID, buildElements, curvePath, layoutBounds, sCurveControls } from './graph-model'
+import { CURRENT_TAG_ID, buildElements, curvePath, layoutBounds, minimapPoint, nodeTone, sCurveControls } from './graph-model'
 import { mixColor } from './graph-style'
 
-function version(id: string, day: number, overrides: Partial<VersionNode> = {}): VersionNode {
+function version(id: number, label: string, day: number, overrides: Partial<VersionNode> = {}): VersionNode {
   return {
     id,
-    version_number: id,
+    version_number: label,
     version_label: '',
     description: '',
     parent_version_id: null,
@@ -17,8 +17,8 @@ function version(id: string, day: number, overrides: Partial<VersionNode> = {}):
     lifecycle_status: 'editing',
     revision: 1,
     snapshot_hash: '',
-    hasSemanticLayer: false,
-    semanticRevision: 0,
+    has_semantic_layer: false,
+    semantic_revision: 0,
     created_by: 'admin',
     created_at: new Date(Date.UTC(2026, 0, day)).toISOString(),
     published_at: null,
@@ -55,19 +55,40 @@ describe('sCurveControls', () => {
 
 describe('buildElements', () => {
   const versions = [
-    version('v1', 1, { node_kind: 'release', lifecycle_status: 'released' }),
-    version('v1.1', 2, { parent_version_id: 'v1' }),
-    version('v1.2', 3, { parent_version_id: 'v1', lifecycle_status: 'trial_ready' }),
+    version(1, 'v1', 1, { node_kind: 'release', lifecycle_status: 'released' }),
+    version(11, 'v1.1', 2, { parent_version_id: 1 }),
+    version(12, 'v1.2', 3, { parent_version_id: 1, lifecycle_status: 'trial_ready' }),
   ]
 
-  it('节点按阶段打类名，当前发布上方加「当前」字样', () => {
-    const elements = buildElements(layoutVersionLanes(versions, 'v1'))
+  it('历史版本弹窗按五档打类名，分支边按目标版本着色，当前发布上方加「当前」字样', () => {
+    const elements = buildElements(layoutVersionLanes(versions, 1), 'versions')
+    // cytoscape 的元素 id 是字符串：版本 ID 转成字符串
     const byId = Object.fromEntries(elements.map((item) => [item.data.id, item]))
-    expect(byId.v1.classes).toBe('stage-current')
-    expect(byId['v1.1'].classes).toBe('stage-draft')
-    expect(byId['v1.2'].classes).toBe('stage-trial')
+    expect(byId['1'].classes).toBe('stage-current')
+    expect(byId['11'].classes).toBe('stage-draft')
+    expect(byId['12'].classes).toBe('stage-trial')
     expect(byId[CURRENT_TAG_ID].position).toEqual({ x: 0, y: -26 })
-    expect(byId['branch:v1->v1.2'].classes).toBe('branch to-trial')
+    expect(byId['branch:1->12'].classes).toBe('branch to-trial')
+  })
+
+  it('总览按三档打类名：发布版同档，当前发布另加 current；连线只分种类', () => {
+    const withMerged = [
+      ...versions,
+      version(2, 'v2', 4, { node_kind: 'release', lifecycle_status: 'released', parent_version_id: 1, promoted_from_id: 12 }),
+    ]
+    const layout = layoutVersionLanes(withMerged.map((node) => (node.id === 12 ? { ...node, lifecycle_status: 'superseded' as const } : node)), 2)
+    const elements = buildElements(layout, 'evolution')
+    const byId = Object.fromEntries(elements.map((item) => [item.data.id, item]))
+    expect(byId['1'].classes).toBe('evo-release')
+    expect(byId['2'].classes).toBe('evo-release current')
+    expect(byId['11'].classes).toBe('evo-draft')
+    expect(byId['12'].classes).toBe('evo-trial')
+    expect(byId['branch:1->12'].classes).toBe('branch')
+    expect(byId['merge:12->2'].classes).toBe('merge')
+    const at = (id: number) => layout.nodes.find((item) => item.id === id)!
+    expect(nodeTone(at(12), 'evolution')).toBe('trial')
+    expect(nodeTone(at(12), 'versions')).toBe('merged')
+    expect(nodeTone(at(1), 'versions')).toBe('release')
   })
 
   it('没有当前发布时不加字样', () => {
@@ -76,8 +97,19 @@ describe('buildElements', () => {
   })
 
   it('外接框包住全部节点并留边', () => {
-    const box = layoutBounds(layoutVersionLanes(versions, 'v1'), 10)
+    const box = layoutBounds(layoutVersionLanes(versions, 1), 10)
     expect(box).toEqual({ x: -10, y: -64, width: 196, height: 128 })
+  })
+})
+
+describe('minimapPoint', () => {
+  it('等比缩放、居中留白后换算回画布坐标', () => {
+    // 画布 200×100，小地图 100×100：缩放 0.5，上下各留 25
+    const bounds = { x: -50, y: -20, width: 200, height: 100 }
+    const rect = { x: 10, y: 10, width: 100, height: 100 }
+    expect(minimapPoint(bounds, rect, 10, 35)).toEqual({ x: -50, y: -20 })
+    expect(minimapPoint(bounds, rect, 60, 60)).toEqual({ x: 50, y: 30 })
+    expect(minimapPoint(bounds, rect, 110, 85)).toEqual({ x: 150, y: 80 })
   })
 })
 

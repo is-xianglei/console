@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, authErrorMessage, authRequest, request, requestBlob, withRetry } from './index'
+import { ApiError, authErrorMessage, authRequest, request, requestBlob, requestFile, withRetry } from './index'
 
 // ===== localStorage mock：Node 环境无 localStorage =====
 const localStorageMock = {
@@ -68,7 +68,7 @@ describe('authRequest 错误解析', () => {
   it('统一 error envelope 中的 message/code/details 优先于旧顶层格式', async () => {
     stubFetch(() => makeResponse({
       data: null,
-      error: { code: 'BAD_CREDENTIALS', message: '用户名或密码错误', details: { field: 'password' } },
+      error: { error_code: 'BAD_CREDENTIALS', message: '用户名或密码错误', details: { field: 'password' } },
       request_id: 'req-auth-1',
     }, 401))
 
@@ -107,7 +107,7 @@ describe('authRequest 错误解析', () => {
 
 describe('request 信封解析', () => {
   it('JSON 信封 error 非空时抛 ApiError(message/code)', async () => {
-    stubFetch(() => makeResponse({ data: null, error: { code: 'E_AGENT', message: '智能体不存在' } }, 404))
+    stubFetch(() => makeResponse({ data: null, error: { error_code: 'E_AGENT', message: '智能体不存在' } }, 404))
     await expect(request('/agents/99')).rejects.toMatchObject({
       message: '智能体不存在',
       code: 'E_AGENT',
@@ -133,6 +133,21 @@ describe('request 信封解析', () => {
       message: 'HTTP 404',
       status: 404,
     })
+  })
+
+  it('保留被取消请求的 AbortError', async () => {
+    stubFetch((_url, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('请求已取消', 'AbortError')), { once: true })
+    }))
+    const controller = new AbortController()
+    const pending = request('/artifacts/lookup', {
+      method: 'POST',
+      body: JSON.stringify({ sha256: 'abc', size: 3 }),
+      signal: controller.signal,
+    })
+    controller.abort()
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
   })
 })
 
@@ -203,7 +218,7 @@ describe('requestBlob', () => {
   it('失败时解析统一 error envelope', async () => {
     stubFetch(() => makeResponse({
       data: null,
-      error: { code: 'EXPORT_FAILED', message: '导出失败', details: { skill_id: 1 } },
+      error: { error_code: 'EXPORT_FAILED', message: '导出失败', details: { skill_id: 1 } },
       request_id: 'req-2',
     }, 500))
 
@@ -213,6 +228,30 @@ describe('requestBlob', () => {
       status: 500,
       details: { skill_id: 1 },
     })
+  })
+})
+
+describe('requestFile', () => {
+  it('带回 Content-Disposition 里的文件名，并带上鉴权头', async () => {
+    localStorageMock.setItem('auth_token', 'tk')
+    const fetchMock = vi.fn(async () => new Response('zip', {
+      status: 200,
+      headers: { 'content-type': 'application/zip', 'content-disposition': 'attachment; filename="overheat.zip"' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const file = await requestFile('/ontologies/1/sentinels/s1/skill')
+    expect(file.fileName).toBe('overheat.zip')
+    await expect(file.blob.text()).resolves.toBe('zip')
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1]
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer tk' })
+  })
+
+  it('优先解析 RFC 5987 编码的文件名，没有响应头时为 null', async () => {
+    stubFetch(() => new Response('zip', { status: 200, headers: { 'content-disposition': "attachment; filename=\"a.zip\"; filename*=UTF-8''%E8%BF%87%E6%B8%A9.zip" } }))
+    expect((await requestFile('/x')).fileName).toBe('过温.zip')
+    stubFetch(() => new Response('zip', { status: 200 }))
+    expect((await requestFile('/x')).fileName).toBeNull()
   })
 })
 

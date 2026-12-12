@@ -1,0 +1,323 @@
+/* 哨兵面板：列表卡片、编辑器分组、触发日志共用。 */
+.layout {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.tabs {
+  flex: none;
+  padding: 0 var(--space-md);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.empty {
+  margin: 0;
+  padding: var(--space-lg) 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+/* 列表与触发日志卡片 */
+.card {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.cardTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+}
+.cardName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cardActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+.metaLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.time {
+  flex: none;
+  color: var(--text-dim);
+}
+.code {
+  color: var(--status-warning);
+  font-family: var(--font-code);
+  overflow-wrap: anywhere;
+}
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+.dotOn {
+  background: var(--status-success);
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.keys {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entered {
+  color: var(--status-success);
+}
+.left {
+  color: var(--status-warning);
+}
+.actionResult {
+  margin-top: 4px;
+  padding: 4px var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+}
+.errorText {
+  margin: 0;
+  color: var(--status-error);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+
+/* 编辑器 */
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  font-size: var(--fs-sm);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.label {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.sectionTitle {
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.subTitle {
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+.divided {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--border-subtle);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.word {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.alias {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+  font-family: var(--font-code);
+  font-weight: 600;
+}
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding-left: 30px;
+}
+.binding {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+.hintWarn {
+  color: var(--status-warning);
+}
+.hintIcon {
+  flex: none;
+  margin-top: 3px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 1.2fr);
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.condRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.preview {
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+.wSm {
+  width: 96px;
+}
+.wMd {
+  width: 128px;
+}
+.wLg {
+  width: 160px;
+}
+.mono :global(input),
+.mono :global(textarea) {
+  font-family: var(--font-code);
+}
+.lockReason {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+.action {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: 4px 0;
+}
+.params {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-left: 22px;
+  padding: var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.param {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.paramHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+}
+.required {
+  margin-left: 2px;
+  color: var(--status-error);
+}
+.footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+/* 变化执行链状态块：计数和最近错误各占一行，长错误在块内折行 */
+.cdcLine {
+  display: block;
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}

@@ -1,15 +1,75 @@
 /* 血缘详情：弹窗内按分区排版，分区之间用分隔线，不再套卡片。 */
+
+/* 头部：标题撑满，右侧依次是字段映射入口和关闭按钮 */
+.header {
+  gap: var(--space-sm);
+}
+
+/* 左侧留出类型图标的位置，图标相对标题和副标题整体垂直居中 */
+.wrapper {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  padding-left: 46px;
+}
+
+.headIcon {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+  color: var(--ui-primary);
+  transform: translateY(-50%);
+}
+
+.headIcon :global(svg) {
+  width: 17px;
+  height: 17px;
+}
+
+.close {
+  position: static;
+}
+
+/* 标题旁跟状态徽标 */
+.title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.titleText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .body {
   display: flex;
   flex-direction: column;
 }
 
+/* 状态说明：左侧色条 + 浅色底，已连通为成功色，其余为警告色 */
 .note {
   display: flex;
   gap: var(--space-sm);
-  padding-bottom: var(--space-md);
-  --tone: var(--text-dim);
+  margin-bottom: var(--space-md);
+  border-left: 3px solid var(--tone);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+  padding: 10px 12px;
+  --tone: var(--status-warning);
 }
+
+.note[data-tone='success'] { --tone: var(--status-success); }
 
 .noteIcon {
   flex-shrink: 0;
@@ -36,7 +96,7 @@
   margin: 0;
   color: var(--text-muted);
   font-size: var(--fs-sm);
-  line-height: 1.6;
+  line-height: 1.5;
 }
 
 .link {
@@ -69,11 +129,17 @@
 .sectionTitle {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: 6px;
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--fs-sm);
   font-weight: 600;
+}
+
+.sectionTitle > :global(svg) {
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
 }
 
 .count {
@@ -99,13 +165,17 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-md);
   background: var(--bg-surface);
-  padding: 3px 8px;
+  padding: 4px 8px;
   color: var(--text-primary);
   font-size: var(--fs-sm);
   overflow-wrap: anywhere;
+}
+
+.chainItem[data-empty='true'] {
+  background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+  color: var(--status-warning);
 }
 
 .chainItem :global(svg) {
@@ -115,17 +185,22 @@
   color: var(--text-muted);
 }
 
+.chainItem[data-empty='true'] :global(svg) {
+  color: currentcolor;
+}
+
 .chainTarget {
-  border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--border));
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+  color: var(--ui-primary);
+}
+
+.chainTarget :global(svg) {
+  color: currentcolor;
 }
 
 .chainArrow {
   width: 15px;
   height: 15px;
-  color: var(--text-dim);
-}
-
-.muted {
   color: var(--text-dim);
 }
 
@@ -137,22 +212,60 @@
   list-style: none;
 }
 
+.sourceItem {
+  padding: var(--space-sm) 0;
+}
+
+.sourceItem + .sourceItem {
+  border-top: 1px solid var(--border-subtle);
+}
+
 .source {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-sm) 0;
 }
 
-.source + .source {
-  border-top: 1px solid var(--border-subtle);
+/* 与数据集名称左对齐：图标 28px + 间距 */
+.sourceWarning {
+  margin: var(--space-xs) 0 0 calc(28px + var(--space-sm));
+  color: var(--status-error);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
 }
 
-.sourceIcon {
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
+.quality {
+  margin: 0;
   color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.quality b {
+  color: var(--text-primary);
+  font-family: var(--font-data);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 来源类型按颜色区分：成品数据集主色，人工数据集紫色 */
+.sourceIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--src-tone) 12%, transparent);
+  color: var(--src-tone);
+  --src-tone: var(--ui-primary);
+}
+
+.sourceIcon[data-source='manual'] { --src-tone: var(--status-think); }
+
+.sourceIcon :global(svg) {
+  width: 14px;
+  height: 14px;
 }
 
 .sourceText {
@@ -187,27 +300,16 @@
   white-space: nowrap;
 }
 
-.review {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 4px;
-  color: var(--status-warning);
-  font-size: var(--fs-sm);
-}
-
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--tone, var(--text-dim));
-}
-
+/* 重新灌入：主色浅底的一块 */
 .reconcile {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 30%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--ui-primary) 6%, transparent);
+  padding: 10px 12px;
 }
 
 .reconcileText {
@@ -229,17 +331,26 @@
   line-height: 1.6;
 }
 
-.warning {
+/* 灌入结果：成功、失败都是浅色底整行 */
+.reconcileNote {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  margin: var(--space-xs) 0 0;
-  color: var(--status-warning);
+  margin: 0;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--note-tone) 10%, transparent);
+  padding: 6px 8px;
+  color: var(--note-tone);
   font-size: var(--fs-sm);
+  line-height: 1.5;
+  --note-tone: var(--status-success);
 }
 
-.warning :global(svg) {
+.reconcileNote[data-tone='error'] { --note-tone: var(--status-error); }
+
+.reconcileNote :global(svg) {
   flex-shrink: 0;
+  margin-top: 2px;
   width: 14px;
   height: 14px;
 }
@@ -253,7 +364,8 @@
 }
 
 .pair {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) 16px;
   align-items: center;
   gap: var(--space-sm);
   padding: 6px 0;
@@ -261,6 +373,15 @@
 
 .pair + .pair {
   border-top: 1px solid var(--border-subtle);
+}
+
+/* 类型风险整行浅警告底 */
+.pair[data-risk='true'] {
+  margin: 0 -8px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+  padding-right: 8px;
+  padding-left: 8px;
 }
 
 .field {
@@ -280,8 +401,11 @@
 }
 
 .field small {
+  overflow: hidden;
   color: var(--text-dim);
   font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pairArrow {
@@ -289,10 +413,6 @@
   width: 13px;
   height: 13px;
   color: var(--text-dim);
-}
-
-.pair[data-risk='true'] .field:first-child b {
-  color: var(--status-warning);
 }
 
 .riskIcon {
@@ -310,45 +430,74 @@
 
 .missing {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--space-xs);
 }
 
 .missing b {
-  color: var(--text-secondary);
+  color: var(--status-warning);
+  font-size: var(--fs-sm);
   font-weight: 500;
 }
 
-.footer {
+.missingTags {
   display: flex;
-  width: 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 下一步：弹窗末尾一块，左侧文案，右侧纵向排两个入口 */
+.nextStep {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
+  margin-top: var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 10px 12px;
 }
 
-.footerStatus {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.nextText {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nextText b {
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.nextText small {
   color: var(--text-muted);
   font-size: var(--fs-sm);
+  line-height: 1.5;
 }
 
-.note[data-tone='success'],
-.footerStatus[data-tone='success'] { --tone: var(--status-success); }
-.note[data-tone='info'],
-.footerStatus[data-tone='info'] { --tone: var(--status-info); }
-.note[data-tone='warning'],
-.footerStatus[data-tone='warning'] { --tone: var(--status-warning); }
-.note[data-tone='error'],
-.footerStatus[data-tone='error'] { --tone: var(--status-error); }
+.nextActions {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.nextActions > :global(*) {
+  justify-content: center;
+}
 
 @media (max-width: 640px) {
-  .reconcile {
+  .reconcile,
+  .nextStep {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .nextActions {
+    width: 100%;
   }
 }

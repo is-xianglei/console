@@ -32,6 +32,14 @@ const retryActions = computed(() => props.message.retryable
       onClick: () => resendMessage(props.message.id),
     }]
   : undefined)
+
+function artifactIcon(contentType?: string): string {
+  if (contentType?.startsWith('image/')) return 'i-lucide-image'
+  if (contentType === 'application/pdf') return 'i-lucide-file-text'
+  if (contentType?.includes('spreadsheet') || contentType?.includes('excel')) return 'i-lucide-table-2'
+  if (contentType?.includes('presentation') || contentType?.includes('powerpoint')) return 'i-lucide-presentation'
+  return 'i-lucide-paperclip'
+}
 </script>
 
 <template>
@@ -59,7 +67,15 @@ const retryActions = computed(() => props.message.retryable
     </template>
 
     <template #content>
-      <div v-if="message.role === 'user'" :class="$style['user-text']">{{ message.text }}</div>
+      <div v-if="message.role === 'user'" :class="$style.userContent">
+        <div v-if="message.text" :class="$style['user-text']">{{ message.text }}</div>
+        <div v-if="message.artifacts?.length" :class="$style.artifacts" aria-label="消息附件">
+          <div v-for="artifact in message.artifacts" :key="artifact.artifactId" :class="$style.artifact">
+            <UIcon :name="artifactIcon(artifact.contentType)" :class="$style['artifact-icon']" />
+            <span :class="$style['artifact-name']">{{ artifact.filename || '会话附件' }}</span>
+          </div>
+        </div>
+      </div>
 
       <TeamInboxCard v-else-if="message.role === 'team' && message.inbox" :inbox="message.inbox" />
 
@@ -77,6 +93,7 @@ const retryActions = computed(() => props.message.retryable
             :fn="block.fn"
             :body="block.body"
             :done="block.done"
+            :interaction-kind="block.interactionKind"
             :mcp="block.mcp"
           />
           <ToolSourcesNotice v-else-if="block.kind === 'sources'" :faults="block.faults" />

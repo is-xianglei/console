@@ -10,44 +10,44 @@ import type {
 } from '@/interfaces/ontology/model'
 
 export interface PendingLogLike {
-  id: string
-  actionId: string
-  actionName?: string | null
-  objectTypeId?: string | null
-  objectInstanceId?: string | null
+  id: number
+  action_id: string
+  action_name?: string | null
+  object_type_id?: string | null
+  object_instance_id?: string | null
   parameters?: Record<string, unknown> | null
-  actorId?: string | null
-  executedAt?: string | null
-  objectTypeName?: string | null
-  objectInstanceLabel?: string | null
+  actor_id?: string | null
+  executed_at?: string | null
+  object_type_name?: string | null
+  object_instance_label?: string | null
   /** sentinel:<sentinelId> | manual | assistant */
-  triggerSource?: string | null
+  trigger_source?: string | null
   effects?: ActionEffect[] | null
 }
 
 export interface FiringLike {
-  id: string
-  sentinelId: string
-  sentinelName: string
+  id: number
+  sentinel_id: string
+  sentinel_name: string
   status: string
-  matchCount: number
+  match_count: number
   matches?: Array<Record<string, string>> | null
   entered?: string[] | null
-  actionResults?: Array<{ logId?: string | null } | null> | null
-  durationMs?: number | null
-  createdAt?: string | null
+  action_results?: Array<{ log_id?: number | null } | null> | null
+  duration_ms?: number | null
+  created_at?: string | null
 }
 
 export interface SentinelLike {
   id: string
   name?: string
-  displayName?: string
-  bindings?: Array<{ alias: string; objectTypeId: string }> | null
-  links?: Array<{ from: string; linkTypeId: string; to: string }> | null
+  display_name?: string
+  bindings?: Array<{ alias: string; object_type_id: string }> | null
+  links?: Array<{ from: string; link_type_id: string; to: string }> | null
   condition?: string | null
-  conditionRows?: SentinelConditionRow[] | null
-  conditionLogic?: 'and' | 'or' | null
-  actionIds?: string[] | null
+  condition_rows?: SentinelConditionRow[] | null
+  condition_logic?: 'and' | 'or' | null
+  action_ids?: string[] | null
   muted?: boolean
   enabled?: boolean
 }
@@ -55,7 +55,7 @@ export interface SentinelLike {
 export interface ActionDefLike {
   id: string
   name?: string
-  displayName?: string
+  display_name?: string
   description?: string | null
   rules?: ActionRule[] | null
 }
@@ -75,7 +75,7 @@ export const SENTINEL_STATE_LABEL: Record<SentinelState, string> = {
 
 /** 待审批 ↔ 触发它的哨兵触发记录：经 actionResults[].logId 硬关联。 */
 export function findTriggerFiring<F extends FiringLike>(log: Pick<PendingLogLike, 'id'>, firings: F[]): F | null {
-  return firings.find((firing) => (firing.actionResults ?? []).some((result) => result?.logId === log.id)) ?? null
+  return firings.find((firing) => (firing.action_results ?? []).some((result) => result?.log_id === log.id)) ?? null
 }
 
 /** 触发记录命中的实例（去重、保持出现顺序），分为新进入与持续命中。 */
@@ -105,12 +105,12 @@ export function resolvePendingContext<F extends FiringLike, S extends SentinelLi
   actions: A[],
 ): { firing: F | null; sentinel: S | null; actionDef: A | null } {
   const firing = findTriggerFiring(log, firings)
-  const sourceSentinelId = log.triggerSource?.startsWith('sentinel:') ? log.triggerSource.slice('sentinel:'.length) : null
-  const sentinelId = firing?.sentinelId ?? sourceSentinelId
+  const sourceSentinelId = log.trigger_source?.startsWith('sentinel:') ? log.trigger_source.slice('sentinel:'.length) : null
+  const sentinelId = firing?.sentinel_id ?? sourceSentinelId
   const sentinel = (sentinelId ? sentinels.find((item) => item.id === sentinelId) : undefined)
-    ?? (log.triggerSource === 'manual' ? undefined : sentinels.find((item) => (item.actionIds ?? []).includes(log.actionId)))
+    ?? (log.trigger_source === 'manual' ? undefined : sentinels.find((item) => (item.action_ids ?? []).includes(log.action_id)))
     ?? null
-  const actionDef = actions.find((item) => item.id === log.actionId) ?? null
+  const actionDef = actions.find((item) => item.id === log.action_id) ?? null
   return { firing, sentinel, actionDef }
 }
 
@@ -118,7 +118,7 @@ export function resolvePendingContext<F extends FiringLike, S extends SentinelLi
 
 export type AutonomyLike = Pick<
   AutonomyActionStat,
-  'actionId' | 'actionName' | 'level' | 'sentinels' | 'decisions' | 'autoRuns' | 'recommendation' | 'recommendationReason' | 'thresholds'
+  'action_id' | 'action_name' | 'level' | 'sentinels' | 'decisions' | 'auto_runs' | 'recommendation' | 'recommendation_reason' | 'thresholds'
 >
 
 export interface OperationsSentinelView {
@@ -138,18 +138,18 @@ export interface OperationsRow<S extends AutonomyLike = AutonomyLike, P extends 
 export function buildOperationsRows<S extends AutonomyLike, P extends PendingLogLike>(input: {
   autonomy: S[]
   pending: P[]
-  firings: Array<Pick<FiringLike, 'sentinelId' | 'matchCount'>>
+  firings: Array<Pick<FiringLike, 'sentinel_id' | 'match_count'>>
 }): Array<OperationsRow<S, P>> {
   const rows = input.autonomy.map((stat) => ({
     stat,
-    pendings: input.pending.filter((log) => log.actionId === stat.actionId),
+    pendings: input.pending.filter((log) => log.action_id === stat.action_id),
     sentinelViews: stat.sentinels.map((item) => ({
       id: item.id,
       name: item.name,
       status: sentinelState(item),
       recentHits: input.firings
-        .filter((firing) => firing.sentinelId === item.id)
-        .reduce((sum, firing) => sum + (firing.matchCount || 0), 0),
+        .filter((firing) => firing.sentinel_id === item.id)
+        .reduce((sum, firing) => sum + (firing.match_count || 0), 0),
     })),
   }))
   // sort 是稳定排序，同组内保持后端顺序
@@ -161,16 +161,16 @@ const OP_LABEL: Record<string, string> = {
 }
 
 /** 条件可读化：优先结构化 conditionRows，兜底原始表达式。 */
-export function buildConditionSentence(sentinel: Pick<SentinelLike, 'condition' | 'conditionRows' | 'conditionLogic'> | null | undefined): string {
-  const rows = sentinel?.conditionRows ?? []
+export function buildConditionSentence(sentinel: Pick<SentinelLike, 'condition' | 'condition_rows' | 'condition_logic'> | null | undefined): string {
+  const rows = sentinel?.condition_rows ?? []
   if (rows.length) {
-    const joiner = sentinel?.conditionLogic === 'or' ? ' 或 ' : ' 且 '
+    const joiner = sentinel?.condition_logic === 'or' ? ' 或 ' : ' 且 '
     return rows.map((row) => {
-      const left = row.leftProp ? (row.leftAlias ? `${row.leftAlias}.${row.leftProp}` : row.leftProp) : ''
+      const left = row.left_prop ? (row.left_alias ? `${row.left_alias}.${row.left_prop}` : row.left_prop) : ''
       const op = OP_LABEL[row.op] ?? row.op ?? '?'
-      const right = row.rightKind === 'property' && row.rightProp
-        ? `${row.rightAlias ? `${row.rightAlias}.` : ''}${row.rightProp}`
-        : String(row.rightValue ?? '')
+      const right = row.right_kind === 'property' && row.right_prop
+        ? `${row.right_alias ? `${row.right_alias}.` : ''}${row.right_prop}`
+        : String(row.right_value ?? '')
       return `${left} ${op} ${right}`.trim()
     }).filter(Boolean).join(joiner)
   }
@@ -184,7 +184,7 @@ export function buildBindingSentence(
 ): string {
   const bindings = sentinel?.bindings ?? []
   if (!bindings.length) return '未配置监听对象'
-  const names = [...new Set(bindings.map((binding) => typeName(binding.objectTypeId)))]
+  const names = [...new Set(bindings.map((binding) => typeName(binding.object_type_id)))]
   const linkCount = (sentinel?.links ?? []).length
   return `监听 ${names.join('、')}${linkCount ? `，经由 ${linkCount} 条关系关联` : ''}`
 }
@@ -250,50 +250,51 @@ export function buildEffectPreview(input: {
     switch (config.type) {
       case 'update_property': {
         let next: string
-        if (config.valueSource === 'parameter') {
+        if (config.value_source === 'parameter') {
           const value = parameters[config.value]
           next = value === undefined || value === null ? `参数 ${config.value}` : stringify(value)
-        } else if (config.valueSource === 'expression') {
+        } else if (config.value_source === 'expression') {
           next = config.value === 'now()' ? '当前时间' : '按表达式计算的结果'
-        } else if (config.valueSource === 'function') {
+        } else if (config.value_source === 'function') {
           next = '函数计算的结果'
         } else {
           next = stringify(config.value)
         }
-        const previous = objectValues?.[config.targetProperty]
-          ?? input.effects?.find((effect) => effect.type === 'update_property' && effect.property === config.targetProperty)?.oldValue
+        const previous = objectValues?.[config.target_property]
+          ?? input.effects?.find((effect) => effect.type === 'update_property' && effect.property === config.target_property)?.old_value
         const from = previous === undefined || previous === null || previous === '' ? '' : `从 ${stringify(previous)} `
-        items.push({ type: 'update_property', sentence: `把 ${targetLabel} 的「${label(config.targetProperty)}」${from}改为 ${next}`, detail: detail ?? rule.name })
+        items.push({ type: 'update_property', sentence: `把 ${targetLabel} 的「${label(config.target_property)}」${from}改为 ${next}`, detail: detail ?? rule.name })
         break
       }
       case 'notification': {
         let recipient = config.recipient || '管理员'
-        if (config.recipientSource === 'parameter') recipient = stringify(parameters[config.recipient]) || config.recipient
-        else if (config.recipientSource === 'property') recipient = stringify(objectValues?.[config.recipient]) || config.recipient
+        if (config.recipient_source === 'parameter') recipient = stringify(parameters[config.recipient]) || config.recipient
+        else if (config.recipient_source === 'property') recipient = stringify(objectValues?.[config.recipient]) || config.recipient
         items.push({
           type: 'notification',
           sentence: `向 ${recipient} 发送${CHANNEL_LABEL[config.channel] ?? ''}通知`,
-          detail: config.messageTemplate ? renderMessageTemplate(config.messageTemplate, { object: objectValues, params: parameters }) : detail,
+          detail: config.message_template ? renderMessageTemplate(config.message_template, { object: objectValues, params: parameters }) : detail,
         })
         break
       }
       case 'create_object':
-        items.push({ type: 'create_object', sentence: `新建「${input.typeName?.(config.targetObjectTypeId) ?? '目标类型'}」实例`, detail: detail ?? rule.name })
+        items.push({ type: 'create_object', sentence: `新建「${input.typeName?.(config.target_object_type_id) ?? '目标类型'}」实例`, detail: detail ?? rule.name })
         break
       case 'create_link':
-        items.push({ type: 'create_link', sentence: `建立「${input.linkName?.(config.linkTypeId) ?? rule.name ?? '关联'}」关系`, detail })
+        items.push({ type: 'create_link', sentence: `建立「${input.linkName?.(config.link_type_id) ?? rule.name ?? '关联'}」关系`, detail })
         break
       case 'delete_link':
-        items.push({ type: 'delete_link', sentence: `解除「${input.linkName?.(config.linkTypeId) ?? rule.name ?? '关联'}」关系`, detail })
+        items.push({ type: 'delete_link', sentence: `解除「${input.linkName?.(config.link_type_id) ?? rule.name ?? '关联'}」关系`, detail })
         break
       case 'webhook':
-        items.push({ type: 'webhook', sentence: `调用外部接口 ${config.method} ${config.url}`, detail })
+        // 照参考：不展示请求方法与地址
+        items.push({ type: 'webhook', sentence: '调用外部 Webhook 通知下游系统', detail: detail ?? rule.name })
         break
       case 'validation':
         items.push({
           type: 'validation',
           sentence: `先通过「${rule.name || '校验'}」校验`,
-          detail: detail ?? (config.errorMessage ? `不通过时提示：${config.errorMessage}` : undefined),
+          detail: detail ?? (config.error_message ? `不通过时提示：${config.error_message}` : undefined),
         })
         break
       default:
@@ -311,7 +312,7 @@ export function buildEffectPreview(input: {
 export type TimelineDotStatus = 'success' | 'failed' | 'rejected' | 'pending' | 'executing'
 
 export interface TimelineDot {
-  id: string
+  id: number
   status: TimelineDotStatus
   at: string | null
   durationMs?: number | null
@@ -320,16 +321,16 @@ export interface TimelineDot {
 }
 
 export interface TimelineLogLike {
-  id: string
-  actionId: string
+  id: number
+  action_id: string
   status?: string | null
-  executedAt?: string | null
-  decidedAt?: string | null
-  durationMs?: number | null
-  decisionReason?: string | null
-  errorMessage?: string | null
-  dryRun?: boolean | null
-  relatedLogId?: string | null
+  executed_at?: string | null
+  decided_at?: string | null
+  duration_ms?: number | null
+  decision_reason?: string | null
+  error_message?: string | null
+  dry_run?: boolean | null
+  related_log_id?: number | null
 }
 
 export const TIMELINE_LABEL: Record<TimelineDotStatus, string> = {
@@ -341,29 +342,38 @@ export const TIMELINE_LABEL: Record<TimelineDotStatus, string> = {
 }
 
 /**
- * 某动作的执行履历（新 → 旧）。
- * console 的批准会留下两条日志：approved 决策记录 + 真正执行的 success/failed 日志（relatedLogId 互指），
- * 这里只保留执行那条，避免同一次批准画两个点；没有执行日志的 approved 视为执行中。
+ * 只留当前发布的执行日志：没标发布的旧日志照常算，标了别的发布的剔除（照参考 GovernanceTab 的 releaseLogs）。
+ * 还没有发布时不过滤。
  */
-export function buildAutonomyTimeline(logs: TimelineLogLike[], actionId: string, limit = 10): TimelineDot[] {
+export function releaseLogs<L extends { ontology_release_id?: number | null }>(logs: L[], releaseId: number | null | undefined): L[] {
+  if (!releaseId) return logs
+  return logs.filter((log) => !log.ontology_release_id || log.ontology_release_id === releaseId)
+}
+
+/**
+ * 某动作的执行履历（新 → 旧），最多 14 次；成功、失败、拒绝、执行中之外的状态都算待审批（照参考 storyModel）。
+ * console 的批准会留下两条日志：approved 决策记录 + 真正执行的 success/failed 日志（relatedLogId 互指），
+ * 这里只保留执行那条，避免同一次批准画两个点。
+ */
+export function buildAutonomyTimeline(logs: TimelineLogLike[], actionId: string, limit = 14): TimelineDot[] {
   const normalize = (status?: string | null): TimelineDotStatus => {
     if (status === 'success') return 'success'
-    if (status === 'failed' || status === 'rolled_back') return 'failed'
+    if (status === 'failed') return 'failed'
     if (status === 'rejected') return 'rejected'
-    if (status === 'pending') return 'pending'
-    return 'executing'
+    if (status === 'executing') return 'executing'
+    return 'pending'
   }
   return logs
-    .filter((log) => log.actionId === actionId && !log.dryRun)
-    .filter((log) => !(log.status === 'approved' && log.relatedLogId))
+    .filter((log) => log.action_id === actionId && !log.dry_run)
+    .filter((log) => !(log.status === 'approved' && log.related_log_id))
     .slice(0, limit)
     .map((log) => ({
       id: log.id,
       status: normalize(log.status),
-      at: log.status === 'rejected' ? log.decidedAt ?? log.executedAt ?? null : log.executedAt ?? null,
-      durationMs: log.durationMs ?? null,
-      reason: log.decisionReason ?? null,
-      error: log.errorMessage ?? null,
+      at: log.status === 'rejected' ? log.decided_at ?? log.executed_at ?? null : log.executed_at ?? null,
+      durationMs: log.duration_ms ?? null,
+      reason: log.decision_reason ?? null,
+      error: log.error_message ?? null,
     }))
 }
 
@@ -373,12 +383,6 @@ export const LEVEL_LABEL: Record<AutonomyLevelKey, string> = {
   L0: '影子',
   L1: '人审',
   L2: '自动',
-}
-
-export const LEVEL_DESCRIPTION: Record<AutonomyLevelKey, string> = {
-  L0: '绑定的哨兵全部静默，只观察不执行',
-  L1: '每次执行都等人工批准',
-  L2: '哨兵命中即自动执行',
 }
 
 export interface LevelStep {

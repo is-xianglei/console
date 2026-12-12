@@ -1,5 +1,5 @@
 import type { ElementDefinition } from 'cytoscape'
-import type { VersionLaneLayout } from '../version-tree'
+import type { VersionLaneLayout, VersionLaneNode } from '../version-tree'
 
 // 版本演化图（cytoscape）的纯数据整形：元素定义、曲线控制点、小地图几何。不碰 DOM，便于单测。
 
@@ -8,6 +8,17 @@ export const CURRENT_TAG_ID = '__current_tag__'
 
 /** 「当前」字样中心到当前发布版圆心的距离。 */
 const TAG_OFFSET = 26
+
+/**
+ * 配色方案：evolution = 总览卡片的三档（草稿 / 试跑 / 发布，发布版同色）；
+ * versions = 历史版本弹窗的五档（当前发布 / 历史发布 / 草稿态 / 试跑态 / 已发布的分支）。
+ */
+export type VersionGraphScheme = 'evolution' | 'versions'
+
+/** 节点在该方案下的色调键：小地图、图例和画布类名共用。 */
+export function nodeTone(item: VersionLaneNode, scheme: VersionGraphScheme): string {
+  return scheme === 'evolution' ? item.evolution : item.stage
+}
 
 export interface Point {
   x: number
@@ -52,14 +63,20 @@ export function curvePath(source: Point, target: Point): string {
   return `M ${source.x} ${source.y} C ${source.x + bend} ${source.y}, ${target.x - bend} ${target.y}, ${target.x} ${target.y}`
 }
 
-export function buildElements(layout: VersionLaneLayout): ElementDefinition[] {
+/**
+ * 节点类名：versions 方案是 stage-<五档>；evolution 方案是 evo-<三档>，当前发布另加 current（只多一个「当前」字样和稍深的填充）。
+ * 连线类名：versions 方案按目标版本着色（to-<五档>）；evolution 方案只按主干 / 分支 / 晋级区分（照参考）。
+ */
+export function buildElements(layout: VersionLaneLayout, scheme: VersionGraphScheme = 'versions'): ElementDefinition[] {
   const positions = new Map(layout.nodes.map((item) => [item.id, item.position]))
   const stages = new Map(layout.nodes.map((item) => [item.id, item.stage]))
   const elements: ElementDefinition[] = layout.nodes.map((item) => ({
     group: 'nodes',
-    data: { id: item.id, label: item.node.version_number },
+    data: { id: String(item.id), label: item.node.version_number },
     position: { ...item.position },
-    classes: `stage-${item.stage}`,
+    classes: scheme === 'evolution'
+      ? `evo-${item.evolution}${item.stage === 'current' ? ' current' : ''}`
+      : `stage-${item.stage}`,
   }))
   const current = layout.nodes.find((item) => item.stage === 'current')
   if (current) {
@@ -79,8 +96,8 @@ export function buildElements(layout: VersionLaneLayout): ElementDefinition[] {
     const { distances, weights } = sCurveControls(source, target)
     elements.push({
       group: 'edges',
-      data: { id: edge.id, source: edge.source, target: edge.target, cpd: distances, cpw: weights },
-      classes: `${edge.kind} to-${stages.get(edge.target)}`,
+      data: { id: edge.id, source: String(edge.source), target: String(edge.target), cpd: distances, cpw: weights },
+      classes: scheme === 'evolution' ? edge.kind : `${edge.kind} to-${stages.get(edge.target)}`,
     })
   }
   return elements
@@ -101,4 +118,18 @@ export function layoutBounds(layout: VersionLaneLayout, padding = 32): Bounds {
   const x = Math.min(...xs) - padding
   const y = Math.min(...ys) - padding
   return { x, y, width: Math.max(...xs) + padding - x, height: Math.max(...ys) + padding - y }
+}
+
+/**
+ * 小地图（viewBox 等比缩放、居中留白）上的点击位置换算成画布坐标。
+ * rect 是小地图元素在屏幕上的位置与尺寸。
+ */
+export function minimapPoint(bounds: Bounds, rect: Bounds, clientX: number, clientY: number): Point {
+  const scale = Math.min(rect.width / bounds.width, rect.height / bounds.height) || 1
+  const offsetX = (rect.width - bounds.width * scale) / 2
+  const offsetY = (rect.height - bounds.height * scale) / 2
+  return {
+    x: bounds.x + (clientX - rect.x - offsetX) / scale,
+    y: bounds.y + (clientY - rect.y - offsetY) / scale,
+  }
 }

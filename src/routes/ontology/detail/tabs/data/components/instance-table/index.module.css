@@ -3,11 +3,13 @@
 }
 
 .table :global([data-slot='th']) {
+  /* 表头两行（中文名 + name · type），高度随内容，各列从顶端对齐 */
   height: var(--table-head-height);
-  padding: 0 var(--table-cell-pad-x);
-  color: var(--text-dim);
+  padding: var(--table-row-pad-y) var(--table-cell-pad-x);
+  color: var(--text-secondary);
   font-size: var(--fs-sm);
   font-weight: 600;
+  vertical-align: top;
   white-space: nowrap;
 }
 
@@ -16,6 +18,8 @@
   padding: var(--table-row-pad-y) var(--table-cell-pad-x);
   color: var(--text-primary);
   font-size: var(--fs-sm);
+  /* 值完整显示、可换行，行高不一时各列从顶端对齐 */
+  vertical-align: top;
 }
 
 /* 固定列：主题默认是 75% 透明底，横向滚动时会透出后面的列，改成面板实色并加分隔线 */
@@ -37,7 +41,13 @@
 }
 
 .timeCell {
-  min-width: 112px;
+  min-width: 160px;
+}
+
+.time {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .endpointCell {
@@ -45,25 +55,79 @@
 }
 
 .header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.headerLine {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: 6px;
 }
 
-.marker {
-  width: 14px;
-  height: 14px;
+.headerMeta {
+  color: var(--text-dim);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+/* 列徽标：主键、非空、派生、运行字段、系统，按语义着色 */
+.tag,
+.endTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.tag[data-tone='warning'] {
+  --tone: var(--status-warning);
+}
+
+.tag[data-tone='error'] {
+  --tone: var(--status-error);
+}
+
+.tag[data-tone='think'],
+.endTag[data-tone='think'] {
+  --tone: var(--status-think);
+}
+
+.tag[data-tone='primary'] {
+  --tone: var(--ui-primary);
+}
+
+.endTag[data-tone='info'] {
+  --tone: var(--status-info);
+}
+
+.tag[data-tone='neutral'] {
+  background: var(--ui-bg-accented);
   color: var(--text-muted);
+  font-weight: 400;
 }
 
-.required {
-  color: var(--status-error);
+.tagIcon {
+  width: 10px;
+  height: 10px;
+}
+
+.endTag {
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
 }
 
 .endpointType {
-  margin-left: var(--space-xs);
-  color: var(--text-muted);
-  font-weight: 400;
+  color: var(--text-primary);
+  font-weight: 500;
 }
 
 .endpoint {
@@ -74,10 +138,6 @@
 .endpoint :global([data-slot='label']) {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.secondary {
-  color: var(--text-secondary);
 }
 
 .muted {

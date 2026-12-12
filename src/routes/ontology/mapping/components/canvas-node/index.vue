@@ -2,8 +2,8 @@
 import { computed, nextTick, watch } from 'vue'
 import { Handle, Position, useVueFlow, type NodeProps } from '@xyflow/vue'
 import { useMappingCanvas } from '../../context'
-import { REL_SOURCE, REL_TARGET, storedProperties, type MappingNode } from '../../mapping-model'
-import { typeLabel } from '../../mapping-types'
+import { DATASET_SOURCE_LABEL, REL_SOURCE, REL_TARGET, storedProperties, type MappingNode } from '../../mapping-model'
+import { cardinalityLabel, typeLabel } from '../../mapping-types'
 
 defineOptions({ name: 'MappingCanvasNode', inheritAttrs: false })
 
@@ -36,15 +36,21 @@ watch(side, () => {
 const title = computed(() => {
   const data = props.data
   if (data.kind === 'dataset') return data.dataset.name
-  if (data.kind === 'object') return data.object.displayName || data.object.name
-  return data.relation.displayName || data.relation.name
+  if (data.kind === 'object') return data.object.display_name || data.object.name
+  return data.relation.display_name || data.relation.name
 })
 
-const subtitle = computed(() => (props.data.kind === 'relation' ? `${props.data.sourceName} → ${props.data.targetName}` : null))
+/** 同参考：「来源 · N 行」「对象实体 · N 个属性」「实体关系 · 基数」。 */
+const subtitle = computed(() => {
+  const data = props.data
+  if (data.kind === 'dataset') return `${DATASET_SOURCE_LABEL[data.dataset.source]} · ${data.dataset.rows ?? 0} 行`
+  if (data.kind === 'object') return `对象实体 · ${storedProperties(data.object.properties).length} 个属性`
+  return `实体关系 · ${cardinalityLabel(data.relation.cardinality)}`
+})
 
 const iconClass = computed(() => {
   if (props.data.kind === 'dataset') return 'icon-table-2'
-  if (props.data.kind === 'object') return 'icon-box'
+  if (props.data.kind === 'object') return 'icon-boxes'
   return 'icon-git-branch'
 })
 
@@ -68,11 +74,11 @@ const rows = computed<FieldRow[]>(() => {
   if (data.kind === 'object') {
     return storedProperties(data.object.properties).map((property) => ({
       handle: property.name,
-      label: property.displayName || property.name,
+      label: property.display_name || property.name,
       hint: null,
-      title: `${property.displayName || property.name}（${property.name}）`,
+      title: `${property.display_name || property.name}（${property.name}）`,
       type: typeLabel(property.type),
-      isKey: property.name === data.object.primaryKey || property.id === data.object.primaryKey,
+      isKey: property.name === data.object.primary_key || property.id === data.object.primary_key,
       required: property.required,
       endpoint: false,
     }))
@@ -82,9 +88,9 @@ const rows = computed<FieldRow[]>(() => {
     { handle: REL_TARGET, label: '目标对象外键', hint: null, title: `目标对象外键（${data.targetName}）`, type: typeLabel(data.targetKey?.type), isKey: false, required: true, endpoint: true },
     ...storedProperties(data.relation.properties).map((property) => ({
       handle: property.name,
-      label: property.displayName || property.name,
+      label: property.display_name || property.name,
       hint: null,
-      title: `${property.displayName || property.name}（${property.name}）`,
+      title: `${property.display_name || property.name}（${property.name}）`,
       type: typeLabel(property.type),
       isKey: false,
       required: property.required,
@@ -118,10 +124,10 @@ function onPreview() {
     ]"
   >
     <header :class="$style.head">
-      <i :class="['icon', iconClass, $style.headIcon]" aria-hidden="true"></i>
+      <span :class="$style.headIcon" aria-hidden="true"><i :class="['icon', iconClass]"></i></span>
       <div :class="$style.headText">
         <span :class="$style.title" :title="title">{{ title }}</span>
-        <span v-if="subtitle" :class="$style.subtitle" :title="subtitle">{{ subtitle }}</span>
+        <span :class="$style.subtitle" :title="subtitle">{{ subtitle }}</span>
       </div>
       <UTooltip v-if="data.kind === 'dataset'" :text="previewing ? '收起预览' : '预览数据'">
         <UButton
@@ -137,6 +143,12 @@ function onPreview() {
         />
       </UTooltip>
     </header>
+
+    <div v-if="data.kind === 'relation'" :class="$style.endpoints">
+      <span>源对象</span>
+      <i :class="['icon', 'icon-arrow-right']" aria-hidden="true"></i>
+      <span>目标对象</span>
+    </div>
 
     <ul :class="$style.fields">
       <li

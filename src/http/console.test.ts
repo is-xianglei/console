@@ -63,7 +63,7 @@ describe('控制台 SSE HTTP 契约', () => {
     sendMessage({ content: '接口验证' }, { onEvent: vi.fn() })
     await expect(streamOptions().onopen?.(new Response(JSON.stringify({
       data: null,
-      error: { code: 'AGENT_DISABLED', message: '智能体已停用', details: { agent_id: 6 } },
+      error: { error_code: 'AGENT_DISABLED', message: '智能体已停用', details: { agent_id: 6 } },
       request_id: 'test-request',
     }), { status: 403, headers: { 'Content-Type': 'application/json' } }))).rejects.toMatchObject({
       message: '智能体已停用', code: 'AGENT_DISABLED', status: 403, details: { agent_id: 6 },

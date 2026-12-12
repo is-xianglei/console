@@ -43,11 +43,10 @@
 .label {
   position: absolute;
   z-index: 10;
-  display: flex;
   max-width: 260px;
-  flex-direction: column;
-  gap: 2px;
   padding: 4px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-panel);
@@ -60,10 +59,5 @@
 
 .labelInvalid {
   border-color: var(--status-error);
-}
-
-.labelIssue {
   color: var(--status-error);
-  font-family: var(--font-sans);
-  white-space: normal;
 }

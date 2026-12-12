@@ -1,0 +1,441 @@
+/* 表格基线（行高、内边距、列宽语义类）全站单一来源。 */
+@import '@/assets/styles/table-baseline.module.css';
+
+/* 整页固定高：流程条、KPI 不滚动，下方表格卡片撑满剩余高度，表格在卡片内滚动、分页永远可见。
+   高度不够时（低于参考的 640px）整页滚动，表格卡片保底 320px。 */
+.page {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.flowCard {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+
+.headActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
+
+/* 右侧栏按主区宽度显示：参考在 2xl（1536px 视口、减去约 240px 导航）显示，
+   这里主区内容宽度 ≥ 1280px 才显示（约等于 1620px 视口减去活动栏与模块侧栏）。 */
+.main {
+  display: flex;
+  min-height: 320px;
+  flex: 1;
+  flex-direction: column;
+  container: task-main / inline-size;
+}
+
+.grid {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.aside {
+  display: none;
+  min-height: 0;
+  flex-direction: column;
+}
+
+@container task-main (width >= 1280px) {
+  .grid { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
+  .aside { display: flex; }
+}
+
+.card {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: 12px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.tabs {
+  flex: none;
+}
+
+.search {
+  width: 260px;
+  max-width: 100%;
+}
+
+.pipelineSelect {
+  width: 200px;
+  max-width: 240px;
+}
+
+.refresh {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
+
+.indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.indicatorDot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--status-success);
+}
+
+.indicatorDot[data-refreshing] {
+  background: var(--status-warning);
+}
+
+.body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  padding: 0;
+  border-bottom-width: 0;
+  overflow: auto;
+}
+
+.footer {
+  flex: none;
+  padding: 0;
+}
+
+/* 双行单元格；宽度不够时横向滚动，任务名称固定在左、操作固定在右 */
+.table {
+  --table-row-height: var(--table-row-height-tall);
+  --table-min-width: 1200px;
+}
+
+.table :global([data-slot='tbody'] > tr) { cursor: default; }
+
+.colName { width: auto; }
+.colStatus { width: 92px; }
+.colEnabled { width: 108px; }
+.colPipeline { width: 148px; }
+.colLastRun { width: 128px; }
+.colLake { width: 120px; text-align: right; }
+.colSchedule { width: 156px; }
+.colWriteMode { width: 124px; }
+.colActions { width: 176px; text-align: center; }
+
+/* 任务名称列固定在左侧（参考 sticky left-0），底色不透明，横向滚动时不透出后面的列 */
+.table :global([data-slot='th']).colName,
+.table :global([data-slot='td']).colName {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  min-width: 144px;
+  background: var(--bg-panel);
+  box-shadow: inset -1px 0 var(--border);
+}
+
+.table :global([data-slot='th']).colName {
+  z-index: 2;
+}
+
+.table :global([data-slot='tbody'] > tr:hover > td).colName {
+  background: var(--bg-surface);
+}
+
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.switchRoot {
+  align-items: center;
+}
+
+.switchLabel,
+.switchLabelOn {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.switchLabelOn {
+  color: var(--status-success);
+}
+
+.pipelineCell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pipelineLink {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-primary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pipelineLink:hover:not([data-gone]) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.pipelineLink:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 1px;
+}
+
+.pipelineLink[data-gone] {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.pipelineIcon {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+
+.externalIcon {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  opacity: 0.6;
+}
+
+.ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.version {
+  flex: none;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.pipelineHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--status-error);
+  font-size: var(--fs-xs);
+}
+
+.pipelineHint :global(svg) {
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+
+.time {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dim {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.lakeError {
+  display: block;
+  overflow: hidden;
+  color: var(--status-error);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.lakeRows {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.rowsText {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.schedulePrimary {
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.schedulePrimary[data-tone='time'] {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.schedulePrimary[data-tone='dim'] {
+  color: var(--text-dim);
+}
+
+.scheduleSecondary {
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scheduleSecondary[data-mono] {
+  font-family: var(--font-code);
+}
+
+.writeMode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 主键合并用紫色（站点徽章没有这个色，覆盖中性色） */
+.violet {
+  background: color-mix(in srgb, var(--status-think) 14%, transparent);
+  color: var(--status-think);
+}
+
+.shield {
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+
+/* 行操作：28×28 图标按钮，禁用时变淡；悬停按用途着色 */
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+/* 禁用按钮收不到指针事件，提示挂在外层 span 上 */
+.actionWrap {
+  display: inline-flex;
+}
+
+.actionButton {
+  width: 28px;
+  height: 28px;
+  justify-content: center;
+  color: var(--text-dim);
+}
+
+.actionButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.actionButton:hover:not(:disabled) { color: var(--text-primary); }
+.actionButton[data-accent='primary']:hover:not(:disabled) { color: var(--ui-primary); }
+.actionButton[data-accent='info']:hover:not(:disabled) { color: var(--status-info); }
+.actionButton[data-accent='error']:hover:not(:disabled) { color: var(--status-error); }
+
+.loadingText {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 32px 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+/* 长提示可换行，最宽 320px */
+.tipContent {
+  height: auto;
+  max-width: 320px;
+}
+
+.tipText {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.confirm {
+  width: min(92vw, 28rem);
+}
+
+@media (max-width: 640px) {
+  .page { padding: 12px; }
+  .search,
+  .pipelineSelect { width: 100%; max-width: none; }
+  .refresh { margin-left: 0; }
+}

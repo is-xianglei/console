@@ -10,17 +10,16 @@ export interface SentinelStateView {
 }
 
 /**
- * 运行状态：动态哨兵先看兼容性与试跑是否过期，再看启停；
- * 发布内置哨兵按 status（online / shadow / disabled）。
+ * 运行状态（照参考）：动态哨兵先看兼容性与试跑是否过期，再看启停；
+ * 发布内置哨兵只分「已启用 / 已停用」，静默不另算一档。
  */
-export function sentinelState(sentinel: StructureSentinel): SentinelStateView {
+export function sentinelState(sentinel: Pick<StructureSentinel, 'origin' | 'enabled' | 'validation_report' | 'trial_current'>): SentinelStateView {
   if (sentinel.origin === 'assistant_dynamic') {
-    if (sentinel.validationReport?.passed === false) return { label: '版本不兼容', tone: 'error' }
-    if (sentinel.trialCurrent === false) return { label: '待试跑', tone: 'warning' }
+    if (sentinel.validation_report?.passed === false) return { label: '版本不兼容', tone: 'error' }
+    if (sentinel.trial_current === false) return { label: '待试跑', tone: 'warning' }
   }
-  if (sentinel.enabled === false || sentinel.status === 'disabled') return { label: '已停用', tone: 'neutral' }
-  if (sentinel.status === 'shadow' || sentinel.muted) return { label: '影子运行', tone: 'warning' }
-  return { label: '在线', tone: 'success' }
+  if (sentinel.enabled === false) return { label: '已停用', tone: 'neutral' }
+  return { label: '已启用', tone: 'success' }
 }
 
 export function sentinelOriginLabel(sentinel: StructureSentinel): string {
@@ -28,21 +27,21 @@ export function sentinelOriginLabel(sentinel: StructureSentinel): string {
 }
 
 const TRIGGER_MODE_LABELS: Record<string, string> = {
-  on_enter: '实例新进入匹配集时触发',
+  on_enter: '仅当实例新进入匹配集时触发',
   on_enter_leave: '实例进入或离开匹配集时触发',
   run_on_all: '每轮对全部命中实例执行',
-  on_pattern: '按事件模式触发',
+  on_pattern: '按事件模式（CEP）触发',
 }
 
 export function sentinelTriggerModeLabel(triggerMode?: string): string {
   return TRIGGER_MODE_LABELS[triggerMode || 'on_enter'] ?? triggerMode ?? '—'
 }
 
-export function sentinelTriggerSummary(sentinel: Pick<StructureSentinel, 'pattern' | 'triggerMode' | 'onChange' | 'onSchedule' | 'scanIntervalSeconds'>): string[] {
+export function sentinelTriggerSummary(sentinel: Pick<StructureSentinel, 'pattern' | 'trigger_mode' | 'on_change' | 'on_schedule' | 'scan_interval_seconds'>): string[] {
   const labels: string[] = []
-  if (sentinel.pattern || sentinel.triggerMode === 'on_pattern') labels.push('事件模式')
-  if (sentinel.onChange) labels.push('数据变更触发')
-  if (sentinel.onSchedule) labels.push(`每 ${sentinel.scanIntervalSeconds || 300} 秒定时扫描`)
+  if (sentinel.pattern || sentinel.trigger_mode === 'on_pattern') labels.push('事件模式')
+  if (sentinel.on_change) labels.push('数据变更触发')
+  if (sentinel.on_schedule) labels.push(`每 ${sentinel.scan_interval_seconds || 300} 秒定时扫描`)
   return labels.length ? labels : ['仅手动运行']
 }
 
@@ -75,24 +74,24 @@ export interface SentinelActionSummary {
 
 export function sentinelActionSummaries(
   workspace: Pick<StructureWorkspace, 'actions'>,
-  sentinel: Pick<StructureSentinel, 'actionIds' | 'actionParameters'>,
+  sentinel: Pick<StructureSentinel, 'action_ids' | 'action_parameters'>,
 ): SentinelActionSummary[] {
-  return sentinel.actionIds.map((id) => {
+  return sentinel.action_ids.map((id) => {
     const action = workspace.actions.find((item) => item.id === id)
-    const bindings = sentinel.actionParameters?.[id]
+    const bindings = sentinel.action_parameters?.[id]
     return {
       id,
-      label: action ? action.displayName || action.name : id,
-      requiresApproval: Boolean(action?.requiresApproval),
+      label: action ? action.display_name || action.name : id,
+      requiresApproval: Boolean(action?.requires_approval),
       available: Boolean(action),
       parameterNames: bindings && typeof bindings === 'object' ? Object.keys(bindings) : [],
     }
   })
 }
 
-/** 有条件行显示条数；只有表达式时说明以表达式为准；两者都没有返回 null（整行隐藏）。 */
-export function conditionRowsLabel(sentinel: Pick<StructureSentinel, 'condition' | 'conditionRows'>): string | null {
-  const count = sentinel.conditionRows?.length ?? 0
+/** 有条件行显示条数；只有表达式时以表达式为准；两者都没有返回 null（整行隐藏）。 */
+export function conditionRowsLabel(sentinel: Pick<StructureSentinel, 'condition' | 'condition_rows'>): string | null {
+  const count = sentinel.condition_rows?.length ?? 0
   if (count > 0) return `${count} 条`
-  return sentinel.condition ? '以表达式为准' : null
+  return sentinel.condition ? '未使用条件行，以上方表达式为准' : null
 }

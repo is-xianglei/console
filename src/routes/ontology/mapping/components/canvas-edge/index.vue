@@ -46,10 +46,7 @@ const labelStyle = computed(() => ({
     ]"
   />
   <EdgeLabelRenderer v-if="showLabel">
-    <div :class="[$style.label, { [$style.labelInvalid]: Boolean(data?.issue) }]" :style="labelStyle">
-      {{ labelText }}
-      <span v-if="data?.issue" :class="$style.labelIssue">{{ data.issue }}</span>
-    </div>
+    <div :class="[$style.label, { [$style.labelInvalid]: Boolean(data?.issue) }]" :style="labelStyle">{{ labelText }}</div>
   </EdgeLabelRenderer>
 </template>
 

@@ -51,7 +51,7 @@ onBeforeUnmount(() => {
         <CanvasPanel />
       </template>
       <template #panel-1>
-        <aside :class="$style.ops" aria-label="网络操作区">
+        <aside :class="$style.ops" aria-labelledby="network-ops-title">
           <OpsPanel />
         </aside>
       </template>

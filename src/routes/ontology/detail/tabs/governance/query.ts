@@ -111,6 +111,11 @@ export function createQuery<T>(fetcher: () => Promise<T>): Query<T> {
   return { data, fetching, error, errorCode, updatedAt, run, reset }
 }
 
+/** 有过结果（成功拿到数据，或已经失败）：首次加载已结束。 */
+export function isSettled(query: Query<unknown>): boolean {
+  return query.data.value !== null || query.error.value !== null
+}
+
 /** 区块状态：还没有数据时，加载中显示骨架、失败显示错误；已有数据则照常展示。 */
 export function blockState(queries: Array<Query<unknown>>): 'loading' | 'error' | 'ready' {
   if (queries.some((query) => query.data.value === null && query.error.value)) return 'error'

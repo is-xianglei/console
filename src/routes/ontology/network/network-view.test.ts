@@ -4,9 +4,12 @@ import { persistableStorage } from './split-storage'
 import {
   buildHighlight,
   DEFAULT_SELECTED_MAX,
+  DIRECTION_OPTIONS,
+  IMPACT_DEPTH_OPTIONS,
   defaultSelection,
   detailFields,
   groupImpacts,
+  impactTargetText,
   instanceOptions,
   isSelectable,
   orderSelection,
@@ -17,20 +20,20 @@ import {
 
 function section(overrides: Partial<NetworkOntologySection>): NetworkOntologySection {
   return {
-    id: 'o1', name: '本体一', domain: '制造', published: true, releaseId: 'rel-1', version: 'v3',
-    typeCount: 2, linkTypeCount: 1, instanceCount: 3, ...overrides,
+    id: 1, name: '本体一', domain: '制造', published: true, release_id: 101, version: 'v3',
+    type_count: 2, link_type_count: 1, instance_count: 3, ...overrides,
   }
 }
 
 function node(overrides: Partial<NetworkGraphNode>): NetworkGraphNode {
-  return { id: 'o1:instance:i1', entityId: 'i1', kind: 'instance', label: '实例', ontologyId: 'o1', ontologyName: '设备运维', ...overrides }
+  return { id: 'o1:instance:i1', entity_id: 'i1', kind: 'instance', label: '实例', ontology_id: 1, ontology_name: '设备运维', ...overrides }
 }
 
 describe('数据范围', () => {
   const overview = [
-    section({ id: 'o1' }),
-    section({ id: 'o2', published: false, releaseId: null, version: null }),
-    section({ id: 'o3', name: '本体三' }),
+    section({ id: 1 }),
+    section({ id: 2, published: false, release_id: null, version: null }),
+    section({ id: 3, name: '本体三' }),
   ]
 
   it('未发布的本体不可选', () => {
@@ -39,35 +42,36 @@ describe('数据范围', () => {
   })
 
   it('默认勾选只取已发布本体', () => {
-    expect(defaultSelection(overview)).toEqual(['o1', 'o3'])
+    expect(defaultSelection(overview)).toEqual([1, 3])
   })
 
   it('默认勾选数量有上限', () => {
-    const many = Array.from({ length: DEFAULT_SELECTED_MAX + 4 }, (_, index) => section({ id: `o${index}` }))
+    const many = Array.from({ length: DEFAULT_SELECTED_MAX + 4 }, (_, index) => section({ id: index + 10 }))
     expect(defaultSelection(many)).toHaveLength(DEFAULT_SELECTED_MAX)
   })
 
   it('已选 id 按总览顺序排列，剔除不可选与已删除的本体', () => {
-    expect(orderSelection(overview, ['o3', 'o2', 'o1', 'gone'])).toEqual(['o1', 'o3'])
+    expect(orderSelection(overview, [3, 2, 1, 999])).toEqual([1, 3])
   })
 })
 
 describe('instanceOptions', () => {
   const nodes = [
-    node({ id: 'o1:instance:b', entityId: 'b', label: '2#泵', objectTypeLabel: '设备' }),
-    node({ id: 'o1:instance:a', entityId: 'a', label: '1#泵', objectTypeLabel: '设备' }),
-    node({ id: 'o2:instance:c', entityId: 'c', label: '批次 A', ontologyId: 'o2', ontologyName: '质量追溯' }),
-    node({ id: 'o1:type:t', entityId: 't', kind: 'object_type', label: '设备' }),
+    node({ id: 'o1:instance:b', entity_id: 'b', label: '2#泵', object_type_label: '设备' }),
+    node({ id: 'o1:instance:a', entity_id: 'a', label: '1#泵', object_type_label: '设备' }),
+    node({ id: 'o2:instance:c', entity_id: 'c', label: '批次 A', ontology_id: 2, ontology_name: '质量追溯' }),
+    node({ id: 'o1:type:t', entity_id: 't', kind: 'object_type', label: '设备' }),
   ]
 
-  it('只取实例，按名称排序，描述里带本体与类型', () => {
+  it('只取实例，按实例名称排序，选项写「[本体] 类型 · 名称」（同参考）', () => {
     const options = instanceOptions(nodes)
-    expect(options.map((option) => option.label)).toEqual(['1#泵', '2#泵', '批次 A'])
-    expect(options[0]).toEqual({ label: '1#泵', value: 'o1:instance:a', description: '设备运维 · 设备', ontologyId: 'o1' })
+    expect(options.map((option) => option.value)).toEqual(['o1:instance:a', 'o1:instance:b', 'o2:instance:c'])
+    expect(options[0]).toEqual({ label: '[设备运维] 设备 · 1#泵', value: 'o1:instance:a', ontologyId: 1 })
+    expect(options[2]!.label).toBe('[质量追溯] 批次 A')
   })
 
   it('可以按本体过滤（路径终点限定同本体）', () => {
-    expect(instanceOptions(nodes, 'o2').map((option) => option.value)).toEqual(['o2:instance:c'])
+    expect(instanceOptions(nodes, 2).map((option) => option.value)).toEqual(['o2:instance:c'])
   })
 
   it('空列表安全', () => {
@@ -78,15 +82,15 @@ describe('instanceOptions', () => {
 describe('buildHighlight', () => {
   const pathResult = {
     kind: 'path',
-    sourceInstanceId: 'a',
-    targetInstanceId: 'b',
-    sourceLabel: 'A',
-    targetLabel: 'B',
+    source_instance_id: 'a',
+    target_instance_id: 'b',
+    source_label: 'A',
+    target_label: 'B',
     direction: 'both',
-    maxDepth: 5,
+    max_depth: 5,
     paths: [
-      { nodeIds: ['o1:instance:a', 'o1:instance:b'], edgeIds: ['o1:link:l1'], hops: 1 },
-      { nodeIds: ['o1:instance:a', 'o1:instance:c', 'o1:instance:b'], edgeIds: ['o1:link:l2', 'o1:link:l3'], hops: 2 },
+      { node_ids: ['o1:instance:a', 'o1:instance:b'], edge_ids: ['o1:link:l1'], hops: 1 },
+      { node_ids: ['o1:instance:a', 'o1:instance:c', 'o1:instance:b'], edge_ids: ['o1:link:l2', 'o1:link:l3'], hops: 2 },
     ],
     nodes: [],
     edges: [],
@@ -97,14 +101,14 @@ describe('buildHighlight', () => {
   const impactResult = {
     kind: 'impact',
     mode: 'reachability',
-    change: { instanceId: 'a', instanceLabel: 'A', objectType: '设备', property: 'status', propertyLabel: '状态' },
+    change: { instance_id: 'a', instance_label: 'A', object_type: '设备', property: 'status', property_label: '状态' },
     direction: 'both',
-    maxDepth: 3,
+    max_depth: 3,
     summary: { related: 2, direct: 1, indirect: 1 },
     impacts: [
-      { instanceId: 'a', nodeId: 'o1:instance:a', label: 'A', objectType: '设备', depth: 0, classification: 'changed' as const, certainty: 'high' },
-      { instanceId: 'b', nodeId: 'o1:instance:b', label: 'B', objectType: '设备', depth: 1, classification: 'direct' as const, certainty: 'high' },
-      { instanceId: 'c', nodeId: 'o1:instance:c', label: 'C', objectType: '工单', depth: 2, classification: 'indirect' as const, certainty: 'medium' },
+      { instance_id: 'a', node_id: 'o1:instance:a', label: 'A', object_type: '设备', depth: 0, classification: 'changed' as const, certainty: 'high' },
+      { instance_id: 'b', node_id: 'o1:instance:b', label: 'B', object_type: '设备', depth: 1, classification: 'direct' as const, certainty: 'high' },
+      { instance_id: 'c', node_id: 'o1:instance:c', label: 'C', object_type: '工单', depth: 2, classification: 'indirect' as const, certainty: 'medium' },
     ],
     nodes: [],
     edges: [{ id: 'o1:link:l1', kind: 'relation' as const, source: 'o1:instance:a', target: 'o1:instance:b', label: '关联' }],
@@ -112,38 +116,39 @@ describe('buildHighlight', () => {
     disclaimer: '仅供参考',
   } satisfies NetworkImpactResult
 
-  it('浏览模式不给任何高亮', () => {
-    expect(buildHighlight('browse', pathResult, 0, impactResult)).toEqual({})
+  it('没有结果时不高亮', () => {
+    expect(buildHighlight(null, 0, null)).toEqual({})
   })
 
-  it('路径模式只高亮选中的那条路径', () => {
-    expect(buildHighlight('path', pathResult, 1, null)).toEqual({
+  it('路径结果只高亮选中的那条路径', () => {
+    expect(buildHighlight(pathResult, 1, null)).toEqual({
       pathNodeIds: new Set(['o1:instance:a', 'o1:instance:c', 'o1:instance:b']),
       pathEdgeIds: new Set(['o1:link:l2', 'o1:link:l3']),
     })
   })
 
   it('路径索引越界时不高亮（结果刚被清空、索引还没重置）', () => {
-    expect(buildHighlight('path', pathResult, 5, null)).toEqual({})
+    expect(buildHighlight(pathResult, 5, null)).toEqual({})
   })
 
-  it('推演模式按分类分组高亮，结果边全部标为影响边', () => {
-    const highlight = buildHighlight('impact', null, 0, impactResult)
+  it('推演结果按分类分组高亮', () => {
+    const highlight = buildHighlight(null, 0, impactResult)
     expect(highlight.changeNodeId).toBe('o1:instance:a')
     expect([...(highlight.directImpactIds ?? [])]).toEqual(['o1:instance:b'])
     expect([...(highlight.indirectImpactIds ?? [])]).toEqual(['o1:instance:c'])
-    expect([...(highlight.impactEdgeIds ?? [])]).toEqual(['o1:link:l1'])
   })
+})
 
-  it('该模式没有结果时退回空高亮', () => {
-    expect(buildHighlight('path', null, 0, impactResult)).toEqual({})
-    expect(buildHighlight('impact', pathResult, 0, null)).toEqual({})
+describe('impactTargetText', () => {
+  it('「[本体] 类型 · 名称」，缺类型或本体时省掉对应部分', () => {
+    expect(impactTargetText(node({ label: '1#泵', object_type_label: '设备' }))).toBe('[设备运维] 设备 · 1#泵')
+    expect(impactTargetText(node({ label: '1#泵', ontology_name: '' }))).toBe('1#泵')
   })
 })
 
 describe('pathLabels', () => {
   const result = {
-    paths: [{ nodeIds: ['o1:instance:a', 'o1:instance:missing'], edgeIds: [], hops: 1 }],
+    paths: [{ node_ids: ['o1:instance:a', 'o1:instance:missing'], edge_ids: [], hops: 1 }],
     nodes: [node({ id: 'o1:instance:a', label: '1#泵' })],
   } as unknown as NetworkPathResult
 
@@ -156,10 +161,10 @@ describe('pathLabels', () => {
 describe('groupImpacts', () => {
   const impactResult = {
     impacts: [
-      { instanceId: 'c', nodeId: 'n3', label: '丙', objectType: '工单', depth: 3, classification: 'indirect', certainty: 'low' },
-      { instanceId: 'a', nodeId: 'n1', label: '甲', objectType: '设备', depth: 0, classification: 'changed', certainty: 'high' },
-      { instanceId: 'b', nodeId: 'n2', label: '乙', objectType: '设备', depth: 1, classification: 'direct', certainty: 'high' },
-      { instanceId: 'd', nodeId: 'n4', label: '丁', objectType: '工单', depth: 2, classification: 'indirect', certainty: 'medium' },
+      { instance_id: 'c', node_id: 'n3', label: '丙', object_type: '工单', depth: 3, classification: 'indirect', certainty: 'low' },
+      { instance_id: 'a', node_id: 'n1', label: '甲', object_type: '设备', depth: 0, classification: 'changed', certainty: 'high' },
+      { instance_id: 'b', node_id: 'n2', label: '乙', object_type: '设备', depth: 1, classification: 'direct', certainty: 'high' },
+      { instance_id: 'd', node_id: 'n4', label: '丁', object_type: '工单', depth: 2, classification: 'indirect', certainty: 'medium' },
     ],
   } as unknown as NetworkImpactResult
 
@@ -176,10 +181,10 @@ describe('groupImpacts', () => {
 })
 
 describe('stringifyValue', () => {
-  it('空值显示破折号，对象转 JSON，其余转字符串', () => {
-    expect(stringifyValue(null)).toBe('—')
-    expect(stringifyValue(undefined)).toBe('—')
-    expect(stringifyValue('')).toBe('—')
+  it('null / undefined 显示「空值」（同参考），对象转 JSON，其余转字符串', () => {
+    expect(stringifyValue(null)).toBe('空值')
+    expect(stringifyValue(undefined)).toBe('空值')
+    expect(stringifyValue('')).toBe('')
     expect(stringifyValue({ a: 1 })).toBe('{"a":1}')
     expect(stringifyValue(0)).toBe('0')
     expect(stringifyValue(false)).toBe('false')
@@ -207,7 +212,7 @@ describe('parseProposedValue', () => {
 describe('detailFields', () => {
   it('先属性后派生值，名称用对象类型里的显示名', () => {
     const fields = detailFields({
-      objectType: { properties: [{ name: 'code', displayName: '编号' }, { name: 'status' }] },
+      object_type: { properties: [{ name: 'code', display_name: '编号' }, { name: 'status' }] },
       properties: { code: 'E-01', status: '运行' },
       computed: { uptime: 12 },
     })
@@ -216,6 +221,21 @@ describe('detailFields', () => {
       { name: 'status', label: 'status', value: '运行' },
       { name: 'uptime', label: 'uptime', value: '12' },
     ])
+  })
+})
+
+describe('分析选项', () => {
+  it('方向三选一，文案同参考', () => {
+    expect(DIRECTION_OPTIONS).toEqual([
+      { label: '双向关系', value: 'both' },
+      { label: '仅正向', value: 'outgoing' },
+      { label: '仅反向', value: 'incoming' },
+    ])
+  })
+
+  it('传播深度 1–4 跳', () => {
+    expect(IMPACT_DEPTH_OPTIONS.map((item) => item.value)).toEqual([1, 2, 3, 4])
+    expect(IMPACT_DEPTH_OPTIONS[0]!.label).toBe('1 跳')
   })
 })
 

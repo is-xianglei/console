@@ -1,0 +1,162 @@
+/* 分享弹窗：上方生成链接，下方已有分享列表，主体整体滚动。 */
+.dialog {
+  width: min(94vw, 680px);
+  max-width: none;
+  max-height: 86vh;
+}
+
+/* 标题左侧留出图标位置，右侧留出关闭按钮 */
+.wrapper {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  padding-right: 32px;
+  padding-left: 46px;
+}
+
+.headIcon {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--status-success) 14%, transparent);
+  color: var(--status-success);
+  transform: translateY(-50%);
+}
+
+.headIcon :global(svg) {
+  width: 17px;
+  height: 17px;
+}
+
+.description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.createCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--status-success) 35%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--status-success) 6%, transparent);
+}
+
+.formGrid {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.newLink {
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--status-success) 35%, transparent);
+  border-radius: var(--radius-lg);
+}
+
+.newLinkTitle {
+  margin: 0 0 var(--space-sm);
+  color: var(--status-success);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.linkRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.newLink .linkRow {
+  margin-top: 0;
+}
+
+.linkInput {
+  background: var(--bg-surface);
+  font-family: var(--font-code);
+  font-size: var(--fs-xs);
+}
+
+.listTitle {
+  margin: 0 0 var(--space-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.muted {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.empty {
+  margin: 0;
+  padding: 16px;
+  border: 1px dashed var(--border-visible);
+  border-radius: var(--radius-lg);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  font-size: var(--fs-sm);
+}
+
+.shareHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shareMeta {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legacy {
+  margin: var(--space-sm) 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+  color: var(--status-warning);
+  font-size: var(--fs-xs);
+}
+
+@media (max-width: 640px) {
+  .formGrid { grid-template-columns: minmax(0, 1fr); }
+}

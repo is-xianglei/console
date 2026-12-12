@@ -76,9 +76,25 @@
 }
 
 .meta {
-  margin: 0;
-  color: var(--text-dim);
-  font-size: var(--fs-sm);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.metaItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.metaOk {
+  color: var(--status-success);
 }
 
 .sentinelIcon {
@@ -91,19 +107,30 @@
   color: var(--status-error);
 }
 
-.trailing {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+.sentinelLabel {
+  display: flex;
+  min-width: 0;
+  align-items: center;
   gap: var(--space-sm);
-  padding-right: var(--space-sm);
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  font-weight: 400;
 }
 
-.errorCount {
-  color: var(--status-error);
+.sentinelName {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trailing {
+  display: inline-flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+  padding-right: var(--space-xs);
 }
 
 .sentinelBody {
@@ -113,19 +140,53 @@
 }
 
 .sample {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  padding: var(--space-sm) var(--space-md);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: var(--bg-deep);
+}
+
+.sampleInvalid {
+  border-color: color-mix(in srgb, var(--status-error) 30%, transparent);
 }
 
 .sampleHead {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  list-style: none;
+}
+
+.sampleHead::-webkit-details-marker {
+  display: none;
+}
+
+.sampleHead:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: -2px;
+}
+
+.sampleChevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--text-dim);
+  transition: transform 0.15s ease;
+}
+
+.sample[open] .sampleChevron {
+  transform: rotate(90deg);
+}
+
+.sampleBody {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .sampleName {
@@ -144,6 +205,26 @@
   font-size: var(--fs-xs);
 }
 
+.context {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+
+.contextBlock {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.contextLabel {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
 .effects {
   display: flex;
   flex-direction: column;
@@ -153,13 +234,58 @@
 .effect {
   display: flex;
   flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+}
+
+/* 响应把效果标成已提交：异常，整块标红 */
+.effect[data-committed] {
+  border-color: color-mix(in srgb, var(--status-error) 35%, transparent);
+}
+
+.effectLines {
+  display: flex;
+  flex-direction: column;
   gap: 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
+.effectLines p {
+  margin: 0;
+}
+
+.effectSafe {
+  color: var(--status-success);
+  font-weight: 500;
+}
+
+.effectHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-sm);
 }
 
 .effectType {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.effectIcon {
+  flex-shrink: 0;
+  color: var(--text-dim);
+  font-size: 14px;
 }
 
 .effectDesc {
@@ -203,6 +329,11 @@
   line-height: 1.6;
 }
 
+.warnIcon {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
 .none {
   margin: 0;
   color: var(--text-dim);
@@ -212,5 +343,9 @@
 @media (max-width: 760px) {
   .counters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .context {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

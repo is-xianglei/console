@@ -3,157 +3,184 @@ import { computed, useCssModule } from 'vue'
 import type {
   ActionParameter,
   ActionRule,
+  ActionRuleConfig,
   ActionRuleType,
   OntologyAction,
   PropertyType,
 } from '@/interfaces/ontology/model'
-import { createParameter, createRule, RULE_TYPE_LABEL, sanitizeIdentifier } from '../../model'
+import { createParameter, createRule, moveItem, moveRule, RULE_TYPE_LABEL, normalizeName } from '../../model'
 import type { GraphWorkspaceStore } from '../../store'
 import { PROPERTY_TYPE_LABEL } from '../../types'
 import FieldRow from './field-row.vue'
+import RuleConfig from './rule-config.vue'
 
 defineOptions({ name: 'OntologyActionForm' })
 
-const props = defineProps<{ store: GraphWorkspaceStore; action: OntologyAction }>()
+const props = defineProps<{ store: GraphWorkspaceStore }>()
+const model = defineModel<OntologyAction>({ required: true })
 const styles = useCssModule()
 const editable = computed(() => props.store.editable.value)
 
-const objectItems = computed(() => props.store.structure.value.objectTypes.map((item) => ({ label: item.displayName || item.name, value: item.id })))
-const linkItems = computed(() => props.store.structure.value.linkTypes.map((item) => ({ label: item.displayName || item.name, value: item.id })))
-const validationFunctions = computed(() => props.store.structure.value.functions.filter((item) => item.functionType === 'action_validation'))
-const validationItems = computed(() => validationFunctions.value.map((item) => ({ label: item.displayName || item.name, value: item.id })))
-const allFunctions = computed(() => props.store.structure.value.functions.map((item) => ({ label: item.displayName || item.name, value: item.id })))
+const objectItems = computed(() => props.store.structure.value.objectTypes.map((item) => ({ label: item.display_name || item.name, value: item.id })))
+const validationFunctions = computed(() => props.store.structure.value.functions.filter((item) => item.function_type === 'action_validation'))
+const validationItems = computed(() => validationFunctions.value.map((item) => ({ label: item.display_name || item.name, value: item.id })))
 const typeItems = (Object.keys(PROPERTY_TYPE_LABEL) as PropertyType[]).map((value) => ({ label: PROPERTY_TYPE_LABEL[value], value }))
-const ruleTypeItems = (Object.keys(RULE_TYPE_LABEL) as ActionRuleType[]).map((value) => ({
-  label: RULE_TYPE_LABEL[value],
-  value,
-}))
+/** 添加规则：按类型平铺按钮，图标与配色照参考 RuleEditor；「调用函数」是我们多出来的。 */
+const RULE_TYPE_META: Record<ActionRuleType, { icon: string; tone: string }> = {
+  create_object: { icon: 'i-lucide-box', tone: 'var(--status-success)' },
+  update_property: { icon: 'i-lucide-square-pen', tone: 'var(--status-info)' },
+  create_link: { icon: 'i-lucide-link', tone: 'var(--accent-agent)' },
+  delete_link: { icon: 'i-lucide-trash-2', tone: 'var(--status-error)' },
+  validation: { icon: 'i-lucide-shield-check', tone: 'var(--status-warning)' },
+  webhook: { icon: 'i-lucide-globe', tone: 'var(--status-think)' },
+  notification: { icon: 'i-lucide-bell', tone: 'color-mix(in srgb, var(--status-error) 55%, var(--status-think))' },
+  function: { icon: 'i-lucide-code-xml', tone: 'var(--text-secondary)' },
+}
+const ruleTypes = Object.keys(RULE_TYPE_LABEL) as ActionRuleType[]
+/** 规则按 order 展示（后端按 order 执行），上移下移后重排 order。 */
+const rules = computed(() => [...model.value.rules].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)))
 
-function patch(update: Partial<OntologyAction>, field: string) {
-  props.store.patchAction(props.action.id, update, `action:${props.action.id}:${field}`)
+function patch(update: Partial<OntologyAction>) {
+  model.value = { ...model.value, ...update }
 }
 
-function updateParameter(id: string, update: Partial<ActionParameter>, field: string) {
-  patch({ parameters: props.action.parameters.map((item) => (item.id === id ? { ...item, ...update } : item)) }, `param:${id}:${field}`)
+function updateParameter(id: string, update: Partial<ActionParameter>) {
+  patch({ parameters: model.value.parameters.map((item) => (item.id === id ? { ...item, ...update } : item)) })
 }
 
-function updateRule(id: string, update: Partial<ActionRule>, field: string) {
-  patch({ rules: props.action.rules.map((item) => (item.id === id ? { ...item, ...update } : item)) }, `rule:${id}:${field}`)
+function updateRule(id: string, update: Partial<ActionRule>) {
+  patch({ rules: model.value.rules.map((item) => (item.id === id ? { ...item, ...update } : item)) })
 }
 
-/** 规则配置只开放最常用的字段，复杂配置留给后端编辑；改结构时不会静默丢字段。 */
-function updateConfig(rule: ActionRule, key: string, value: unknown) {
-  updateRule(rule.id, { config: { ...rule.config, [key]: value } as ActionRule['config'] }, `config:${key}`)
-}
-
-function configOf(rule: ActionRule): Record<string, unknown> {
-  return rule.config as unknown as Record<string, unknown>
+function updateConfig(id: string, config: ActionRuleConfig) {
+  updateRule(id, { config })
 }
 
 function addRule(type: ActionRuleType) {
-  patch({ rules: [...props.action.rules, createRule(type, props.action.rules)] }, 'rules')
+  patch({ rules: [...model.value.rules, createRule(type, model.value.rules)] })
 }
 </script>
 
 <template>
   <div :class="styles.section">
-    <FieldRow label="名称" required>
+    <FieldRow label="动作名称" required>
       <UInput
-        :model-value="action.name"
+        :model-value="model.name"
         :class="styles.mono"
         size="sm"
         :disabled="!editable"
         placeholder="action_name"
-        @update:model-value="(value) => patch({ name: sanitizeIdentifier(String(value)) }, 'name')"
+        @update:model-value="(value) => patch({ name: normalizeName(String(value)) })"
       />
     </FieldRow>
-    <FieldRow label="显示名" required>
+    <FieldRow label="显示名称" required>
       <UInput
-        :model-value="action.displayName"
+        :model-value="model.display_name"
         size="sm"
         :disabled="!editable"
         placeholder="动作显示名称"
-        @update:model-value="(value) => patch({ displayName: String(value) }, 'displayName')"
+        @update:model-value="(value) => patch({ display_name: String(value) })"
       />
     </FieldRow>
     <FieldRow label="描述">
       <UTextarea
-        :model-value="action.description ?? ''"
+        :model-value="model.description ?? ''"
         size="sm"
         :rows="2"
         :disabled="!editable"
-        placeholder="做什么、什么时候用"
-        @update:model-value="(value) => patch({ description: String(value) }, 'description')"
+        placeholder="描述这个动作..."
+        @update:model-value="(value) => patch({ description: String(value) })"
       />
     </FieldRow>
-    <FieldRow label="绑定对象" required>
+    <FieldRow label="关联对象" required>
       <USelect
-        :model-value="action.objectTypeId"
+        :model-value="model.object_type_id || undefined"
         :items="objectItems"
         size="sm"
         :disabled="!editable"
-        @update:model-value="(value) => patch({ objectTypeId: String(value) }, 'objectTypeId')"
+        placeholder="选择对象"
+        @update:model-value="(value) => patch({ object_type_id: String(value) })"
       />
     </FieldRow>
     <div :class="styles.checks">
       <USwitch
-        :model-value="action.requiresApproval"
+        :model-value="model.requires_approval"
         size="sm"
         :disabled="!editable"
-        @update:model-value="(value) => patch({ requiresApproval: Boolean(value) }, 'requiresApproval')"
+        @update:model-value="(value) => patch({ requires_approval: Boolean(value) })"
       />
-      <span>需人工审批</span>
+      <span>需人工审批（HITL 闸门）</span>
     </div>
     <FieldRow label="校验函数">
       <USelect
-        :model-value="action.validationFunctionId"
+        :model-value="model.validation_function_id"
         :items="validationItems"
         size="sm"
         :disabled="!editable"
         placeholder="不校验"
-        @update:model-value="(value) => patch({ validationFunctionId: value ? String(value) : undefined }, 'validationFunctionId')"
+        @update:model-value="(value) => patch({ validation_function_id: value ? String(value) : undefined })"
       />
     </FieldRow>
 
     <div :class="styles.section">
       <div :class="styles.sectionHead">
-        <span :class="styles.sectionTitle">参数</span>
+        <span :class="styles.sectionTitle">参数列表</span>
         <UButton
           v-if="editable"
           icon="i-lucide-plus"
-          label="添加"
+          label="添加参数"
           size="xs"
-          color="neutral"
+          color="primary"
           variant="ghost"
-          @click="patch({ parameters: [...action.parameters, createParameter(action.parameters)] }, 'parameters')"
+          @click="patch({ parameters: [...model.parameters, createParameter(model.parameters)] })"
         />
       </div>
-      <p v-if="action.parameters.length === 0" :class="styles.emptyInline">无参数</p>
+      <p v-if="model.parameters.length === 0" :class="styles.emptyInline">暂无参数</p>
       <div v-else :class="styles.propList">
-        <div v-for="parameter in action.parameters" :key="parameter.id" :class="styles.prop">
+        <div v-for="(parameter, index) in model.parameters" :key="parameter.id" :class="styles.prop">
           <div :class="styles.propRow">
+            <div v-if="editable" :class="styles.moveButtons">
+              <button
+                type="button"
+                :class="styles.moveButton"
+                :disabled="index === 0"
+                aria-label="上移参数"
+                @click="patch({ parameters: moveItem(model.parameters, index, -1) })"
+              >
+                <i class="icon icon-chevron-up" />
+              </button>
+              <button
+                type="button"
+                :class="styles.moveButton"
+                :disabled="index === model.parameters.length - 1"
+                aria-label="下移参数"
+                @click="patch({ parameters: moveItem(model.parameters, index, 1) })"
+              >
+                <i class="icon icon-chevron-down" />
+              </button>
+            </div>
             <UInput
               :model-value="parameter.name"
               :class="[styles.grow, styles.mono]"
               size="sm"
               :disabled="!editable"
-              placeholder="参数标识"
-              @update:model-value="(value) => updateParameter(parameter.id, { name: sanitizeIdentifier(String(value)) }, 'name')"
+              placeholder="param_name"
+              @update:model-value="(value) => updateParameter(parameter.id, { name: normalizeName(String(value)) })"
             />
             <UInput
-              :model-value="parameter.displayName ?? ''"
+              :model-value="parameter.display_name ?? ''"
               :class="styles.grow"
               size="sm"
               :disabled="!editable"
               placeholder="显示名称"
-              @update:model-value="(value) => updateParameter(parameter.id, { displayName: String(value) }, 'displayName')"
+              @update:model-value="(value) => updateParameter(parameter.id, { display_name: String(value) })"
             />
             <button
               v-if="editable"
               type="button"
               :class="styles.iconButton"
               aria-label="删除参数"
-              @click="patch({ parameters: action.parameters.filter((item) => item.id !== parameter.id) }, 'parameters')"
+              @click="patch({ parameters: model.parameters.filter((item) => item.id !== parameter.id) })"
             >
               <i class="icon icon-trash-2" />
             </button>
@@ -165,145 +192,110 @@ function addRule(type: ActionRuleType) {
               :class="styles.miniSelect"
               size="sm"
               :disabled="!editable"
-              @update:model-value="(value) => updateParameter(parameter.id, { type: value as PropertyType }, 'type')"
+              @update:model-value="(value) => updateParameter(parameter.id, { type: value as PropertyType })"
             />
             <UCheckbox
               :model-value="parameter.required"
               size="sm"
-              label="必填"
+              label="必填参数"
               :disabled="!editable"
-              @update:model-value="(value) => updateParameter(parameter.id, { required: Boolean(value) }, 'required')"
+              @update:model-value="(value) => updateParameter(parameter.id, { required: Boolean(value) })"
             />
           </div>
+          <UInput
+            :model-value="parameter.description ?? ''"
+            size="sm"
+            :disabled="!editable"
+            placeholder="参数描述（可选）"
+            @update:model-value="(value) => updateParameter(parameter.id, { description: String(value) })"
+          />
         </div>
       </div>
     </div>
 
-    <div :class="styles.section">
+    <div v-if="model.object_type_id" :class="styles.section">
       <div :class="styles.sectionHead">
-        <span :class="styles.sectionTitle">规则</span>
-        <UDropdownMenu
-          v-if="editable"
-          :items="[ruleTypeItems.map((item) => ({ label: item.label, onSelect: () => addRule(item.value as ActionRuleType) }))]"
-        >
-          <UButton icon="i-lucide-plus" label="添加" size="xs" color="neutral" variant="ghost" />
-        </UDropdownMenu>
+        <span :class="styles.sectionTitle">执行规则</span>
       </div>
-      <p v-if="action.rules.length === 0" :class="styles.emptyInline">无规则</p>
+      <div v-if="editable" :class="styles.ruleAdds">
+        <button
+          v-for="type in ruleTypes"
+          :key="type"
+          type="button"
+          :class="styles.ruleAdd"
+          :style="{ color: RULE_TYPE_META[type].tone }"
+          @click="addRule(type)"
+        >
+          <UIcon :name="RULE_TYPE_META[type].icon" />
+          {{ RULE_TYPE_LABEL[type] }}
+        </button>
+      </div>
+      <p v-if="rules.length === 0" :class="styles.emptyInline">暂无执行规则</p>
       <div v-else :class="styles.propList">
-        <div v-for="rule in action.rules" :key="rule.id" :class="styles.rule">
+        <div v-for="(rule, index) in rules" :key="rule.id" :class="[styles.rule, { [styles.ruleDisabled]: !rule.enabled }]">
           <div :class="styles.ruleHead">
+            <div v-if="editable" :class="styles.moveButtons">
+              <button
+                type="button"
+                :class="styles.moveButton"
+                :disabled="index === 0"
+                aria-label="上移规则"
+                @click="patch({ rules: moveRule(rules, index, -1) })"
+              >
+                <i class="icon icon-chevron-up" />
+              </button>
+              <button
+                type="button"
+                :class="styles.moveButton"
+                :disabled="index === rules.length - 1"
+                aria-label="下移规则"
+                @click="patch({ rules: moveRule(rules, index, 1) })"
+              >
+                <i class="icon icon-chevron-down" />
+              </button>
+            </div>
             <UInput
               :model-value="rule.name"
               :class="styles.grow"
               size="sm"
               :disabled="!editable"
-              @update:model-value="(value) => updateRule(rule.id, { name: String(value) }, 'name')"
+              placeholder="规则名称"
+              @update:model-value="(value) => updateRule(rule.id, { name: String(value) })"
             />
-            <span :class="styles.ruleType">{{ RULE_TYPE_LABEL[rule.type] }}</span>
+            <span :class="styles.ruleType">#{{ index + 1 }}</span>
+            <span :class="styles.ruleType" :style="{ color: RULE_TYPE_META[rule.type]?.tone }">
+              <UIcon :name="RULE_TYPE_META[rule.type]?.icon ?? 'i-lucide-play'" />
+              {{ RULE_TYPE_LABEL[rule.type] }}
+            </span>
             <USwitch
               :model-value="rule.enabled"
               size="sm"
               :disabled="!editable"
-              @update:model-value="(value) => updateRule(rule.id, { enabled: Boolean(value) }, 'enabled')"
+              @update:model-value="(value) => updateRule(rule.id, { enabled: Boolean(value) })"
             />
             <button
               v-if="editable"
               type="button"
               :class="styles.iconButton"
               aria-label="删除规则"
-              @click="patch({ rules: action.rules.filter((item) => item.id !== rule.id) }, 'rules')"
+              @click="patch({ rules: model.rules.filter((item) => item.id !== rule.id) })"
             >
               <i class="icon icon-trash-2" />
             </button>
           </div>
-
-          <USelect
-            v-if="rule.type === 'create_object' || rule.type === 'function'"
-            :model-value="rule.type === 'create_object' ? String(configOf(rule).targetObjectTypeId ?? '') : String(configOf(rule).functionId ?? '')"
-            :items="rule.type === 'create_object' ? objectItems : allFunctions"
-            size="sm"
-            :disabled="!editable"
-            :placeholder="rule.type === 'create_object' ? '目标对象' : '函数'"
-            @update:model-value="(value) => updateConfig(rule, rule.type === 'create_object' ? 'targetObjectTypeId' : 'functionId', String(value))"
-          />
-          <USelect
-            v-if="rule.type === 'create_link' || rule.type === 'delete_link'"
-            :model-value="String(configOf(rule).linkTypeId ?? '')"
-            :items="linkItems"
-            size="sm"
-            :disabled="!editable"
-            placeholder="关系"
-            @update:model-value="(value) => updateConfig(rule, 'linkTypeId', String(value))"
-          />
-          <div v-if="rule.type === 'update_property'" :class="styles.row2">
-            <UInput
-              :model-value="String(configOf(rule).targetProperty ?? '')"
-              :class="styles.mono"
-              size="sm"
-              :disabled="!editable"
-              placeholder="目标属性"
-              @update:model-value="(value) => updateConfig(rule, 'targetProperty', String(value))"
-            />
-            <UInput
-              :model-value="String(configOf(rule).value ?? '')"
-              :class="styles.mono"
-              size="sm"
-              :disabled="!editable"
-              placeholder="值或表达式"
-              @update:model-value="(value) => updateConfig(rule, 'value', String(value))"
-            />
-          </div>
           <UInput
-            v-if="rule.type === 'validation'"
-            :model-value="String(configOf(rule).condition ?? '')"
-            :class="styles.mono"
+            :model-value="rule.description ?? ''"
             size="sm"
             :disabled="!editable"
-            placeholder="校验条件"
-            @update:model-value="(value) => updateConfig(rule, 'condition', String(value))"
+            placeholder="规则描述（可选）"
+            @update:model-value="(value) => updateRule(rule.id, { description: String(value) })"
           />
-          <UInput
-            v-if="rule.type === 'validation'"
-            :model-value="String(configOf(rule).errorMessage ?? '')"
-            size="sm"
-            :disabled="!editable"
-            placeholder="不通过时的提示"
-            @update:model-value="(value) => updateConfig(rule, 'errorMessage', String(value))"
-          />
-          <UInput
-            v-if="rule.type === 'delete_link'"
-            :model-value="String(configOf(rule).condition ?? '')"
-            :class="styles.mono"
-            size="sm"
-            :disabled="!editable"
-            placeholder="删除条件"
-            @update:model-value="(value) => updateConfig(rule, 'condition', String(value))"
-          />
-          <UInput
-            v-if="rule.type === 'webhook'"
-            :model-value="String(configOf(rule).url ?? '')"
-            :class="styles.mono"
-            size="sm"
-            :disabled="!editable"
-            placeholder="https://"
-            @update:model-value="(value) => updateConfig(rule, 'url', String(value))"
-          />
-          <UInput
-            v-if="rule.type === 'notification'"
-            :model-value="String(configOf(rule).recipient ?? '')"
-            size="sm"
-            :disabled="!editable"
-            placeholder="接收人"
-            @update:model-value="(value) => updateConfig(rule, 'recipient', String(value))"
-          />
-          <UInput
-            v-if="rule.type === 'notification'"
-            :model-value="String(configOf(rule).messageTemplate ?? '')"
-            size="sm"
-            :disabled="!editable"
-            placeholder="消息模板"
-            @update:model-value="(value) => updateConfig(rule, 'messageTemplate', String(value))"
+          <RuleConfig
+            :rule="rule"
+            :object-type-id="model.object_type_id"
+            :structure="store.structure.value"
+            :editable="editable"
+            @update="(config) => updateConfig(rule.id, config)"
           />
         </div>
       </div>

@@ -17,14 +17,15 @@ import type { ChainFlowEdgeData, ChainFlowNodeData, ChainHeaderData } from './ty
 
 defineOptions({ name: 'GovernanceChainPanorama' })
 
+/** chain 为 null：上游查询还没有结果，显示骨架。 */
 const props = defineProps<{
   chain: GovernanceChain | null
-  error: string | null
+  /** 后台刷新在途：标题右侧显示「同步中」 */
+  refreshing: boolean
 }>()
 
 const emit = defineEmits<{
-  openPending: [logId: string]
-  retry: []
+  openPending: [logId: number]
 }>()
 
 /** 只读画布：不能拖、不能连、不能框选；滚轮留给整页滚动，拖拽平移与触控板捏合缩放保留。 */
@@ -124,7 +125,7 @@ function onNodeClick({ node }: NodeMouseEvent) {
   if (node.type !== 'chain' || !props.chain) return
   const item = (node.data as ChainFlowNodeData).node
   highlight.value = collectChainNeighborhood(item.id, props.chain.edges, hubIds)
-  if (item.kind === 'pending' && item.refId) emit('openPending', item.refId)
+  if (item.kind === 'pending' && typeof item.refId === 'number') emit('openPending', item.refId)
 }
 
 function onGuideClick(guide: ChainGuide) {
@@ -140,7 +141,10 @@ function clearHighlight() {
 <template>
   <section :class="$style.group" aria-labelledby="governance-chain-title">
     <div :class="$style.groupHeader">
-      <h2 id="governance-chain-title" :class="$style.groupTitle">执行链</h2>
+      <h2 id="governance-chain-title" :class="$style.groupTitle">执行链 · 从数据到动作</h2>
+      <span v-if="refreshing" :class="$style.syncing" role="status">
+        <UIcon name="i-lucide-loader-circle" class="animate-spin" aria-hidden="true" />同步中
+      </span>
     </div>
 
     <UCard variant="outline" :ui="{ body: 'p-0 sm:p-0' }">
@@ -164,30 +168,28 @@ function clearHighlight() {
           <Controls :show-interactive="false" position="bottom-right" />
         </VueFlow>
       </div>
-      <div v-else-if="error" :class="$style.state">
-        <UEmpty variant="naked" size="sm" icon="i-lucide-cloud-off" title="执行链加载失败" :description="error">
-          <template #actions>
-            <UButton label="重试" icon="i-lucide-refresh-cw" color="neutral" variant="outline" size="sm" @click="emit('retry')" />
-          </template>
-        </UEmpty>
-      </div>
       <div v-else :class="$style.state" aria-busy="true">
         <USkeleton :class="$style.skeleton" />
       </div>
 
-      <div v-if="chain?.guides.length" :class="$style.guides">
+      <div v-if="chain" :class="$style.guides">
         <span :class="$style.guidesLabel">链路导读</span>
-        <UTooltip v-for="guide in chain.guides" :key="guide.id" :text="guide.sub">
-          <UButton
-            :label="guide.title"
-            icon="i-lucide-hand"
-            color="warning"
-            variant="soft"
-            size="xs"
-            :class="$style.guide"
-            @click="onGuideClick(guide)"
-          />
-        </UTooltip>
+        <span v-if="!chain.guides.length" :class="$style.guidesLabel">暂无卡在审批的环节，链路畅通。</span>
+        <!-- 标题与原因并排（照参考），截断时悬停看全文 -->
+        <UButton
+          v-for="guide in chain.guides"
+          :key="guide.id"
+          icon="i-lucide-hand-metal"
+          color="warning"
+          variant="soft"
+          size="xs"
+          :title="`${guide.title} · ${guide.sub}`"
+          :class="$style.guide"
+          @click="onGuideClick(guide)"
+        >
+          <span :class="$style.guideTitle">{{ guide.title }}</span>
+          <span :class="$style.guideSub">{{ guide.sub }}</span>
+        </UButton>
       </div>
     </UCard>
   </section>

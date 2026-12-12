@@ -13,7 +13,6 @@ import {
   networkViewBox,
   nodeSize,
   ontologyColorMap,
-  OTHER_LEGEND_ID,
   relaxForClearance,
 } from './network-model'
 
@@ -22,30 +21,38 @@ const PALETTE = ['#111111', '#222222', '#333333']
 function makeNode(overrides: Partial<NetworkGraphNode>): NetworkGraphNode {
   return {
     id: 'o1:instance:x',
-    entityId: 'x',
+    entity_id: 'x',
     kind: 'instance',
     label: '节点',
-    ontologyId: 'o1',
-    ontologyName: '本体一',
+    ontology_id: 1,
+    ontology_name: '本体一',
     ...overrides,
   }
 }
 
 const typeNode = (overrides: Partial<NetworkGraphNode>) =>
-  makeNode({ kind: 'object_type', id: 'o1:type:a1', entityId: 'a1', objectTypeId: 'a1', label: '类型', ...overrides })
+  makeNode({ kind: 'object_type', id: 'o1:type:a1', entity_id: 'a1', object_type_id: 'a1', label: '类型', ...overrides })
 
 describe('ontologyColorMap', () => {
   it('按本体顺序取色板固定槽位', () => {
-    const colors = ontologyColorMap([{ id: 'a' }, { id: 'b' }], PALETTE)
-    expect(colors.get('a')).toBe(PALETTE[0])
-    expect(colors.get('b')).toBe(PALETTE[1])
+    const colors = ontologyColorMap([{ id: 1 }, { id: 2 }], PALETTE)
+    expect(colors.get(1)).toBe(PALETTE[0])
+    expect(colors.get(2)).toBe(PALETTE[1])
   })
 
-  it('超出色板的本体不进映射（由调用方归入「其他」），不循环复用颜色', () => {
-    const colors = ontologyColorMap([{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }], PALETTE)
-    expect(colors.size).toBe(3)
-    expect(colors.has('d')).toBe(false)
-    expect([...colors.values()]).not.toContain(undefined)
+  it('超出色板的本体从头循环取色（同参考）', () => {
+    const colors = ontologyColorMap([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }], PALETTE)
+    expect(colors.size).toBe(5)
+    expect(colors.get(4)).toBe(PALETTE[0])
+    expect(colors.get(5)).toBe(PALETTE[1])
+  })
+
+  it('颜色跟随本次返回的本体顺序', () => {
+    expect(ontologyColorMap([{ id: 2 }, { id: 1 }], PALETTE).get(2)).toBe(PALETTE[0])
+  })
+
+  it('空色板不崩', () => {
+    expect(ontologyColorMap([{ id: 1 }], []).size).toBe(0)
   })
 })
 
@@ -88,10 +95,10 @@ describe('nodeSize', () => {
 
 describe('clusterLayout', () => {
   const a1 = typeNode({})
-  const a2 = typeNode({ id: 'o1:type:a2', entityId: 'a2', objectTypeId: 'a2', label: '下游' })
-  const a3 = typeNode({ id: 'o1:type:a3', entityId: 'a3', objectTypeId: 'a3', label: '孤立' })
-  const b1 = typeNode({ id: 'o2:type:b1', entityId: 'b1', objectTypeId: 'b1', ontologyId: 'o2', ontologyName: '本体二' })
-  const i1 = makeNode({ id: 'o1:instance:i1', entityId: 'i1', objectTypeId: 'a1' })
+  const a2 = typeNode({ id: 'o1:type:a2', entity_id: 'a2', object_type_id: 'a2', label: '下游' })
+  const a3 = typeNode({ id: 'o1:type:a3', entity_id: 'a3', object_type_id: 'a3', label: '孤立' })
+  const b1 = typeNode({ id: 'o2:type:b1', entity_id: 'b1', object_type_id: 'b1', ontology_id: 2, ontology_name: '本体二' })
+  const i1 = makeNode({ id: 'o1:instance:i1', entity_id: 'i1', object_type_id: 'a1' })
   const nodes = [a1, a2, a3, b1, i1]
   const edges: NetworkGraphEdge[] = [{ id: 's1', kind: 'schema_relation', source: 'o1:type:a1', target: 'o1:type:a2', label: '下游' }]
 
@@ -105,9 +112,9 @@ describe('clusterLayout', () => {
 
   it('不同本体的簇外接框互不重叠，孤立类型留在自己簇内', () => {
     const { positions } = clusterLayout(nodes, edges)
-    const ranges = (ontologyId: string) => {
+    const ranges = (ontologyId: number) => {
       const points = [...positions.entries()]
-        .filter(([id]) => nodes.find((node) => node.id === id)?.ontologyId === ontologyId)
+        .filter(([id]) => nodes.find((node) => node.id === id)?.ontology_id === ontologyId)
         .map(([, point]) => point)
       return {
         minX: Math.min(...points.map((p) => p.x)),
@@ -116,8 +123,8 @@ describe('clusterLayout', () => {
         maxY: Math.max(...points.map((p) => p.y)),
       }
     }
-    const o1 = ranges('o1')
-    const o2 = ranges('o2')
+    const o1 = ranges(1)
+    const o2 = ranges(2)
     const separated = o1.maxX < o2.minX || o2.maxX < o1.minX || o1.maxY < o2.minY || o2.maxY < o1.minY
     expect(separated).toBe(true)
     const isolated = positions.get('o1:type:a3')!
@@ -137,9 +144,9 @@ describe('clusterLayout', () => {
   })
 
   it('类型 id 在不同本体重名时，实例挂到同本体同类型的锚点上', () => {
-    const typeA = typeNode({ id: 'o1:type:t', entityId: 't', objectTypeId: 't' })
-    const typeB = typeNode({ id: 'o2:type:t', entityId: 't', objectTypeId: 't', ontologyId: 'o2', ontologyName: '本体二' })
-    const instanceB = makeNode({ id: 'o2:instance:x', entityId: 'x', objectTypeId: 't', ontologyId: 'o2', ontologyName: '本体二' })
+    const typeA = typeNode({ id: 'o1:type:t', entity_id: 't', object_type_id: 't' })
+    const typeB = typeNode({ id: 'o2:type:t', entity_id: 't', object_type_id: 't', ontology_id: 2, ontology_name: '本体二' })
+    const instanceB = makeNode({ id: 'o2:instance:x', entity_id: 'x', object_type_id: 't', ontology_id: 2, ontology_name: '本体二' })
     const { positions } = clusterLayout([typeA, typeB, instanceB], [])
     const distanceToB = Math.hypot(positions.get('o2:instance:x')!.x - positions.get('o2:type:t')!.x,
       positions.get('o2:instance:x')!.y - positions.get('o2:type:t')!.y)
@@ -150,10 +157,10 @@ describe('clusterLayout', () => {
 
   it('组件内 BFS 序与全局序错开时不能丢节点', () => {
     const nodes = [
-      typeNode({ id: 'o1:type:a1', entityId: 'a1', objectTypeId: 'a1', label: '叶子一' }),
-      typeNode({ id: 'o1:type:a2', entityId: 'a2', objectTypeId: 'a2', label: '叶子二' }),
-      typeNode({ id: 'o1:type:a3', entityId: 'a3', objectTypeId: 'a3', label: '中间' }),
-      typeNode({ id: 'o1:type:a4', entityId: 'a4', objectTypeId: 'a4', label: '枢纽' }),
+      typeNode({ id: 'o1:type:a1', entity_id: 'a1', object_type_id: 'a1', label: '叶子一' }),
+      typeNode({ id: 'o1:type:a2', entity_id: 'a2', object_type_id: 'a2', label: '叶子二' }),
+      typeNode({ id: 'o1:type:a3', entity_id: 'a3', object_type_id: 'a3', label: '中间' }),
+      typeNode({ id: 'o1:type:a4', entity_id: 'a4', object_type_id: 'a4', label: '枢纽' }),
     ]
     const edges: NetworkGraphEdge[] = [
       { id: 's1', kind: 'schema_relation', source: 'o1:type:a4', target: 'o1:type:a3', label: 'r' },
@@ -166,7 +173,7 @@ describe('clusterLayout', () => {
   })
 
   it('所属类型不在图里的实例也不能消失', () => {
-    const orphan = makeNode({ id: 'o1:instance:orphan', entityId: 'orphan', objectTypeId: 'missing' })
+    const orphan = makeNode({ id: 'o1:instance:orphan', entity_id: 'orphan', object_type_id: 'missing' })
     const { positions } = clusterLayout([orphan], [])
     expect(positions.has(orphan.id)).toBe(true)
   })
@@ -180,7 +187,7 @@ describe('clusterLayout', () => {
 
 describe('fitLayoutToViewport', () => {
   it('填满视图盒：中心即盒中心，节点都在留白内，结果确定', () => {
-    const nodes = [typeNode({}), typeNode({ id: 'o2:type:b1', entityId: 'b1', objectTypeId: 'b1', ontologyId: 'o2', ontologyName: '本体二' })]
+    const nodes = [typeNode({}), typeNode({ id: 'o2:type:b1', entity_id: 'b1', object_type_id: 'b1', ontology_id: 2, ontology_name: '本体二' })]
     const layout = clusterLayout(nodes, [])
     const width = 800
     const height = 600
@@ -197,7 +204,7 @@ describe('fitLayoutToViewport', () => {
   })
 
   it('单行布局放到视图盒中线而不是贴上沿', () => {
-    const nodes = ['a', 'b', 'c'].map((id) => typeNode({ id: `o1:type:${id}`, entityId: id, objectTypeId: id, label: id }))
+    const nodes = ['a', 'b', 'c'].map((id) => typeNode({ id: `o1:type:${id}`, entity_id: id, object_type_id: id, label: id }))
     const width = 1200
     const height = 800
     const box = networkViewBox(width, height)
@@ -249,10 +256,10 @@ describe('relaxForClearance', () => {
   }
 
   const crowdedNodes = [
-    typeNode({ id: 'o1:type:a1', entityId: 'a1', objectTypeId: 'a1', label: '客户' }),
-    typeNode({ id: 'o1:type:a2', entityId: 'a2', objectTypeId: 'a2', label: '订单' }),
-    makeNode({ id: 'o1:instance:i1', entityId: 'i1', objectTypeId: 'a1', label: '华东制造' }),
-    makeNode({ id: 'o1:instance:i2', entityId: 'i2', objectTypeId: 'a1', label: '华南贸易' }),
+    typeNode({ id: 'o1:type:a1', entity_id: 'a1', object_type_id: 'a1', label: '客户' }),
+    typeNode({ id: 'o1:type:a2', entity_id: 'a2', object_type_id: 'a2', label: '订单' }),
+    makeNode({ id: 'o1:instance:i1', entity_id: 'i1', object_type_id: 'a1', label: '华东制造' }),
+    makeNode({ id: 'o1:instance:i2', entity_id: 'i2', object_type_id: 'a1', label: '华南贸易' }),
   ]
 
   it('重叠输入消解后占位盒互不侵入', () => {
@@ -291,7 +298,7 @@ describe('relaxForClearance', () => {
 
   it('节点很多时仍能消解（走网格粗筛分支）', () => {
     const many = Array.from({ length: 200 }, (_, index) =>
-      makeNode({ id: `o1:instance:i${index}`, entityId: `i${index}`, objectTypeId: 'a1', label: `实例${index}` }))
+      makeNode({ id: `o1:instance:i${index}`, entity_id: `i${index}`, object_type_id: 'a1', label: `实例${index}` }))
     const crowded = new Map(many.map((node, index) => [node.id, { x: 200 + (index % 5) * 6, y: 200 + Math.floor(index / 5) * 4 }]))
     const relaxed = relaxForClearance(crowded, many, [], { bounds, iterations: 20 })
     expect(relaxed.size).toBe(many.length)
@@ -301,7 +308,7 @@ describe('relaxForClearance', () => {
 
 describe('declutterLabels（标签防重叠）', () => {
   const mk = (id: string, label: string, kind: NetworkGraphNode['kind'] = 'instance') =>
-    makeNode({ id, entityId: id, label, kind, objectTypeId: kind === 'object_type' ? id : 't' })
+    makeNode({ id, entity_id: id, label, kind, object_type_id: kind === 'object_type' ? id : 't' })
 
   it('标签盒互不相交，也不压在别的节点圆上', () => {
     const nodes = [
@@ -391,17 +398,17 @@ describe('declutterLabels（标签防重叠）', () => {
 })
 
 describe('mergeOverlay', () => {
-  const base = { nodes: [makeNode({ id: 'o1:instance:i1', entityId: 'i1' })], edges: [] as NetworkGraphEdge[] }
+  const base = { nodes: [makeNode({ id: 'o1:instance:i1', entity_id: 'i1' })], edges: [] as NetworkGraphEdge[] }
 
   it('覆盖同 id 节点、补本体归属、边去重', () => {
     const nodes = [
-      makeNode({ id: 'o1:instance:i1', entityId: 'i1', label: '新标签' }),
-      makeNode({ id: 'o1:instance:i9', entityId: 'i9', label: '窗口外', ontologyId: '' }),
+      makeNode({ id: 'o1:instance:i1', entity_id: 'i1', label: '新标签' }),
+      makeNode({ id: 'o1:instance:i9', entity_id: 'i9', label: '窗口外', ontology_id: 0 }),
     ]
     const edges: NetworkGraphEdge[] = [{ id: 'o1:link:l9', kind: 'relation', source: 'o1:instance:i9', target: 'o1:instance:i1', label: '关联' }]
-    const merged = mergeOverlay(base, nodes, edges, 'o1')
+    const merged = mergeOverlay(base, nodes, edges, 1)
     expect(merged.nodes.find((node) => node.id === 'o1:instance:i1')!.label).toBe('新标签')
-    expect(merged.nodes.find((node) => node.id === 'o1:instance:i9')!.ontologyId).toBe('o1')
+    expect(merged.nodes.find((node) => node.id === 'o1:instance:i9')!.ontology_id).toBe(1)
     expect(merged.edges).toHaveLength(1)
     expect(mergeOverlay(base, nodes, edges).edges).toHaveLength(1)
   })
@@ -414,21 +421,25 @@ describe('mergeOverlay', () => {
 })
 
 describe('legendItems', () => {
-  const sections: Pick<NetworkOntologySection, 'id' | 'name'>[] = [
-    { id: 'a', name: '甲' },
-    { id: 'b', name: '乙' },
-    { id: 'c', name: '丙' },
+  const sections: Pick<NetworkOntologySection, 'id' | 'name' | 'published'>[] = [
+    { id: 1, name: '甲', published: true },
+    { id: 2, name: '乙', published: true },
+    { id: 3, name: '丙', published: false },
   ]
 
-  it('有色本体逐个列出，超出的合并成「其他」', () => {
-    const items = legendItems(sections, new Map([['a', '#111111'], ['b', '#222222']]), '#999999')
-    expect(items.map((item) => item.label)).toEqual(['甲', '乙', '其他 1 个'])
-    expect(items[2]).toEqual({ id: OTHER_LEGEND_ID, label: '其他 1 个', color: '#999999' })
+  it('每个本体一条，颜色同画布；没取到色的用兜底色；带发布状态', () => {
+    const items = legendItems(sections, new Map([[1, '#111111'], [2, '#222222']]), '#999999')
+    expect(items).toEqual([
+      { id: 1, label: '甲', color: '#111111', published: true },
+      { id: 2, label: '乙', color: '#222222', published: true },
+      { id: 3, label: '丙', color: '#999999', published: false },
+    ])
   })
 
-  it('没有超出色板时不出现「其他」', () => {
-    const items = legendItems(sections, ontologyColorMap(sections, PALETTE), '#999999')
-    expect(items).toHaveLength(3)
-    expect(items.some((item) => item.id === OTHER_LEGEND_ID)).toBe(false)
+  it('超出色板也逐个列出，不合并成「其他」', () => {
+    const many = [...sections, { id: 4, name: '丁', published: true }]
+    const items = legendItems(many, ontologyColorMap(many, PALETTE), '#999999')
+    expect(items.map((item) => item.label)).toEqual(['甲', '乙', '丙', '丁'])
+    expect(items[3]!.color).toBe(PALETTE[0])
   })
 })

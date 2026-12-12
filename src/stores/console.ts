@@ -36,6 +36,7 @@ import type {
   ApprovalDecision,
   ChatBlock,
   ChatMessage,
+  ChatMessageArtifact,
   MsgContentBlock,
   Session,
   SessionMessageResponse,
@@ -76,10 +77,12 @@ const TEAM_TOOL_NAMES = new Set(['SendMessage', 'TeamSpawn', 'TeamCreate'])
 const OPEN_TURN_STATUSES = new Set(['queued', 'running', 'awaiting_interaction'])
 /** 要订阅跟随的回合；不能只看 active-turn 的 executing，queued 也要订阅。 */
 const LIVE_TURN_STATUSES = new Set(['queued', 'running'])
-/** 快照重放时会新建中间对话区块的事件；注入发言按位置插在这些块之前。 */
-const BLOCK_CREATING_EVENTS = new Set(['block_start', 'tool_use', 'error', 'interaction_request', 'permission_request'])
-/** 截断快照只取落库水位之后的在途内容，这些事件按 sequence 过滤。 */
-const BLOCK_EVENTS = new Set(['block_start', 'thinking_delta', 'text_delta', 'block_stop', 'tool_use', 'tool_result', 'error'])
+const BLOCK_CREATING_EVENTS = new Set([
+  'block_start', 'tool_use', 'error', 'interaction_request', 'permission_request',
+])
+const BLOCK_EVENTS = new Set([
+  'block_start', 'thinking_delta', 'text_delta', 'block_stop', 'tool_use', 'tool_result', 'error',
+])
 const now = () => new Date().toLocaleTimeString('zh-CN', { hour12: false })
 const uid = (p: string) => `${p}-${Math.random().toString(16).slice(2, 8)}`
 
@@ -139,6 +142,7 @@ function mapPendingInteraction(request: InteractionRequestResponse): SseInteract
     request_id: request.id,
     suspension_id: request.suspension_id,
     schema_version: request.schema_version,
+    tool_use_id: request.tool_use_id,
   }
   switch (request.kind) {
     case 'tool_approval':
@@ -211,6 +215,19 @@ function messageText(content: unknown): string {
     .join('\n')
 }
 
+/** 从历史 user content 中提取附件引用。 */
+function messageArtifacts(content: unknown): ChatMessageArtifact[] {
+  if (!Array.isArray(content)) return []
+  return content.flatMap((block) => {
+    if (!isRecord(block) || block.kind !== 'artifact' || typeof block.artifact_id !== 'string') return []
+    return [{
+      artifactId: block.artifact_id,
+      ...(typeof block.filename === 'string' ? { filename: block.filename } : {}),
+      ...(typeof block.content_type === 'string' ? { contentType: block.content_type } : {}),
+    }]
+  })
+}
+
 /** tool_result 的 content 提取为可展示文本(字符串/Anthropic 文本块数组/对象兜底 JSON)。 */
 function toolResultText(content: unknown): string {
   if (typeof content === 'string') return content
@@ -264,6 +281,7 @@ function mapMessages(list: SessionMessageResponse[]): ChatMessage[] {
 
     if (m.role === 'user') {
       const text = messageText(m.content)
+      const artifacts = messageArtifacts(m.content)
       // 注入发言带着它在回合事件流里的位置，快照重建时按位置插回回复之间。
       const meta = {
         messageId: m.id,
@@ -278,7 +296,9 @@ function mapMessages(list: SessionMessageResponse[]): ChatMessage[] {
         out.push({ id: 'm-' + m.id, role: 'team', time, inbox: { entries, trigger: firstOfTurn }, ...meta })
         continue
       }
-      if (text) out.push({ id: 'm-' + m.id, role: 'user', time, text, ...meta })
+      if (text || artifacts.length) {
+        out.push({ id: 'm-' + m.id, role: 'user', time, text, ...(artifacts.length ? { artifacts } : {}), ...meta })
+      }
       continue
     }
 
@@ -325,12 +345,14 @@ function mapMessages(list: SessionMessageResponse[]): ChatMessage[] {
   return out
 }
 
-/** 各回合已落库消息的最大 stream_offset：不大于它的事件内容已在库里，大于的是在途内容。 */
 function turnStreamOffsets(list: SessionMessageResponse[]): Map<string, number> {
   const offsets = new Map<string, number>()
-  for (const m of list) {
-    if (!m.turn_id || m.stream_offset == null) continue
-    offsets.set(m.turn_id, Math.max(offsets.get(m.turn_id) ?? m.stream_offset, m.stream_offset))
+  for (const message of list) {
+    if (!message.turn_id || message.stream_offset == null) continue
+    offsets.set(
+      message.turn_id,
+      Math.max(offsets.get(message.turn_id) ?? message.stream_offset, message.stream_offset),
+    )
   }
   return offsets
 }
@@ -344,12 +366,18 @@ function snapshotInputs(value: unknown): SnapshotInput[] {
     const clientInputIds = Array.isArray(item.client_input_ids)
       ? item.client_input_ids.map((id) => (typeof id === 'string' ? id : null))
       : []
-    return [{ message_id: item.message_id, input_ids: inputIds, client_input_ids: clientInputIds, sequence: item.sequence }]
+    return [{
+      message_id: item.message_id,
+      input_ids: inputIds,
+      client_input_ids: clientInputIds,
+      sequence: item.sequence,
+    }]
   })
 }
 
 /** 排队中的发言还原成气泡。 */
 function mapPendingInput(input: PendingInputResponse): ChatMessage {
+  const artifacts = (input.artifact_ids ?? []).map((artifactId) => ({ artifactId }))
   return {
     id: `input-${input.input_id}`,
     role: 'user',
@@ -357,6 +385,7 @@ function mapPendingInput(input: PendingInputResponse): ChatMessage {
     text: input.content,
     queued: true,
     queuedTurnId: input.turn_id,
+    ...(artifacts.length ? { artifacts } : {}),
     inputIds: [input.input_id],
     ...(input.client_input_id ? { clientInputIds: [input.client_input_id] } : {}),
   }
@@ -458,8 +487,15 @@ interface TurnFollow {
   inputId: number | null
   /** 本次发言的客户端发言 ID；流断开时用它原样重发，拿到跟随原发言的流。 */
   clientInputId?: string
+  /** 上传完成后随本次发言展示的附件元数据。 */
+  displayArtifacts?: ChatMessageArtifact[]
   /** 本次发言已被认领，或已换到后继回合。 */
   inputSettled: boolean
+}
+
+interface RetryableMessage {
+  payload: SendMessageRequest
+  artifacts: ChatMessageArtifact[]
 }
 
 /** 停止、取消这类操作的结果；失败时 message 是可直接展示的后端原因。 */
@@ -492,14 +528,13 @@ export const useConsoleStore = defineStore('console', () => {
   let activeResolution: { requestId: string; syntheticMessageId: string } | null = null
   /** 当前那条事件流在跟随什么；停止时据此判断排队发言会不会自己切到后继回合。 */
   let activeFollow: TurnFollow | null = null
-  /** 「会话:回合」→ 已落库消息的最大 stream_offset，截断快照据此拼接。 */
   const turnOffsets = new Map<string, number>()
   /** 「会话:回合」→ 结果未知的工具调用，来自回合列表接口。 */
   const turnAttention = new Map<string, UnknownToolCall[]>()
   /** 正在补拉正文的已认领发言，避免重复请求。 */
   const claimFetches = new Set<string>()
   /** 因 503 失败、可以原样重发的发言：气泡 ID → 当时的请求体（带同一个 client_input_id）。 */
-  const retryPayloads = new Map<string, SendMessageRequest>()
+  const retryPayloads = new Map<string, RetryableMessage>()
 
   const state = reactive<ConsoleState>({
     leftCollapsed: false,
@@ -568,6 +603,30 @@ export const useConsoleStore = defineStore('console', () => {
   /** 有没结束的回合：显示停止按钮，模型选项不能改（后端会返回 409）。 */
   function hasOpenTurn(): boolean {
     return state.busy || state.openTurn != null
+  }
+
+  /** 按后端回合状态同步会话运行态；归档状态由会话生命周期管理。 */
+  function syncSessionRunStatus(sessionId: string, turnStatus: string | null | undefined) {
+    const session = state.sessions.find((item) => item.id === sessionId)
+    if (!session || session.status === 'archived') return
+    switch (turnStatus) {
+      case 'queued':
+      case 'running':
+        session.status = 'running'
+        return
+      case 'awaiting_interaction':
+        session.status = 'awaiting_interaction'
+        return
+      case 'failed':
+      case 'needs_attention':
+        session.status = 'failed'
+        return
+      case null:
+      case undefined:
+      case 'completed':
+      case 'interrupted':
+        session.status = 'idle'
+    }
   }
 
   /** 记下会话最近一个回合的状态；结束了就清掉（只清同一回合，避免迟到的帧把后继回合清掉）。 */
@@ -651,10 +710,10 @@ export const useConsoleStore = defineStore('console', () => {
     message.retryable = false
     message.turnId = turnId
     message.messageId = input.message_id
+    message.streamOffset = input.sequence
     message.inputIds = [...input.input_ids]
     const clientInputIds = presentClientInputIds(input.client_input_ids)
     if (clientInputIds.length) message.clientInputIds = clientInputIds
-    message.streamOffset = input.sequence
     return message
   }
 
@@ -675,8 +734,10 @@ export const useConsoleStore = defineStore('console', () => {
       if (generation !== dataGeneration || sessionId !== state.activeSessionId) return
       const source = list.find((item) => item.id === messageId)
       const target = state.messages.find((item) => item.role !== 'ai' && item.messageId === messageId)
-      if (!source || !target || target.text || target.inbox) return
+      if (!source || !target || (target.text && target.artifacts?.length) || target.inbox) return
       const text = messageText(source.content)
+      const artifacts = messageArtifacts(source.content)
+      if (artifacts.length) target.artifacts = artifacts
       const entries = parseTeamInbox(text)
       if (entries) {
         target.role = 'team'
@@ -706,10 +767,18 @@ export const useConsoleStore = defineStore('console', () => {
     for (const match of matches) removeMessage(match.id)
     dropEmptyContainer(follow)
     const base = matches[0] ?? { id: `m-${messageId}`, role: 'user' as const, time: now(), text: '' }
+    if (!base.artifacts?.length && follow.displayArtifacts?.length) {
+      base.artifacts = [...follow.displayArtifacts]
+    }
     // 几条排队发言合成一条消息时先拼起来，回合结束重拉历史后以后端正文为准。
     if (matches.length > 1) base.text = matches.map((match) => match.text ?? '').filter(Boolean).join('\n\n')
     const message = insertMessage(
-      claimMessage(base, turnId, { message_id: messageId, input_ids: inputIds, client_input_ids: clientInputIds, sequence: ev.sequence }),
+      claimMessage(base, turnId, {
+        message_id: messageId,
+        input_ids: inputIds,
+        client_input_ids: clientInputIds,
+        sequence: ev.sequence,
+      }),
       turnInsertIndex(turnId),
     )
     if (!message.text && follow.sessionId) void fillClaimedText(follow.sessionId, messageId)
@@ -753,15 +822,46 @@ export const useConsoleStore = defineStore('console', () => {
       return
     }
     if (generation !== dataGeneration || streamId !== streamGeneration || sessionId !== state.activeSessionId) return
-    if (!active?.turn_id) {
+
+    const followedTurnId = activeStreamTurnId
+      ?? state.activeTurnId
+      ?? state.openTurn?.turnId
+      ?? previousTurnId
+    if (!active?.turn_id || !OPEN_TURN_STATUSES.has(active.status)) {
+      syncSessionRunStatus(sessionId, active?.status)
+      streamGeneration += 1
+      activeStreamAbort?.()
+      activeStreamAbort = null
+      activeResolution = null
+      activeFollow = null
+      clearActiveTurn()
+      state.busy = false
       state.openTurn = null
+      if (active?.turn_id) await refreshMessages(sessionId)
       return
     }
-    if (active.turn_id !== previousTurnId && LIVE_TURN_STATUSES.has(active.status) && !state.busy) {
-      await recoverActiveTurn(sessionId)
+    const needsRecovery = active.turn_id !== followedTurnId
+      || (
+        active.turn_id !== previousTurnId
+        && !state.busy
+        && LIVE_TURN_STATUSES.has(active.status)
+      )
+    if (needsRecovery) {
+      streamGeneration += 1
+      activeStreamAbort?.()
+      activeStreamAbort = null
+      activeResolution = null
+      activeFollow = null
+      clearActiveTurn()
+      state.busy = false
+      state.openTurn = null
+      await recoverActiveTurn(sessionId, { streamId: streamGeneration })
       return
     }
     noteTurnStatus(active.turn_id, active.status)
+    syncSessionRunStatus(sessionId, active.status)
+    state.busy = LIVE_TURN_STATUSES.has(active.status)
+    state.recovering = false
   }
 
   function bindActiveTurn(sessionId: string, turnId: string) {
@@ -804,8 +904,8 @@ export const useConsoleStore = defineStore('console', () => {
 
   /**
    * 用 run_snapshot 整体重建一个回合的显示：快照里只有主线与子运行的块，user 消息仍从列表取。
-   * - 完整快照：本回合的回复全部按快照重建；截断快照缺前段，已落库的回复保留，快照只取落库水位之后的在途内容。
-   * - 注入发言（本回合已有位置的、快照 inputs 里认领的、还在排队但已被认领的）按 sequence 插在建块位置大于它的内容之前。
+   * 本回合的回复全部按快照重建。快照 inputs 里认领的发言换成正式的 user 消息，暂定排在快照块之后
+   * （快照不记录认领时的位置，无法还原它在块之间的确切位置）。
    */
   function hydrateRunSnapshot(
     snapshot: Record<string, unknown>,
@@ -829,11 +929,10 @@ export const useConsoleStore = defineStore('console', () => {
     const claimed = snapshotInputs(snapshot.inputs)
     // 重发或续上时，本次发言可能已在快照里被认领。
     if (claimed.some((input) => followsInput(follow, input.input_ids, input.client_input_ids))) follow.inputSettled = true
-    // 截断时不大于落库水位的已在列表里，留在原位；本页还显示为排队中的照样认领。
-    const listed = (input: SnapshotInput) => state.messages.some((message) => message.role !== 'ai' && message.messageId === input.message_id)
+    const listed = (input: SnapshotInput) =>
+      state.messages.some((message) => message.role !== 'ai' && message.messageId === input.message_id)
     const inputs = claimed.filter((input) => fresh(input.sequence) || !listed(input))
 
-    // 取出要按位置重新排的注入发言，并拿掉本回合要重建的回复。
     const injected: Array<{ sequence: number; message: ChatMessage }> = []
     const kept: ChatMessage[] = []
     for (const message of state.messages) {
@@ -841,7 +940,9 @@ export const useConsoleStore = defineStore('console', () => {
         const input = inputs.find((item) =>
           (message.messageId != null && item.message_id === message.messageId)
           || isSameInput(message, item.input_ids, item.client_input_ids))
-        const offset = message.turnId === turnId && message.streamOffset != null ? message.streamOffset : null
+        const offset = message.turnId === turnId && message.streamOffset != null
+          ? message.streamOffset
+          : null
         if (input) {
           injected.push({ sequence: input.sequence, message: claimMessage(message, turnId, input) })
           continue
@@ -856,7 +957,6 @@ export const useConsoleStore = defineStore('console', () => {
     }
     state.messages = kept
 
-    // 同一条消息合并了几条排队发言时只留一个气泡；快照认领了、本页却没有正文的发言先占位再补拉。
     const ordered: Array<{ sequence: number; message: ChatMessage }> = []
     const byMessageId = new Map<number, ChatMessage>()
     for (const item of injected) {
@@ -919,7 +1019,6 @@ export const useConsoleStore = defineStore('console', () => {
       }
     }
 
-    /** 把建块位置在 sequence 之前的注入发言插进来；之后的块写进它后面新建的回复。 */
     const flushInputsBefore = (sequence: number) => {
       while (ordered.length && ordered[0]!.sequence < sequence) {
         const { message } = ordered.shift()!
@@ -927,7 +1026,6 @@ export const useConsoleStore = defineStore('console', () => {
         insertMessage(message, turnInsertIndex(turnId))
       }
     }
-    // 截断快照里工具调用已落库、结果还在途时，结果回填到列表里的工具卡。
     const persistedTools = new Map<string, Extract<ChatBlock, { kind: 'tool' }>>()
     if (truncated) {
       for (const message of state.messages) {
@@ -937,15 +1035,12 @@ export const useConsoleStore = defineStore('console', () => {
         }
       }
     }
-    // 快照回放读 main、sub_runs、errors；子运行的块按 sub_run_id 写进各自面板。
     replaySnapshot(snapshot, (ev) => {
       const sequence = ev.sequence ?? 0
       const mainLine = ev.type !== 'subagent_event'
-      // 注入发言只和主线内容按位置交错，子运行的面板不参与。
       const contentEvent = mainLine ? ev.type : ev.sub_type ?? ''
       const card = mainLine && ev.tool?.id ? persistedTools.get(ev.tool.id) : undefined
       if (card && ev.type === 'tool_use' && !fresh(sequence)) {
-        // 已落库、还没有结果的调用当作还在执行（历史映射把它标成了完成），等结果回填。
         if (card.tag === 'TOOL' || card.tag === 'SPAWN') {
           card.done = false
           reducer.adoptTool(ev, card)
@@ -954,7 +1049,9 @@ export const useConsoleStore = defineStore('console', () => {
       }
       if (card && ev.type === 'tool_result' && !fresh(sequence)) return
       if (BLOCK_EVENTS.has(contentEvent) && sequence > 0 && !fresh(sequence)) return
-      if (mainLine && sequence > 0 && BLOCK_CREATING_EVENTS.has(contentEvent)) flushInputsBefore(sequence)
+      if (mainLine && sequence > 0 && BLOCK_CREATING_EVENTS.has(contentEvent)) {
+        flushInputsBefore(sequence)
+      }
       reducer.handle(ev)
     }, sessionId, turnId)
     flushInputsBefore(Number.POSITIVE_INFINITY)
@@ -1138,7 +1235,9 @@ export const useConsoleStore = defineStore('console', () => {
     }
 
     state.messages = mapMessages(historyResult.value)
-    for (const [turnId, offset] of turnStreamOffsets(historyResult.value)) turnOffsets.set(`${id}:${turnId}`, offset)
+    for (const [turnId, offset] of turnStreamOffsets(historyResult.value)) {
+      turnOffsets.set(`${id}:${turnId}`, offset)
+    }
     attachToolSources(id, state.messages)
     if (tasksResult.status === 'fulfilled') {
       state.tasks = tasksResult.value.filter((task) => task.status !== 'deleted').map(mapTask)
@@ -1156,6 +1255,12 @@ export const useConsoleStore = defineStore('console', () => {
     const pending = pendingResult.status === 'fulfilled' ? pendingResult.value : null
     const pendingRequests = pending?.requests.filter((request) => request.status === 'pending') ?? []
     if (pendingRequests.length) {
+      for (const request of pendingRequests) {
+        const toolCard = state.messages
+          .flatMap((message) => message.blocks ?? [])
+          .find((block) => block.kind === 'tool' && block.toolId === request.tool_use_id)
+        if (toolCard?.kind === 'tool') toolCard.interactionKind = request.kind
+      }
       state.messages.push({
         id: `interaction-${pending!.suspension.id}`,
         role: 'ai',
@@ -1637,6 +1742,8 @@ export const useConsoleStore = defineStore('console', () => {
     payload?: SendMessageRequest
     /** 发言接口：用同一 client_input_id 原样重发，断线后拿到跟随原发言的等价流。 */
     reopen?: (handlers: SseHandlers) => () => void
+    /** 决定接口从暂停点续流，沿用本轮未完成工具卡的结果关联。 */
+    adoptPendingTools?: boolean
   }
 
   function removeSyntheticMessage(id: string) {
@@ -1784,7 +1891,7 @@ export const useConsoleStore = defineStore('console', () => {
   function markRetryable(follow: TurnFollow, payload?: SendMessageRequest) {
     const message = findMessage(follow.userMessageId)
     if (!message || !payload) return
-    retryPayloads.set(message.id, payload)
+    retryPayloads.set(message.id, { payload, artifacts: follow.displayArtifacts ?? [] })
     if (message.queued) {
       removeMessage(message.id)
       message.queued = false
@@ -1795,13 +1902,25 @@ export const useConsoleStore = defineStore('console', () => {
   }
 
   /**
-   * 为一次跟随构造 SSE 回调。去重按「当前跟随的 turn_id + sequence」；当前回合从 run_started、
+   * 为一次跟随构造 SSE 回调。帧不带位置编号，按到达顺序处理；当前回合从 run_started、
    * run_snapshot、input_queued、run_switched 记住（主线与子运行事件都不带 turn_id）。
    * 读流失败（断线、stream_error）时用订阅接口续上，先收 run_snapshot 再续播。
    */
   function streamHandlers(follow: TurnFollow, options: StreamOptions = {}): SseHandlers {
     const reducer = buildReducer(follow, options.configuredAgentId, options.configuredWorkflowId, options.configuredTeamId)
     const cursor = createStreamCursor(follow.turnId)
+    if (options.adoptPendingTools && follow.turnId) {
+      for (const message of state.messages) {
+        if (message.role !== 'ai' || message.turnId !== follow.turnId) continue
+        for (const block of message.blocks ?? []) {
+          if (block.kind !== 'tool' || block.done || !block.toolId) continue
+          reducer.adoptTool({
+            type: 'tool_use',
+            tool: { id: block.toolId, name: block.fn },
+          }, block)
+        }
+      }
+    }
     // lead 调 SendMessage / TeamSpawn / TeamCreate 后成员和消息会变，结果到达时刷新团队视图。
     const teamToolIds = new Set<string>()
     const generation = dataGeneration
@@ -1936,6 +2055,7 @@ export const useConsoleStore = defineStore('console', () => {
         user.queued = false
         user.queuedTurnId = null
         user.turnId = turnId
+        user.streamOffset = null
         insertMessage(user, queuedTailIndex())
       } else {
         user.turnId = turnId
@@ -1994,7 +2114,12 @@ export const useConsoleStore = defineStore('console', () => {
       const snapshotSessionId = typeof snapshot.session_id === 'number' ? String(snapshot.session_id) : null
       const sessionId = eventSessionId ?? follow.sessionId ?? snapshotSessionId ?? state.activeSessionId
       if (follow.kind === 'send' && !follow.sessionId && snapshotSessionId && !isBackendSession(state.activeSessionId)) {
-        reducer.handle({ type: 'session_ready', sequence: 0, session_id: Number(snapshotSessionId), data: { session_id: Number(snapshotSessionId) } })
+        reducer.handle({
+          type: 'session_ready',
+          sequence: 0,
+          session_id: Number(snapshotSessionId),
+          data: { session_id: Number(snapshotSessionId) },
+        })
       }
       adoptStartMessage(turnId)
       // 发送时建的占位回复还没归属回合，归到这个回合，由快照一并重建。
@@ -2011,6 +2136,7 @@ export const useConsoleStore = defineStore('console', () => {
       // 执行到此结束：还没收到结束帧的子运行一律收口。
       reducer.interruptAgents()
       if (turnId) noteTurnStatus(turnId, status)
+      if (status) syncSessionRunStatus(follow.sessionId ?? state.activeSessionId, status)
       if (status === 'needs_attention') reducer.markAttention()
       if (ev.cancelled && turnId) cancelTurnInteractions(turnId)
       teamRuntime.scheduleRefresh()
@@ -2056,8 +2182,11 @@ export const useConsoleStore = defineStore('console', () => {
             if (ev.turn_id) onRunStarted(ev, eventSessionId)
             return
           case 'run_resumed':
-            // 执行中断后同一回合续跑：丢掉已显示、没落库的半截内容，再接着渲染续跑的产出。
-            reducer.fold(cursor.runStartedAt ?? ev.sequence ?? 0, ev.watermark ?? 0, ev.sub_run_watermarks ?? {})
+            reducer.fold(
+              cursor.runStartedAt ?? ev.sequence ?? 0,
+              ev.watermark ?? 0,
+              ev.sub_run_watermarks ?? {},
+            )
             if (follow.turnId) noteTurnStatus(follow.turnId, 'running')
             state.busy = true
             state.recovering = false
@@ -2133,10 +2262,18 @@ export const useConsoleStore = defineStore('console', () => {
    */
   function dispatch(
     text: string,
-    options?: { agentId?: number | null; workflowId?: number | null; teamId?: number | null },
+    options?: {
+      agentId?: number | null
+      workflowId?: number | null
+      teamId?: number | null
+      artifactIds?: string[]
+      artifacts?: ChatMessageArtifact[]
+    },
   ): boolean {
     const content = text.trim()
-    if (!canWriteSession() || state.chatSelectionSaving || !content) return false
+    const artifactIds = options?.artifactIds ?? []
+    if (!canWriteSession() || state.chatSelectionSaving || (!content && !artifactIds.length)) return false
+    if (artifactIds.length > 10 || new Set(artifactIds).size !== artifactIds.length) return false
     const sessionId = isBackendSession(state.activeSessionId) ? Number(state.activeSessionId) : undefined
     const localSession = sessionId === undefined
       ? state.sessions.find((session) => session.id === state.activeSessionId)
@@ -2170,16 +2307,17 @@ export const useConsoleStore = defineStore('console', () => {
       ...(configuredWorkflowId == null ? {} : { workflow_id: configuredWorkflowId }),
       ...(configuredTeamId == null ? {} : { team_definition_id: configuredTeamId }),
       content,
+      ...(artifactIds.length ? { artifact_ids: artifactIds } : {}),
       ...activeChatSelection(),
       client_input_id: createClientInputId(),
-    })
+    }, options?.artifacts ?? [])
   }
 
   /**
    * 提交一条发言：上屏、建跟随、开流；dispatch 与 503 后的原样重发共用。
    * 新发言接管跟随：断开当前流（后端照常执行），发言接口的流从快照接着跟随。
    */
-  function submitMessage(payload: SendMessageRequest): boolean {
+  function submitMessage(payload: SendMessageRequest, artifacts: ChatMessageArtifact[] = []): boolean {
     const backend = isBackendSession(state.activeSessionId)
     const injecting = backend && hasOpenTurn()
     if (injecting) {
@@ -2200,6 +2338,7 @@ export const useConsoleStore = defineStore('console', () => {
     const user = insertMessage(
       {
         id: uid('m'), role: 'user', time: now(), text: payload.content,
+        ...(artifacts.length ? { artifacts: [...artifacts] } : {}),
         ...(payload.client_input_id ? { clientInputIds: [payload.client_input_id] } : {}),
         ...(injecting ? { queued: true } : {}),
       },
@@ -2208,6 +2347,7 @@ export const useConsoleStore = defineStore('console', () => {
     const follow: TurnFollow = {
       kind: 'send', sessionId: backend ? state.activeSessionId : null, turnId: null, ai: null,
       userMessageId: user.id, inputId: null, inputSettled: false,
+      ...(artifacts.length ? { displayArtifacts: [...artifacts] } : {}),
       ...(payload.client_input_id ? { clientInputId: payload.client_input_id } : {}),
     }
 
@@ -2240,8 +2380,8 @@ export const useConsoleStore = defineStore('console', () => {
   /** 原样重发一条因服务暂时不可用（503）而失败的发言：请求体不变（同一 client_input_id），去掉失败的气泡和它的错误提示。 */
   function resendMessage(messageId: string): boolean {
     const message = findMessage(messageId)
-    const payload = retryPayloads.get(messageId)
-    if (!message?.retryable || !payload || !canWriteSession() || state.chatSelectionSaving) return false
+    const retry = retryPayloads.get(messageId)
+    if (!message?.retryable || !retry || !canWriteSession() || state.chatSelectionSaving) return false
     const index = state.messages.indexOf(message)
     const next = state.messages[index + 1]
     if (next && isLiveContainer(next) && !next.turnId && next.blocks?.every((block) => block.kind === 'tool' && block.tag === 'ERROR')) {
@@ -2249,7 +2389,7 @@ export const useConsoleStore = defineStore('console', () => {
     }
     removeMessage(message.id)
     retryPayloads.delete(messageId)
-    return submitMessage(payload)
+    return submitMessage(retry.payload, retry.artifacts)
   }
 
   /**
@@ -2277,6 +2417,7 @@ export const useConsoleStore = defineStore('console', () => {
     activeResolution = { requestId, syntheticMessageId: ai.id }
     activeStreamAbort = open(streamHandlers(follow, {
       streamId,
+      adoptPendingTools: true,
       onRejected: (error) => {
         if (error.status !== 409) return false
         activeResolution = null
@@ -2420,12 +2561,15 @@ export const useConsoleStore = defineStore('console', () => {
       // 409：回合已经结束（本页记的状态过时了），对齐一次。
       if (error instanceof ApiError && error.status === 409) {
         noteTurnStatus(turnId, null)
-        void resyncOpenTurn(String(sessionId), turnId)
+        await resyncOpenTurn(String(sessionId), turnId)
+        if (!state.busy && !state.openTurn) return { ok: true }
       }
       return { ok: false, message: errorText(error, '停止失败') }
     }
 
     noteTurnStatus(turnId, null)
+    const session = state.sessions.find((item) => item.id === String(sessionId))
+    if (session) session.status = result.session_status
     cancelTurnInteractions(turnId)
     if (streamId !== streamGeneration || activeSessionId !== state.activeSessionId) return { ok: true }
     const successor = result.successor_turn_id ?? null

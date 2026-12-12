@@ -1,0 +1,246 @@
+/* 表格基线（行高、内边距、列宽语义类）全站单一来源。 */
+@import '@/assets/styles/table-baseline.module.css';
+
+/* 整页固定高：KPI 不滚动，卡片撑满剩余高度，表格在卡片内滚动、分页永远可见。 */
+.page {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  overflow: hidden;
+}
+
+.card {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: 12px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.search {
+  width: 256px;
+  max-width: 100%;
+}
+
+.select {
+  width: 136px;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
+
+.body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  padding: 0;
+  border-bottom-width: 0;
+  overflow: auto;
+}
+
+.footer {
+  flex: none;
+  padding: 0;
+}
+
+/* 双行名称。参考按百分比分列（23/9/9/10/14/11/11/13），窄屏时类型徽标和操作按钮会被挤压，
+   这里信息列占剩余宽度、其余列定宽；宽度不够时横向滚动，操作列固定在右侧 */
+.table {
+  --table-row-height: var(--table-row-height-tall);
+  --table-min-width: 1200px;
+}
+
+.table :global([data-slot='tbody'] > tr) { cursor: default; }
+
+/* 未启用的流水线整行灰底 */
+.table :global([data-slot='tbody'] > tr:has([data-disabled]) > td) {
+  background: var(--bg-surface);
+}
+
+.colInfo { width: auto; }
+.colEngine { width: 124px; text-align: center; }
+.colStatus { width: 100px; text-align: center; }
+.colEnabled { width: 116px; text-align: center; }
+.colRun { width: 172px; text-align: center; }
+.colArtifacts { width: 124px; text-align: center; }
+.colTasks { width: 108px; text-align: center; }
+.colActions { width: 208px; text-align: center; }
+
+.info {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.description {
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* n8n、Python 徽标至少 100px（参考定宽 100px，站内徽标字号更大，放不下时按内容撑开），未知引擎按内容 */
+.engineBadge[data-known] {
+  min-width: 100px;
+  justify-content: center;
+}
+
+.pill {
+  border-radius: var(--radius-pill);
+}
+
+.enabled {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 锁定的开关仍可点（点了弹提示），只做成禁用观感 */
+.locked {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.locked :global(button) {
+  cursor: not-allowed;
+}
+
+.enabledText {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.enabledText[data-on] {
+  color: var(--ui-primary);
+}
+
+.runButton {
+  gap: 6px;
+  max-width: 100%;
+}
+
+.runStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-sm);
+}
+
+.runStatus :global(svg) {
+  width: 12px;
+  height: 12px;
+}
+
+.runStatus[data-tone='success'] { color: var(--status-success); }
+.runStatus[data-tone='error'] { color: var(--status-error); }
+.runStatus[data-tone='info'] { color: var(--status-info); }
+.runStatus[data-tone='warning'] { color: var(--status-warning); }
+.runStatus[data-tone='neutral'] { color: var(--text-muted); }
+
+.runTime {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.dim {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+/* 行操作：图标在上、小字在下（参考 10px，承载中文按站内下限用 11px，按钮略放宽） */
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.actionButton {
+  width: 38px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 0;
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+}
+
+.actionButton :global(svg) {
+  width: 14px;
+  height: 14px;
+}
+
+.danger:hover {
+  color: var(--status-error);
+}
+
+.loadingText {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 32px 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+/* 长提示可换行，最宽 320px */
+.tipContent {
+  height: auto;
+  max-width: 320px;
+}
+
+.tipText {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.confirm {
+  width: min(92vw, 28rem);
+}
+
+@media (max-width: 640px) {
+  .page { padding: 12px; }
+  .search,
+  .select { width: 100%; }
+  .actions { margin-left: 0; }
+}

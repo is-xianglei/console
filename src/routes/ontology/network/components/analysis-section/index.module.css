@@ -41,12 +41,6 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-.resultHead {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--fs-sm);
-}
-
 .change {
   margin: 0;
   overflow: hidden;
@@ -162,21 +156,4 @@
   font-size: var(--fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* 免责声明影响是否采信推演结果，保留全文。 */
-.disclaimer {
-  display: flex;
-  gap: 6px;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  line-height: 1.5;
-}
-
-.disclaimerIcon {
-  flex-shrink: 0;
-  width: 13px;
-  height: 13px;
-  margin-top: 2px;
 }

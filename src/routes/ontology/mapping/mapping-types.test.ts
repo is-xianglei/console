@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeType, typeLabel, typesCompatible } from './mapping-types'
+import { cardinalityLabel, normalizeType, typeLabel, typesCompatible } from './mapping-types'
 
 describe('normalizeType', () => {
   it('把各家的类型词表收敛到同一组', () => {
@@ -43,5 +43,14 @@ describe('typeLabel', () => {
     expect(typeLabel('timestamp')).toBe('时间')
     expect(typeLabel(undefined)).toBe('文本')
     expect(typeLabel('reference')).toBe('reference')
+  })
+})
+
+describe('cardinalityLabel', () => {
+  it('关系节点「实体关系 · 基数」用简写，不认识的原样显示', () => {
+    expect(cardinalityLabel('one-to-many')).toBe('1:N')
+    expect(cardinalityLabel('many-to-many')).toBe('N:N')
+    expect(cardinalityLabel('custom')).toBe('custom')
+    expect(cardinalityLabel(undefined)).toBe('')
   })
 })
