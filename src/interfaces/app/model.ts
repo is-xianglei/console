@@ -43,4 +43,29 @@ export interface CustomWorkbenchApp {
   ontologyName: string
   releaseId: number
   releaseVersion: string
+  lifecycle?: WorkbenchAppLifecycle
+}
+
+export interface AppDraftSnapshot {
+  revision: number
+  summaryVersion: '1.3.0' | '1.2.0' | null
+  summarySource: 'orders' | 'at-risk'
+}
+
+export interface AppVersion {
+  number: string
+  snapshot: AppDraftSnapshot
+}
+
+export interface WorkbenchAppLifecycle {
+  draft: AppDraftSnapshot | null
+  versions: AppVersion[]
+  current: string | null
+}
+
+export interface AppPreviewSelection {
+  path: string
+  label: string
+  version: string
+  orderId?: string
 }

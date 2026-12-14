@@ -106,12 +106,16 @@ describe('console store 会话恢复', () => {
     })
     const store = useConsoleStore()
     store.newSession(app.id)
+    expect(store.state.workbenchMode).toBe('split')
+    store.setWorkbenchMode('app')
+    expect(store.state.workbenchMode).toBe('app')
     expect(store.dispatch('打开应用会话')).toBe(true)
     vi.mocked(sendMessage).mock.calls[0]![1].onEvent({ type: 'session_ready', session_id: 42, data: { session_id: 42 } })
     vi.mocked(getSessionMessageList).mockResolvedValue([])
 
     expect(await store.reloadConsole('42')).toBe(true)
     expect(store.state.activeAppId).toBe(app.id)
+    expect(store.state.workbenchMode).toBe('split')
     expect(store.state.sessions[0]?.appId).toBe(app.id)
   })
 

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>应用预览</title>
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; padding: 16px; background: var(--bg-deep); color: var(--text-primary); font: 12px/1.5 system-ui, sans-serif; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 19px; font-weight: 650; overflow-wrap: anywhere; }
+    h2 { font-size: 12px; white-space: nowrap; }
+    button, input, select { font: inherit; color: inherit; }
+    button, input, select { min-height: 25px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-panel); }
+    button, select { cursor: pointer; }
+    button:hover { background: var(--bg-surface); }
+    :focus-visible { outline: 2px solid var(--accent-agent); outline-offset: 1px; }
+    .link { padding: 0; border: 0; color: var(--accent-agent); background: transparent; }
+    .muted, dt, th, .stats div { color: var(--text-muted); }
+    .heading, .component, .box header { display: flex; align-items: center; gap: 6px; }
+    .heading { justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+    .heading button { flex: none; }
+    .component { flex-wrap: wrap; margin-bottom: 8px; }
+    #instructions { margin-bottom: 8px; color: var(--accent-agent); }
+    .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+    .stats div, .box { border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); }
+    .stats div { display: grid; padding: 7px 9px; }
+    .stats strong { font: 650 20px/1.5 ui-monospace, monospace; color: var(--text-primary); }
+    .box { min-width: 0; margin-bottom: 10px; }
+    .box header { padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .box header input { margin-inline-start: auto; min-width: 0; width: 120px; }
+    .box header button { margin-inline-start: auto; }
+    .table { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+    th, td { padding: 5px 7px; text-align: start; border-bottom: 1px solid var(--border); }
+    th { font-weight: 500; background: var(--bg-surface); }
+    tbody tr:last-child td { border-bottom: 0; }
+    .badge { padding: 1px 3px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 3px; }
+    .badge[data-risk="high"] { color: var(--status-error); }
+    .badge[data-risk="medium"] { color: var(--status-warning); }
+    .badge[data-risk="normal"] { color: var(--status-success); }
+    dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 8px; }
+    dl > :last-child { grid-column: 1/-1; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    .pickable { position: relative; }
+    .pick { position: absolute; z-index: 1; inset: 0; width: 100%; border: 1px dashed var(--accent-agent); border-radius: 6px; background: transparent; cursor: crosshair; }
+    .pick:is(:hover, :focus-visible) { background: var(--accent-agent-dim); }
+  </style>
+</head>
+<body>
+  <main hidden>
+    <header class="heading">
+      <div><h1 id="heading"></h1><p id="description" class="muted"></p></div>
+      <button type="button" id="overview"></button>
+    </header>
+    <p id="instructions" role="status" hidden>选择下方区域，附到主 Agent 的输入框。</p>
+    <p id="missing" hidden>找不到预览页面 · <span id="missing-path"></span></p>
+    <div id="home" hidden>
+      <div class="component">
+        <span class="muted">风险摘要组件</span>
+        <select id="component-version" aria-label="组件版本">
+          <option value="1.3.0">v1.3.0</option><option value="1.2.0">v1.2.0</option><option value="off">卸载组件</option>
+        </select>
+        <select id="component-source" aria-label="组件数据源">
+          <option value="orders">全部订单</option><option value="at-risk">风险订单视图</option>
+        </select>
+        <span id="published-component" class="muted"></span>
+      </div>
+      <section id="summary" class="pickable" aria-label="风险摘要">
+        <div class="stats">
+          <div>订单数<strong id="total"></strong></div><div>高风险<strong id="high"></strong></div>
+          <div><span id="third-label"></span><strong id="third-count"></strong></div>
+        </div>
+        <button type="button" class="pick" aria-label="选择风险摘要" data-selection="summary" hidden></button>
+      </section>
+    </div>
+    <section id="orders" class="box pickable" aria-label="订单列表" hidden>
+      <header>
+        <h2>订单列表</h2>
+        <input id="search" type="search" aria-label="搜索订单" placeholder="订单号 / 客户">
+        <select id="risk" aria-label="风险级别">
+          <option value="all">全部风险</option><option value="high">高风险</option><option value="medium">需关注</option><option value="normal">正常</option>
+        </select>
+      </header>
+      <div class="table"><table>
+        <thead><tr><th scope="col">订单号</th><th scope="col">客户</th><th scope="col">交付日</th><th scope="col">风险</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <button type="button" class="pick" aria-label="选择订单列表" data-selection="orders" hidden></button>
+    </section>
+    <section id="detail" class="box pickable" aria-label="订单详情" hidden>
+      <header><h2>订单详情</h2><span id="detail-id" class="muted"></span><button type="button" class="link" data-selection="detail">问主 Agent</button></header>
+      <dl><div><dt>客户</dt><dd id="detail-customer"></dd></div><div><dt>负责人</dt><dd id="detail-owner"></dd></div><div><dt>风险原因</dt><dd id="detail-reason"></dd></div></dl>
+      <button type="button" class="pick" aria-label="选择订单详情" data-selection="detail" hidden></button>
+    </section>
+  </main>
+  <template id="order-row"><tr><td><button type="button" class="link"></button></td><td></td><td></td><td><span class="badge"></span></td></tr></template>
+  <template id="empty-row"><tr><td colspan="4">没有匹配的订单</td></tr></template>
+  <script>
+    const find = (id) => document.getElementById(id);
+    const risks = { high: '高风险', medium: '需关注', normal: '正常' };
+    const search = find('search');
+    const risk = find('risk');
+    const tbody = document.querySelector('tbody');
+    const pageNavigation = find('overview');
+    let port;
+    let current;
+    let detailId;
+    function send(type, payload = {}) {
+      port?.postMessage({ ...payload, type, revision: current?.revision });
+    }
+    function renderOrders() {
+      const order = current.orders.find((item) => current.path === `/orders/${item.id}`);
+      const query = search.value.trim().toLowerCase();
+      const visibleOrders = current.orders.filter((item) => (risk.value === 'all' || item.risk === risk.value)
+        && `${item.id} ${item.customer}`.toLowerCase().includes(query));
+      if (!order && current.known) {
+        const rows = visibleOrders.map((item) => {
+          const row = find('order-row').content.cloneNode(true);
+          const [id, customer, due, badge] = row.querySelectorAll('td');
+          const button = id.firstElementChild;
+          button.textContent = item.id;
+          button.dataset.path = `/orders/${item.id}`;
+          customer.textContent = item.customer;
+          due.textContent = item.due;
+          badge.firstElementChild.textContent = risks[item.risk];
+          badge.firstElementChild.dataset.risk = item.risk;
+          return row;
+        });
+        tbody.replaceChildren(...(rows.length ? rows : [find('empty-row').content.cloneNode(true)]));
+      }
+      const detail = order ?? visibleOrders[0];
+      detailId = detail?.id;
+      find('detail').hidden = !detail || !current.known;
+      if (detail) {
+        for (const field of ['id', 'customer', 'owner', 'reason']) find(`detail-${field}`).textContent = detail[field];
+      }
+    }
+    function render(next) {
+      const routeChanged = current?.revision !== next.revision;
+      current = next;
+      const { path, orders, snapshot, known, published, inspecting } = current;
+      for (const [name, value] of Object.entries(next.theme)) document.documentElement.style.setProperty(name, value);
+      document.documentElement.style.colorScheme = next.colorScheme;
+      const order = orders.find((item) => path === `/orders/${item.id}`);
+      find('heading').textContent = order ? `订单 ${order.id}` : path === '/orders' ? '订单列表' : next.name;
+      find('description').textContent = `${next.ontologyName} · 示例数据`;
+      find('missing').hidden = known;
+      find('missing-path').textContent = `404 · ${path}`;
+      find('home').hidden = path !== '/' || !snapshot;
+      find('orders').hidden = !known || Boolean(order);
+      pageNavigation.textContent = path === '/' ? '订单列表' : '返回概览';
+      pageNavigation.dataset.path = path === '/' ? '/orders' : '/';
+      if (snapshot) {
+        const { summaryVersion, summarySource } = snapshot;
+        find('component-version').value = summaryVersion ?? 'off';
+        find('component-source').value = summarySource;
+        find('component-version').hidden = published;
+        find('component-source').hidden = published || !summaryVersion;
+        find('published-component').textContent = published && summaryVersion ? `v${summaryVersion}` : '';
+        find('summary').hidden = !summaryVersion;
+        const summarized = summarySource === 'at-risk' ? orders.filter((item) => item.risk !== 'normal') : orders;
+        const thirdRisk = summaryVersion === '1.2.0' ? 'medium' : 'normal';
+        find('total').textContent = summarized.length;
+        find('high').textContent = summarized.filter((item) => item.risk === 'high').length;
+        find('third-label').textContent = risks[thirdRisk];
+        find('third-count').textContent = summarized.filter((item) => item.risk === thirdRisk).length;
+      }
+      find('instructions').hidden = !inspecting;
+      for (const picker of document.querySelectorAll('.pick')) picker.hidden = !inspecting;
+      if (routeChanged) {
+        if (next.resetFilters) {
+          search.value = '';
+          risk.value = 'all';
+        }
+        renderOrders();
+        window.scrollTo(0, 0);
+        send('rendered');
+      }
+      document.querySelector('main').hidden = false;
+    }
+    window.addEventListener('message', (event) => {
+      if (port || event.source !== window.parent || event.data?.type !== 'agentos-preview-connect' || !event.ports[0]) return;
+      port = event.ports[0];
+      port.onmessage = ({ data }) => render(data);
+    });
+    document.addEventListener('click', ({ target }) => {
+      const button = target.closest('button');
+      if (button?.dataset.path) send('navigate', { path: button.dataset.path });
+      if (button?.dataset.selection) send('select', { area: button.dataset.selection, orderId: detailId });
+    });
+    search.addEventListener('input', renderOrders);
+    risk.addEventListener('change', renderOrders);
+    find('component-version').addEventListener('change', ({ target }) => send('component-version', { value: target.value }));
+    find('component-source').addEventListener('change', ({ target }) => send('component-source', { value: target.value }));
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && current?.inspecting) {
+        event.preventDefault();
+        send('cancel-inspection');
+      }
+    });
+    window.addEventListener('error', (event) => send('error', { message: event.message }));
+    window.addEventListener('unhandledrejection', (event) => send('error', { message: String(event.reason) }));
+  </script>
+</body>
+</html>

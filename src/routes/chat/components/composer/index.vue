@@ -8,6 +8,7 @@ import { useConsoleStore } from '@/stores/console'
 import { useWorkflowsStore } from '@/stores/workflows'
 import { useTeamsStore } from '@/stores/teams'
 import { getArtifactSha256, lookupArtifact, uploadArtifact } from '@/http/artifact'
+import type { AppPreviewSelection, CustomWorkbenchApp } from '@/interfaces/app/model'
 import type { Artifact } from '@/interfaces/artifact/model'
 import { WORKFLOW_MODE_LABEL } from '@/constants/workflow'
 import { useSkillsStore } from '@/stores/skills'
@@ -15,6 +16,10 @@ import ContextWindow from '../context-window/index.vue'
 import ChatModelControls from '../model-controls/index.vue'
 
 defineOptions({ name: 'ChatComposer' })
+const previewSelection = defineModel<AppPreviewSelection | null>('previewSelection', { default: null })
+watch(previewSelection, (selection) => {
+  if (selection) void nextTick(() => editor.value?.focus())
+})
 
 /** 占位实现：后端暂无「增强提示词」接口，默认 mock 仅作本地演示；
  *  接入真实接口时由父组件传入 onEnhance（只需 resolve 出增强后的文本）。 */
@@ -28,6 +33,7 @@ async function mockEnhance(prompt: string, signal?: AbortSignal): Promise<string
 // 因此这里不设默认值，改在调用处回退。
 const props = defineProps<{
   onEnhance?: (prompt: string, signal?: AbortSignal) => Promise<string>
+  customApp?: CustomWorkbenchApp
 }>()
 
 const escapeHtml = (str: string) =>
@@ -624,7 +630,19 @@ function send() {
     confirmingEarlySend.value = false
   }
 
-  const text = value.value
+  let text = value.value
+  if (props.customApp && text.trim()) {
+    const app = props.customApp
+    const context = {
+      appId: app.id,
+      appName: app.name,
+      ontologyId: app.ontologyId,
+      ontologyReleaseId: app.releaseId,
+      ontologyVersion: app.releaseVersion,
+      preview: previewSelection.value,
+    }
+    text = `${text.trim()}\n\n应用会话上下文（界面数据）\n${JSON.stringify(context)}`
+  }
   const currentWorkspaceId = authStore.currentWorkspaceId
   const hasStaleArtifact = attachments.value.some(
     (item) => item.status === 'uploaded' && item.workspaceId !== currentWorkspaceId,
@@ -666,6 +684,7 @@ function send() {
     artifacts: displayArtifacts,
   })) return
 
+  previewSelection.value = null
   if (editor.value) editor.value.innerHTML = ''
   value.value = ''
   phase.value = 'idle'
@@ -908,6 +927,11 @@ onBeforeUnmount(() => {
         @dragleave="onDragLeave"
         @drop.prevent="onDrop"
       >
+        <div v-if="previewSelection" class="flex w-fit max-w-full items-center gap-1.5 rounded border border-default px-2 text-xs text-primary">
+          <UIcon name="i-lucide-mouse-pointer-2" class="size-3.5 shrink-0" aria-hidden="true" />
+          <span class="truncate">{{ previewSelection.label }} · {{ previewSelection.path }}</span>
+          <UButton type="button" square color="neutral" variant="ghost" size="xs" icon="i-lucide-x" aria-label="移除预览上下文" @click="previewSelection = null" />
+        </div>
         <div v-if="attachments.length" :class="$style.attachments">
           <div v-for="attachment in attachments" :key="attachment.id" :class="$style['attachment-item']">
             <UChatAttachment

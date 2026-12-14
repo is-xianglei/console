@@ -32,8 +32,8 @@ const modeDescriptions: Record<WorkbenchMode, string> = {
 const modeOptions = computed(() =>
   modes
     .filter((mode) => {
-      if (mode === 'split') return Boolean(props.activeApp) && props.splitAvailable
-      if (mode === 'app') return Boolean(props.activeApp)
+      if (mode === 'split') return Boolean(props.activeApp || props.customApp) && props.splitAvailable
+      if (mode === 'app') return Boolean(props.activeApp || props.customApp)
       if (mode === 'graph') return props.planBound
       return true
     })
@@ -65,7 +65,7 @@ function selectMode(value: string | number) {
     </div>
 
     <UTabs
-      v-if="activeApp || planBound"
+      v-if="activeApp || customApp || planBound"
       :class="$style['view-switch']"
       :model-value="mode"
       :items="modeOptions"

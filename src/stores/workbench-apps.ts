@@ -1,12 +1,16 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef, watch } from 'vue'
-import type { CustomWorkbenchApp } from '../interfaces/app/model'
+import type { AppDraftSnapshot, CustomWorkbenchApp, WorkbenchAppLifecycle } from '../interfaces/app/model'
 import { useAuthStore } from './auth'
 
 interface Catalog {
   apps: CustomWorkbenchApp[]
   hiddenAppIds: string[]
   sessionApps: Record<string, string>
+}
+
+export function createInitialAppDraft(): AppDraftSnapshot {
+  return { revision: 1, summaryVersion: '1.3.0', summarySource: 'orders' }
 }
 
 function emptyCatalog(): Catalog {
@@ -59,6 +63,18 @@ export const useWorkbenchAppsStore = defineStore('workbench-apps', () => {
     return app
   }
 
+  function updateLifecycle(id: string, update: (lifecycle: WorkbenchAppLifecycle) => WorkbenchAppLifecycle) {
+    updateCatalog((current) => {
+      const app = current.apps.find((item) => item.id === id)
+      if (!app) throw new Error('当前工作区没有此应用')
+      const lifecycle = app.lifecycle ?? {
+        draft: createInitialAppDraft(), versions: [], current: null,
+      }
+      const updated = { ...app, lifecycle: update(lifecycle) }
+      return { ...current, apps: current.apps.map((item) => item.id === id ? updated : item) }
+    })
+  }
+
   function removeApps(ids: readonly string[], sessionIds: readonly string[]) {
     updateCatalog((current) => {
       const sessionApps = { ...current.sessionApps }
@@ -95,5 +111,5 @@ export const useWorkbenchAppsStore = defineStore('workbench-apps', () => {
     return catalog.value.sessionApps[sessionId]
   }
 
-  return { scope, apps, hiddenAppIds, createApp, removeApps, rememberSessionApp, forgetSessionApps, sessionAppId }
+  return { scope, apps, hiddenAppIds, createApp, updateLifecycle, removeApps, rememberSessionApp, forgetSessionApps, sessionAppId }
 })

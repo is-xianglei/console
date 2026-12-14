@@ -5,8 +5,11 @@
 .error { font-size: var(--fs-sm); }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .search { flex: 1 1 150px; }
-.domain {
-  flex: 0 1 145px;
+.domain { flex: 0 1 145px; }
+.releaseField { display: grid; gap: 4px; font-size: var(--fs-sm); }
+.releaseField label { font-weight: 500; }
+.release { width: 100%; min-height: 32px; }
+.domain, .release {
   min-width: 0;
   max-width: 100%;
   border: 1px solid var(--border);
@@ -16,7 +19,7 @@
   color: var(--text-primary);
   font-size: var(--fs-sm);
 }
-.domain:focus-visible { outline: 2px solid var(--accent-agent); outline-offset: -2px; }
+.domain:focus-visible, .release:focus-visible { outline: 2px solid var(--accent-agent); outline-offset: -2px; }
 .results { min-height: 116px; max-height: min(256px, 35dvh); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
 .empty { padding: 14px; color: var(--text-muted); font-size: var(--fs-sm); }
 .list { margin: 0; padding: 4px; list-style: none; }

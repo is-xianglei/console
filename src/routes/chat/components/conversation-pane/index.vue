@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useStickToBottom } from '@/hooks'
-import type { WorkbenchApp } from '@/interfaces'
+import type { AppPreviewSelection, CustomWorkbenchApp, WorkbenchApp } from '@/interfaces/app/model'
 import { useConsoleStore } from '@/stores/console'
 import { useTeamsStore } from '@/stores/teams'
 import Composer from '../composer/index.vue'
@@ -10,7 +10,8 @@ import TaskBar from '../task-bar/index.vue'
 
 defineOptions({ name: 'ConversationPane' })
 
-defineProps<{ activeApp?: WorkbenchApp; split: boolean }>()
+defineProps<{ activeApp?: WorkbenchApp; customApp?: CustomWorkbenchApp; split: boolean }>()
+const previewSelection = defineModel<AppPreviewSelection | null>('previewSelection', { required: true })
 
 const { state, sessionTeamId } = useConsoleStore()
 const teamsStore = useTeamsStore()
@@ -46,8 +47,8 @@ useStickToBottom(scroller, inner)
         <UEmpty
           v-else-if="!state.messages.length"
           variant="naked"
-          :title="activeApp ? '等待制造任务' : '新对话'"
-          :description="activeApp ? `${activeApp.subject} · ${activeApp.team}` : 'CONVERSATION READY'"
+          :title="activeApp ? '等待制造任务' : customApp ? '应用会话' : '新对话'"
+          :description="activeApp ? `${activeApp.subject} · ${activeApp.team}` : customApp ? '可以选中预览内容，带到与主 Agent 的对话。' : 'CONVERSATION READY'"
           :class="$style['conversation-empty']"
           role="status"
         >
@@ -62,7 +63,7 @@ useStickToBottom(scroller, inner)
       </div>
     </div>
     <TaskBar />
-    <Composer />
+    <Composer v-model:preview-selection="previewSelection" :custom-app="customApp" />
   </section>
 </template>
 

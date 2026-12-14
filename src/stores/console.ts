@@ -1215,9 +1215,13 @@ export const useConsoleStore = defineStore('console', () => {
     return isBackendSession(id) ? null : state.newSessionWorkflowId
   }
 
+  function hasAppWorkspace(id: string | null | undefined): boolean {
+    return !!getWorkbenchApp(id) || workbenchApps.apps.some((app) => app.id === id)
+  }
+
   /** 会话切换后的默认工作台模式:打开应用优先分屏,绑定 Workflow 落到执行图。 */
   function defaultWorkbenchMode(sessionId: string): WorkbenchMode {
-    if (getWorkbenchApp(state.activeAppId)) return 'split'
+    if (hasAppWorkspace(state.activeAppId)) return 'split'
     return sessionWorkflowId(sessionId) != null ? 'graph' : 'chat'
   }
 
@@ -1463,7 +1467,7 @@ export const useConsoleStore = defineStore('console', () => {
     state.sessions.unshift(s)
     state.activeSessionId = s.id
     state.activeAppId = appId ?? null
-    state.workbenchMode = getWorkbenchApp(appId) ? 'split' : 'chat'
+    state.workbenchMode = hasAppWorkspace(appId) ? 'split' : 'chat'
     state.messages = []
     state.agents = []
     state.tasks = []
@@ -1497,7 +1501,7 @@ export const useConsoleStore = defineStore('console', () => {
       const localSession = state.sessions.find((session) => session.id === state.activeSessionId)
       if (localSession) localSession.agentId = null
     }
-    if (!getWorkbenchApp(state.activeAppId)) {
+    if (!hasAppWorkspace(state.activeAppId)) {
       state.workbenchMode = workflowId != null ? 'graph' : 'chat'
     }
   }
@@ -1511,7 +1515,7 @@ export const useConsoleStore = defineStore('console', () => {
     state.newSessionWorkflowId = null
     const localSession = state.sessions.find((session) => session.id === state.activeSessionId)
     if (localSession) localSession.agentId = null
-    if (!getWorkbenchApp(state.activeAppId) && state.workbenchMode === 'graph') state.workbenchMode = 'chat'
+    if (!hasAppWorkspace(state.activeAppId) && state.workbenchMode === 'graph') state.workbenchMode = 'chat'
   }
 
   /** 会话选用的 Team；本地草稿会话回退到 newSessionTeamId。 */
@@ -1552,7 +1556,7 @@ export const useConsoleStore = defineStore('console', () => {
       state.workbenchMode = sessionWorkflowId(state.activeSessionId) != null ? 'graph' : 'chat'
       return
     }
-    state.workbenchMode = getWorkbenchApp(state.activeAppId) ? mode : 'chat'
+    state.workbenchMode = hasAppWorkspace(state.activeAppId) ? mode : 'chat'
   }
 
   /** 当前配置随会话恢复，未建会话时使用草稿配置。 */

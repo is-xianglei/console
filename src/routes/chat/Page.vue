@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { getWorkbenchApp } from '@/constants'
 import { useRuntimePaneResize } from '@/hooks'
 import type { WorkbenchMode } from '@/interfaces'
+import type { AppPreviewSelection } from '@/interfaces/app/model'
 import { useAgentsStore } from '@/stores/agents'
 import { useConsoleStore } from '@/stores/console'
 import { useTeamsStore } from '@/stores/teams'
 import { useWorkbenchAppsStore } from '@/stores/workbench-apps'
 import AppRuntimePanel from './components/app-runtime-panel/index.vue'
+import CustomAppWorkbench from './components/custom-app-workbench/index.vue'
 import ConversationPane from './components/conversation-pane/index.vue'
 import WorkbenchHeader from './components/workbench-header/index.vue'
 import WorkflowGraph from './components/workflow-graph/index.vue'
@@ -51,6 +53,14 @@ const activeTeamLabel = computed(() => {
 })
 const activeApp = computed(() => getWorkbenchApp(state.activeAppId))
 const customApp = computed(() => workbenchApps.apps.find((app) => app.id === state.activeAppId))
+const previewSelection = ref<AppPreviewSelection | null>(null)
+watch(() => [state.activeAppId, state.activeSessionId], () => { previewSelection.value = null }, { flush: 'sync' })
+
+function attachPreview(selection: AppPreviewSelection) {
+  if (effectiveMode.value === 'app') setWorkbenchMode(splitAvailable.value ? 'split' : 'chat')
+  previewSelection.value = selection
+}
+
 /** 当前会话绑定的 Workflow ID;本地草稿会话回退到 newSessionWorkflowId。 */
 const activeWorkflowId = computed(() =>
   activeSession.value?.workflowId ?? state.newSessionWorkflowId,
@@ -60,7 +70,7 @@ const effectiveMode = computed<WorkbenchMode>(() => {
   if (state.workbenchMode === 'graph') {
     return activeWorkflowId.value != null ? 'graph' : 'chat'
   }
-  if (!activeApp.value) return 'chat'
+  if (!activeApp.value && !customApp.value) return 'chat'
   return !splitAvailable.value && state.workbenchMode === 'split' ? 'app' : state.workbenchMode
 })
 /** 执行图与应用分屏共用同一条可拖拽侧栏,宽度变量也共用。 */
@@ -96,7 +106,9 @@ watch(sideBySide, (enabled) => {
       <Transition name="workbench-pane">
         <ConversationPane
           v-show="effectiveMode !== 'app'"
+          v-model:preview-selection="previewSelection"
           :active-app="activeApp"
+          :custom-app="customApp"
           :split="sideBySide"
           :aria-hidden="effectiveMode === 'app'"
           :inert="effectiveMode === 'app'"
@@ -123,14 +135,15 @@ watch(sideBySide, (enabled) => {
 
       <Transition name="workbench-pane">
         <div
-          v-if="activeApp"
+          v-if="activeApp || customApp"
           v-show="effectiveMode !== 'chat' && effectiveMode !== 'graph'"
-          :key="activeApp.id"
+          :key="activeApp?.id ?? customApp?.id"
           :class="$style['runtime-pane']"
           :aria-hidden="effectiveMode === 'chat' || effectiveMode === 'graph'"
           :inert="effectiveMode === 'chat' || effectiveMode === 'graph'"
         >
-          <AppRuntimePanel :app="activeApp" />
+          <AppRuntimePanel v-if="activeApp" :app="activeApp" />
+          <CustomAppWorkbench v-else-if="customApp" :app="customApp" @attach="attachPreview" />
         </div>
       </Transition>
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import { list, listDomains } from '@/http/ontology/ontologies'
-import type { OntologyListItem } from '@/interfaces/ontology/model'
+import type { OntologyListItem, VersionNode } from '@/interfaces/ontology/model'
+import { getVersionTree } from '@/http/ontology/versions'
 import { useWorkbenchAppsStore } from '@/stores/workbench-apps'
 import type { CustomWorkbenchApp } from '@/interfaces/app/model'
 import SidebarDialog from '../sidebar-dialog/index.vue'
@@ -11,6 +12,7 @@ const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ created: [app: CustomWorkbenchApp] }>()
 const apps = useWorkbenchAppsStore()
 const formId = useId()
+const releaseSelectId = useId()
 const name = ref('')
 const search = ref('')
 const domain = ref('')
@@ -19,6 +21,29 @@ const items = ref<OntologyListItem[]>([])
 const total = ref(0)
 const domains = ref<string[]>([])
 const selected = ref<OntologyListItem | null>(null)
+const releases = ref<VersionNode[]>([])
+const releaseId = ref<number>()
+const versionsLoading = ref(false)
+const versionsError = ref(false)
+const versionsRetry = ref(0)
+watch([selected, versionsRetry], ([item], _, onCleanup) => {
+  releases.value = []
+  releaseId.value = undefined
+  versionsError.value = false
+  versionsLoading.value = Boolean(item)
+  if (!item) return
+  let current = true
+  onCleanup(() => { current = false })
+  void getVersionTree(item.id).then((result) => {
+    if (!current) return
+    releases.value = result.versions.filter((version) => version.node_kind === 'release')
+    releaseId.value = releases.value.find((version) => version.id === result.current_release_id)?.id ?? releases.value[0]?.id
+  }).catch(() => {
+    if (current) versionsError.value = true
+  }).finally(() => {
+    if (current) versionsLoading.value = false
+  })
+}, { flush: 'sync' })
 const loading = ref(false)
 const loadError = ref(false)
 const saveError = ref('')
@@ -86,14 +111,15 @@ function choose(item: OntologyListItem) {
 function save() {
   const item = selected.value
   const appName = name.value.trim()
-  if (!appName || !item || !available(item) || item.current_release_id == null || !item.current_release_version) return
+  const release = releases.value.find((version) => version.id === releaseId.value)
+  if (!appName || !item || !available(item) || !release) return
   try {
     const app = apps.createApp({
       name: appName,
       ontologyId: item.id,
       ontologyName: item.name,
-      releaseId: item.current_release_id,
-      releaseVersion: item.current_release_version,
+      releaseId: release.id,
+      releaseVersion: release.id === item.current_release_id ? item.current_release_version ?? release.version_number : release.version_number,
     })
     open.value = false
     emit('created', app)
@@ -126,8 +152,17 @@ function save() {
         </div>
         <div v-if="selected" :class="$style.selection" role="status">
           <UIcon name="i-lucide-check" />
-          <span>已选 {{ selected.name }} · {{ selected.current_release_version }}</span>
+          <span>已选 {{ selected.name }}</span>
           <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="xs" square aria-label="清除已选本体" @click="selected = null" />
+        </div>
+        <div v-if="selected" :class="$style.releaseField">
+          <label :for="releaseSelectId">本体发布版本 <span :class="$style.required">*</span></label>
+          <p v-if="versionsLoading" role="status">正在加载版本…</p>
+          <p v-else-if="versionsError" role="status">本体版本加载失败 <UButton type="button" color="neutral" variant="link" label="重试" size="xs" @click="versionsRetry++" /></p>
+          <select v-else :id="releaseSelectId" v-model="releaseId" :class="$style.release" required>
+            <option v-if="!releases.length" disabled :value="undefined">暂无可选发布版本</option>
+            <option v-for="release in releases" :key="release.id" :value="release.id">{{ release.version_number }}</option>
+          </select>
         </div>
         <div :class="$style.results" :aria-busy="loading">
           <p v-if="loading" :class="$style.empty" role="status">正在加载本体…</p>
@@ -165,7 +200,7 @@ function save() {
     </form>
     <template #actions>
       <UButton label="取消" color="neutral" variant="outline" @click="open = false" />
-      <UButton label="创建应用" type="submit" :form="formId" :disabled="!name.trim() || !selected" />
+      <UButton label="创建应用" type="submit" :form="formId" :disabled="!name.trim() || !selected || releaseId == null" />
     </template>
   </SidebarDialog>
 </template>
