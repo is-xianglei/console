@@ -1,0 +1,16 @@
+.row { min-width: 0; min-height: 32px; display: flex; align-items: center; position: relative; gap: 2px; border-radius: var(--radius-control); color: var(--text-muted); }
+.row:hover, .active, .selected { background: var(--bg-elevated); color: var(--text-primary); }
+.nested::before { content: ''; position: absolute; inset-block: 0; left: -8px; width: 1px; background: var(--border); }
+.active::after { content: ''; position: absolute; left: 0; width: 2px; height: 12px; background: var(--accent-agent); pointer-events: none; }
+.main, .checkbox { display: flex; min-width: 0; flex: 1; gap: 8px; padding: 0 8px; min-height: 32px; align-items: center; }
+.main { color: inherit; background: transparent; font-size: var(--fs-sm); }
+.main:hover { color: inherit; background: transparent; }
+.main > :global(.icon) { color: var(--text-dim); font-size: 12px; }
+.active .main > :global(.icon) { color: var(--accent-agent); }
+.wrapper { min-width: 0; flex: 1; }
+.title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions { display: flex; padding-right: 4px; opacity: 0; pointer-events: none; }
+.row:hover .actions, .row:focus-within .actions { opacity: 1; pointer-events: auto; }
+.actions button { width: 22px; height: 24px; padding: 4px; }
+.edit { flex: 1; min-width: 0; }
+@media (hover: none) { .actions { opacity: 1; pointer-events: auto; } }

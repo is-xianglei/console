@@ -1,5 +1,34 @@
 import { defineAsyncComponent, type Component } from 'vue'
 import { isMarketWriter } from '@/utils/market'
+import type { MarketListingKind } from '@/interfaces/market/model'
+
+/** 应用市场的资源类型。预留类型用于逐步接入自定义应用与 MCP。 */
+export type MarketResourceKey = MarketListingKind | 'custom-app' | 'mcp'
+
+export interface MarketResource {
+  key: MarketResourceKey
+  label: string
+  description: string
+  icon: string
+  available: boolean
+}
+
+/** 资源类型是市场的一级导航，后续扩展资源只需要补充这里的配置。 */
+export const MARKET_RESOURCES: MarketResource[] = [
+  { key: 'agent', label: 'Agent', description: '可直接安装的工作助手', icon: 'i-lucide-bot', available: true },
+  { key: 'skill', label: 'Skill', description: '可复用的专业能力', icon: 'i-lucide-wrench', available: true },
+  { key: 'custom-app', label: '自定义应用', description: '连接你的业务应用', icon: 'i-lucide-layout-grid', available: false },
+  { key: 'mcp', label: 'MCP', description: '接入外部工具与服务', icon: 'i-lucide-plug', available: false },
+]
+
+export const DEFAULT_MARKET_RESOURCE: MarketResourceKey = 'agent'
+
+/** 路由 query 中的资源类型 → 可展示资源。未知或暂未开放的类型回落到 Agent。 */
+export function resolveMarketResource(value: unknown): MarketResource {
+  const key = Array.isArray(value) ? value[0] : value
+  return MARKET_RESOURCES.find((resource) => resource.key === key && resource.available)
+    ?? MARKET_RESOURCES.find((resource) => resource.key === DEFAULT_MARKET_RESOURCE)!
+}
 
 /** 市场模块 key，同时也是 `/apps/:section` 的路由参数。 */
 export type MarketSectionKey = 'discover' | 'installed' | 'updates' | 'mine' | 'review'

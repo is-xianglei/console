@@ -2,7 +2,7 @@
 .conv-context { min-width: 0; flex: 1; }
 .conv-path { display: block; margin-bottom: 2px; color: var(--text-dim); font-size: var(--fs-xs); }
 .conv-title-line { display: flex; align-items: center; gap: 7px; }
-.conv-title { color: var(--text-primary); font-family: var(--font-ui); font-size: 13px; font-weight: 600; }
+.conv-title { min-width: 0; overflow-wrap: anywhere; color: var(--text-primary); font-family: var(--font-ui); font-size: 13px; font-weight: 600; }
 .session-context { display: block; margin-top: 1px; overflow: hidden; color: var(--text-dim); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
 .scope-badge,.status-badge { min-height: 20px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 3px; color: var(--text-muted); display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-sm); white-space: nowrap; }
 .scope-badge { border-color: color-mix(in srgb, var(--accent-agent) 25%, transparent); color: var(--accent-agent); }

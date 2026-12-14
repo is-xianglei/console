@@ -9,11 +9,19 @@
 }
 
 .trigger {
-  min-block-size: 30px;
+  flex: none;
+  min-block-size: var(--composer-control-size, 30px);
   gap: 5px;
   padding-inline: 8px;
   color: var(--text-secondary);
   font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+@container chat-composer (400px <= width < 450px) or (width < 320px) {
+  .trigger-label {
+    display: none;
+  }
 }
 
 .trigger-percent {

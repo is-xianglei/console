@@ -9,7 +9,7 @@
 .trigger {
   min-width: 0;
   max-width: 220px;
-  min-height: 30px;
+  min-block-size: var(--composer-control-size, 30px);
   gap: 6px;
   padding: 4px 8px;
   border-radius: var(--radius-pill);
@@ -31,7 +31,17 @@
 }
 
 .effortName {
-  flex: none;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container chat-composer (width < 450px) {
+  .trigger {
+    gap: 4px;
+    padding-inline: 6px;
+  }
 }
 
 .popover {
@@ -145,7 +155,6 @@
 
 @media (max-width: 720px) {
   .trigger {
-    min-height: 36px;
     max-width: 150px;
     padding-inline: 6px;
   }

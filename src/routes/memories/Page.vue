@@ -47,7 +47,7 @@ async function onExport() {
     anchor.download = `memory-export-${new Date().toISOString().slice(0, 10)}.json`
     anchor.click()
     URL.revokeObjectURL(url)
-    toast.add({ title: 'Memory 数据已导出', color: 'success', icon: 'i-lucide-download' })
+    toast.add({ title: '记忆数据已导出', color: 'success', icon: 'i-lucide-download' })
   } catch (error) {
     toast.add({
       title: '导出失败',
@@ -131,7 +131,7 @@ async function onRollback() {
       <div :class="$style.heading">
         <div :class="[$style.kicker, 'mono']">LONG-TERM CONTEXT</div>
         <div :class="$style.titleRow">
-          <h1>Memory 管理</h1>
+          <h1>记忆管理</h1>
           <span :class="[$style.recordCount, 'mono']">{{ memoriesStore.state.total }} 条</span>
         </div>
         <p>管理当前工作区中的长期记忆、修订历史与来源证据。</p>
@@ -139,9 +139,9 @@ async function onRollback() {
       <div :class="$style.actions">
         <UButton color="neutral" variant="outline" icon="i-lucide-download" label="导出" @click="onExport" />
         <UDropdownMenu :items="pageMenuItems">
-          <UButton color="neutral" variant="outline" square icon="i-lucide-ellipsis" aria-label="更多 Memory 操作" />
+          <UButton color="neutral" variant="outline" square icon="i-lucide-ellipsis" aria-label="更多 记忆 操作" />
         </UDropdownMenu>
-        <UButton icon="i-lucide-plus" label="新建 Memory" @click="onCreate" />
+        <UButton icon="i-lucide-plus" label="新建记忆" @click="onCreate" />
       </div>
     </header>
 

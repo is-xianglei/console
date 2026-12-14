@@ -188,7 +188,7 @@ onBeforeUnmount(stopHeadlineAnimation)
       icon="i-lucide-chart-no-axes-column-increasing"
       :aria-label="triggerLabel"
     >
-      <span>上下文</span>
+      <span :class="$style['trigger-label']">上下文</span>
       <span v-if="capacityUsage" :class="$style['trigger-percent']">{{ capacityUsage.percent }}%</span>
     </UButton>
 

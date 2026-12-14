@@ -173,11 +173,16 @@ onBeforeUnmount(() => {
       >
         <i class="icon icon-panel-left"></i>
       </UButton>
-      <UButton color="neutral" variant="ghost" :class="$style['command-search']" @click="paletteOpen = true">
-        <i class="icon icon-search"></i><span>搜索资源、应用和人员</span><span :class="$style.kbds"><UKbd value="meta" /><UKbd value="K" /></span>
+      <UButton color="neutral" variant="ghost" :class="$style['command-search']" aria-label="搜索资源、应用和人员" @click="paletteOpen = true">
+        <i class="icon icon-search" aria-hidden="true"></i>
+        <span :class="$style['command-search-label']">搜索资源、应用和人员</span>
+        <span :class="$style.kbds"><UKbd value="meta" /><UKbd value="K" /></span>
       </UButton>
       <div :class="$style['cmd-spacer']"></div>
-      <div :class="[$style['cmd-stat'], 'mono']"><UChip as="span" standalone size="xs" :ui="{ base: `dot ${healthDot}` }" />{{ healthText }}</div>
+      <div :class="[$style['cmd-stat'], 'mono']">
+        <span :class="['dot', healthDot]" aria-hidden="true"></span>
+        {{ healthText }}
+      </div>
       <div :class="[$style['cmd-stat'], 'mono']">◇ {{ agentCount }} RUNNING</div>
       <UDropdownMenu v-if="authStore.state.user" :items="userMenuItems" :content="{ align: 'end', sideOffset: 6 }">
         <UButton color="neutral" variant="ghost" :class="$style['cmd-user']" aria-label="用户菜单">

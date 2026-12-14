@@ -112,9 +112,12 @@ export const useMarketStore = defineStore('market', () => {
   })
 
   let browseRequest = 0
+  /** browseItems 当前对应的资源类型，切换 Agent / Skill 时先清空旧列表。 */
+  let browseKind: MarketListingKind | undefined
   let installedRequest = 0
-  /** installedItems 当前是不是「版本更新」的结果；换到另一个模块时据此先清空。 */
+  /** installedItems 当前是不是「版本更新」的结果，且对应哪个资源类型。 */
   let installedOnlyUpdates = false
+  let installedKind: MarketListingKind | undefined
   let detailRequest = 0
   let myListingsRequest = 0
   let listingBySourceRequest = 0
@@ -139,6 +142,11 @@ export const useMarketStore = defineStore('market', () => {
   /** 浏览页：按筛选条件拉取一页已上架条目。 */
   async function loadBrowsePage(params: GetMarketListingListParams): Promise<string | null> {
     const request = ++browseRequest
+    if (params.kind !== browseKind) {
+      state.browseItems = []
+      state.browseTotal = 0
+      browseKind = params.kind
+    }
     state.browseLoading = true
     try {
       const page = await getMarketListingList(params)
@@ -163,10 +171,11 @@ export const useMarketStore = defineStore('market', () => {
   async function loadInstalledPage(params: GetMarketListingListParams): Promise<string | null> {
     const request = ++installedRequest
     const onlyUpdates = params.has_update === true
-    if (onlyUpdates !== installedOnlyUpdates) {
+    if (onlyUpdates !== installedOnlyUpdates || params.kind !== installedKind) {
       state.installedItems = []
       state.installedTotal = 0
       installedOnlyUpdates = onlyUpdates
+      installedKind = params.kind
     }
     state.installedLoading = true
     try {

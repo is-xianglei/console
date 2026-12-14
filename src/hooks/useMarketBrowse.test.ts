@@ -31,9 +31,9 @@ type LoadBrowsePage = ReturnType<typeof useMarketStore>['loadBrowsePage']
 let loadBrowsePage: Mock<LoadBrowsePage>
 let scope: ReturnType<typeof effectScope> | null = null
 
-function createHook() {
+function createHook(defaultKind: 'agent' | 'skill' | 'all' = 'all') {
   scope = effectScope()
-  return scope.run(() => useMarketBrowse())!
+  return scope.run(() => useMarketBrowse(defaultKind))!
 }
 
 /** 等 watch 回调和 store 调用都执行完。 */
@@ -63,9 +63,9 @@ describe('useMarketBrowse', () => {
     expect(loadBrowsePage).toHaveBeenCalledWith({ limit: 12, offset: 0 })
   })
 
-  it('从 URL 还原类型和页码', async () => {
-    routeState.query = { kind: 'agent', page: '2' }
-    createHook()
+  it('资源类型由父页面固定，页码仍从 URL 还原', async () => {
+    routeState.query = { kind: 'skill', page: '2' }
+    createHook('agent')
     await flush()
 
     expect(loadBrowsePage).toHaveBeenCalledWith({ limit: 12, offset: 12, kind: 'agent' })
@@ -130,7 +130,7 @@ describe('useMarketBrowse', () => {
 
   it('重置清空关键词输入和全部筛选', async () => {
     routeState.query = { kind: 'skill', keyword: '爬虫' }
-    const hook = createHook()
+    const hook = createHook('skill')
     await flush()
     expect(hook.keywordInput.value).toBe('爬虫')
 
@@ -138,7 +138,8 @@ describe('useMarketBrowse', () => {
     await flush()
 
     expect(hook.keywordInput.value).toBe('')
-    expect(hook.state.kind).toBe('all')
+    expect(hook.state.category).toBe('all')
+    expect(routeState.query).toEqual({ kind: 'skill' })
     expect(hook.hasActiveFilter.value).toBe(false)
   })
 

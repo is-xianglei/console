@@ -1,0 +1,37 @@
+.form { display: grid; gap: 16px; }
+.ontology { display: grid; min-width: 0; gap: 8px; }
+.ontology legend { margin-bottom: 6px; font-size: var(--fs-sm); font-weight: 600; }
+.required, .error { color: var(--status-error); }
+.error { font-size: var(--fs-sm); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.search { flex: 1 1 150px; }
+.domain {
+  flex: 0 1 145px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding-inline: 8px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+}
+.domain:focus-visible { outline: 2px solid var(--accent-agent); outline-offset: -2px; }
+.results { min-height: 116px; max-height: min(256px, 35dvh); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.empty { padding: 14px; color: var(--text-muted); font-size: var(--fs-sm); }
+.list { margin: 0; padding: 4px; list-style: none; }
+.option, .selection { display: flex; align-items: center; gap: 8px; }
+.option { width: 100%; min-height: 45px; padding: 5px 8px; border-radius: var(--radius-control); text-align: start; cursor: pointer; }
+.option:hover:enabled, .option.selected { background: var(--bg-elevated); }
+.option:disabled { color: var(--text-dim); cursor: default; }
+.option:focus-visible { outline: 2px solid var(--accent-agent); outline-offset: -2px; }
+.optionIcon { flex: none; }
+.copy { flex: 1; min-width: 0; }
+.copy strong, .copy small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.copy strong { font-size: var(--fs-sm); font-weight: 600; }
+.copy small, .version, .pagination { color: var(--text-muted); font-size: var(--fs-xs); }
+.version { flex: none; white-space: nowrap; }
+.selection { padding: 2px 6px 2px 9px; background: var(--accent-agent-dim); border-radius: var(--radius-control); color: var(--text-primary); font-size: var(--fs-sm); }
+.selection span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pagination { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.pagination span:first-child { margin-right: auto; }

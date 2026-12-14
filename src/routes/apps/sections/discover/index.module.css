@@ -3,7 +3,7 @@
   min-height: 100%;
   min-width: 0;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   container: market-discover / inline-size;
 }
 
@@ -11,22 +11,72 @@
   margin-block-start: auto;
 }
 
+.scopeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+}
+
+.scope {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.scopeIcon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: var(--accent-agent-dim);
+  color: var(--accent-agent);
+  font-size: 15px;
+}
+
+.scope strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+
+.scope div > span {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.total {
+  flex: 0 0 auto;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 10px;
-}
-
-.kindTabs {
-  flex: 0 0 auto;
 }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -35,28 +85,35 @@
 }
 
 .search {
-  width: 240px;
+  width: min(320px, 32vw);
 }
 
-/* 卡片网格：宽 3 列、中 2 列、窄 1 列，按内容区宽度（容器查询）切换。 */
 .grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
-@container market-discover (width < 900px) {
+@container market-discover (width < 960px) {
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@container market-discover (width < 560px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
+@container market-discover (width < 600px) {
+  .scopeRow {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
   }
 
-  .filters,
+  .toolbar,
+  .filters {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .category,
   .search {
     width: 100%;
   }
@@ -64,9 +121,13 @@
   .search {
     flex: 1 1 100%;
   }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .skeleton {
-  height: 168px;
+  height: 182px;
   border-radius: var(--radius-md);
 }

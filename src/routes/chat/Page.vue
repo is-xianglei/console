@@ -6,6 +6,7 @@ import type { WorkbenchMode } from '@/interfaces'
 import { useAgentsStore } from '@/stores/agents'
 import { useConsoleStore } from '@/stores/console'
 import { useTeamsStore } from '@/stores/teams'
+import { useWorkbenchAppsStore } from '@/stores/workbench-apps'
 import AppRuntimePanel from './components/app-runtime-panel/index.vue'
 import ConversationPane from './components/conversation-pane/index.vue'
 import WorkbenchHeader from './components/workbench-header/index.vue'
@@ -16,6 +17,7 @@ defineOptions({ name: 'ChatPage' })
 const { state, setWorkbenchMode, sessionTeamId } = useConsoleStore()
 const agentsStore = useAgentsStore()
 const teamsStore = useTeamsStore()
+const workbenchApps = useWorkbenchAppsStore()
 const {
   workArea,
   resizing,
@@ -48,6 +50,7 @@ const activeTeamLabel = computed(() => {
   return name === null ? 'Team 已删除' : name ?? 'Team'
 })
 const activeApp = computed(() => getWorkbenchApp(state.activeAppId))
+const customApp = computed(() => workbenchApps.apps.find((app) => app.id === state.activeAppId))
 /** 当前会话绑定的 Workflow ID;本地草稿会话回退到 newSessionWorkflowId。 */
 const activeWorkflowId = computed(() =>
   activeSession.value?.workflowId ?? state.newSessionWorkflowId,
@@ -79,6 +82,7 @@ watch(sideBySide, (enabled) => {
   <main :class="[$style.center, $style[`mode-${effectiveMode}`]]">
     <WorkbenchHeader
       :active-app="activeApp"
+      :custom-app="customApp"
       :active-session="activeSession"
       :agent-label="activeAgentLabel"
       :team-label="activeTeamLabel"

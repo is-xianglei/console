@@ -15,9 +15,17 @@
   gap: 7px;
   cursor: pointer;
 }
-.command-search > i { font-size: 12px; }
-.command-search > span { flex: 1; text-align: left; font-size: var(--fs-xs); }
-.command-search > .kbds { flex: none; display: inline-flex; gap: 2px; }
+.command-search > i { flex: none; font-size: 12px; }
+.command-search-label {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: var(--fs-xs);
+}
+.command-search > .kbds { flex: none; display: inline-flex; gap: 2px; font-size: var(--fs-xs); }
 .command-search:hover { background: var(--bg-hover); color: var(--text-secondary); }
 .cmd-spacer { flex: 1; }
 .cmd-stat { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--fs-xs); letter-spacing: 0; white-space: nowrap; }

@@ -6,7 +6,9 @@ import { MARKET_PAGE_SIZES } from '@/constants/market'
 import { useListUrlState } from '@/hooks/useListUrlState'
 import { useAuthStore } from '@/stores/auth'
 import { useMarketStore } from '@/stores/market'
+import type { MarketListingKind } from '@/interfaces/market/model'
 import { buildInstalledQuery, getCategoryLabel } from '@/utils/market'
+import { resolveMarketResource } from '../../sections'
 import ListingCard from '../../components/listing-card/index.vue'
 
 /**
@@ -18,6 +20,8 @@ defineOptions({ name: 'MarketInstalledSection' })
 const route = useRoute()
 const authStore = useAuthStore()
 const marketStore = useMarketStore()
+const activeResource = computed(() => resolveMarketResource(route.query.kind))
+const activeKind = computed<MarketListingKind>(() => activeResource.value.key === 'skill' ? 'skill' : 'agent')
 
 // 模块切换时组件会按 key 重建，进入时读一次即可；不跟随路由变化，离开时淡出不闪内容。
 const onlyUpdates = route.params.section === 'updates'
@@ -37,13 +41,20 @@ const items = computed(() => marketStore.state.installedItems)
 const total = computed(() => marketStore.state.installedTotal)
 const loading = computed(() => marketStore.state.installedLoading)
 
-let emptyTitle = '当前工作区还没有从市场安装的条目'
-if (onlyUpdates) emptyTitle = '已安装的条目都是最新版本'
+const emptyTitle = computed(() => {
+  if (onlyUpdates) return `${activeResource.value.label}条目都是最新版本`
+  return `当前工作区还没有从市场安装的${activeResource.value.label}条目`
+})
 
 async function load() {
   const request = ++loadRequest
   loadError.value = ''
-  const params = buildInstalledQuery({ onlyUpdates, page: state.page, pageSize: state.pageSize })
+  const params = buildInstalledQuery({
+    onlyUpdates,
+    kind: activeKind.value,
+    page: state.page,
+    pageSize: state.pageSize,
+  })
   const error = await marketStore.loadInstalledPage(params)
   // 只认最后一次请求的结果，先发后到的旧请求不覆盖错误提示。
   if (request === loadRequest) loadError.value = error ?? ''

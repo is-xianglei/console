@@ -5,6 +5,8 @@ import type { SseHandlers } from '../interfaces/console/api'
 import type { SseEvent } from '../interfaces/console/model'
 import type { TeamMemberResponse, TeamNotification } from '../interfaces/console/runtime'
 import {
+  deleteSession,
+  deleteSessionList,
   getActiveTurn,
   getPendingInteraction,
   getSessionList,
@@ -17,7 +19,9 @@ import {
   updateSessionChatSelection,
   SseOpenError,
 } from '../http/console'
+import { useAuthStore } from './auth'
 import { useConsoleStore } from './console'
+import { useWorkbenchAppsStore } from './workbench-apps'
 import { useTeamRuntimeStore } from './team-runtime'
 import { getSessionSubAgentRuns, getSessionTeamMemberList, subscribeTeamStream } from '../http/session-runtime'
 
@@ -91,6 +95,57 @@ describe('console store 会话恢复', () => {
     vi.mocked(getSessionSubAgentRuns).mockResolvedValue([])
     vi.mocked(sendMessage).mockReturnValue(() => {})
     vi.mocked(subscribeTurn).mockReturnValue(() => {})
+  })
+
+  it('应用会话发送首条消息后，重新加载列表时仍属于原应用', async () => {
+    const auth = useAuthStore()
+    auth.state.user = { id: 1, username: 'test', email: 'test@example.com', created_at: '' }
+    auth.state.accessToken = `token.${btoa(JSON.stringify({ workspace_id: 1 }))}.signature`
+    const app = useWorkbenchAppsStore().createApp({
+      name: '测试应用', ontologyId: 9, ontologyName: '测试本体', releaseId: 20, releaseVersion: 'v3',
+    })
+    const store = useConsoleStore()
+    store.newSession(app.id)
+    expect(store.dispatch('打开应用会话')).toBe(true)
+    vi.mocked(sendMessage).mock.calls[0]![1].onEvent({ type: 'session_ready', session_id: 42, data: { session_id: 42 } })
+    vi.mocked(getSessionMessageList).mockResolvedValue([])
+
+    expect(await store.reloadConsole('42')).toBe(true)
+    expect(store.state.activeAppId).toBe(app.id)
+    expect(store.state.sessions[0]?.appId).toBe(app.id)
+  })
+
+  it('应用级联删除时发现未确认的会话则中止', async () => {
+    const known = { ...session, metadata: { app_id: 'health' } }
+    vi.mocked(getSessionList).mockResolvedValueOnce([known]).mockResolvedValueOnce([
+      known, { ...known, id: 43 },
+    ])
+    vi.mocked(getSessionMessageList).mockResolvedValue([])
+    const store = useConsoleStore()
+    await store.loadSessions()
+
+    expect(await store.deleteSessions(['42'], ['health'])).toBe(false)
+    expect(store.state.sessions.map((item) => item.id)).toEqual(['42'])
+    expect(deleteSession).not.toHaveBeenCalled()
+    expect(deleteSessionList).not.toHaveBeenCalled()
+  })
+
+  it('后端拒绝应用会话删除时保留界面，重试成功后清理应用上下文', async () => {
+    const known = { ...session, metadata: { app_id: 'health' } }
+    vi.mocked(getSessionList).mockResolvedValue([known, { ...known, id: 43 }])
+    vi.mocked(getSessionMessageList).mockResolvedValue([])
+    vi.mocked(deleteSessionList).mockRejectedValueOnce(new Error('暂时不可用')).mockResolvedValueOnce({ deleted: 2 })
+    const store = useConsoleStore()
+    await store.loadSessions()
+
+    expect(await store.deleteSessions(['42', '43'], ['health'])).toBe(false)
+    expect(store.state.activeAppId).toBe('health')
+    expect(store.state.sessions).toHaveLength(2)
+    expect(await store.deleteSessions(['42', '43'], ['health'])).toBe(true)
+    expect(deleteSessionList).toHaveBeenLastCalledWith([42, 43])
+    expect(store.state.sessions).toEqual([])
+    expect(store.state.activeAppId).toBeNull()
+    expect(store.state.workbenchMode).toBe('chat')
   })
 
   it('历史消息里的 MCP 工具按命名规则标注来源', async () => {

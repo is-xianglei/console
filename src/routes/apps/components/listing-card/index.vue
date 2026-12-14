@@ -1,10 +1,21 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
+import { computed } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import { MARKET_KIND_LABELS, MARKET_LISTING_STATUS_META } from '@/constants/market'
 import type { MarketBrowseItem } from '@/interfaces/market/model'
+import { resolveMarketResource } from '../../sections'
 
 /** 市场条目卡片：「发现」「已安装」「版本更新」共用，点击进入详情。 */
 defineOptions({ name: 'MarketListingCard' })
+
+const route = useRoute()
+const returnSection = computed(() => {
+  const section = route.params.section
+  return section === 'discover' || section === 'installed' || section === 'updates' || section === 'mine' || section === 'review'
+    ? section
+    : 'discover'
+})
+const returnKind = computed(() => resolveMarketResource(route.query.kind).key)
 
 const props = defineProps<{
   item: MarketBrowseItem
@@ -16,7 +27,7 @@ const props = defineProps<{
 <template>
   <UCard
     :as="RouterLink"
-    :to="{ name: 'market-detail', params: { id: String(props.item.id) } }"
+    :to="{ name: 'market-detail', params: { id: String(props.item.id) }, query: { returnSection, returnKind } }"
     :class="$style.card"
     :ui="{ body: $style.body }"
     :aria-label="`查看 ${props.item.name ?? '条目'} 详情`"

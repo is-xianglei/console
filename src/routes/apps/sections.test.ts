@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_MARKET_SECTION, getVisibleMarketSections, resolveMarketSection } from './sections'
+import {
+  DEFAULT_MARKET_RESOURCE,
+  DEFAULT_MARKET_SECTION,
+  getVisibleMarketSections,
+  resolveMarketResource,
+  resolveMarketSection,
+} from './sections'
 
 const MEMBER = { role: 'member', isPlatformAdmin: false }
 const WORKSPACE_ADMIN = { role: 'admin', isPlatformAdmin: false }
@@ -45,5 +51,19 @@ describe('resolveMarketSection', () => {
     const installed = resolveMarketSection('installed', MEMBER)
     const updates = resolveMarketSection('updates', MEMBER)
     expect(installed.component).toBe(updates.component)
+  })
+})
+
+describe('resolveMarketResource', () => {
+  it('默认进入 Agent，已开放资源独立导航', () => {
+    expect(resolveMarketResource(undefined).key).toBe(DEFAULT_MARKET_RESOURCE)
+    expect(resolveMarketResource('agent').label).toBe('Agent')
+    expect(resolveMarketResource('skill').label).toBe('Skill')
+  })
+
+  it('未来资源暂未开放时回落到 Agent', () => {
+    expect(resolveMarketResource('custom-app').key).toBe(DEFAULT_MARKET_RESOURCE)
+    expect(resolveMarketResource('mcp').key).toBe(DEFAULT_MARKET_RESOURCE)
+    expect(resolveMarketResource('unknown').key).toBe(DEFAULT_MARKET_RESOURCE)
   })
 })

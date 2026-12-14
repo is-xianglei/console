@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive } from 'vue'
 import { getWorkbenchApp } from '../constants/app-registry'
 import { SESSIONS } from '../constants/seed'
+import { useWorkbenchAppsStore } from './workbench-apps'
 import {
   archiveSession,
   cancelTurn,
@@ -517,6 +518,7 @@ export interface ConsoleActionResult {
  */
 export const useConsoleStore = defineStore('console', () => {
   const authStore = useAuthStore()
+  const workbenchApps = useWorkbenchAppsStore()
   const permissionsStore = usePermissionsStore()
   const skillsStore = useSkillsStore()
   const memoriesStore = useMemoriesStore()
@@ -1125,12 +1127,17 @@ export const useConsoleStore = defineStore('console', () => {
   /** 拉取真实会话列表;可优先恢复 URL 指定会话,成功返回 true。 */
   async function loadSessions(preferredSessionId?: string): Promise<boolean> {
     const generation = dataGeneration
+    const scope = workbenchApps.scope
     state.sessionsLoading = true
     try {
       const list = await getSessionList()
-      if (generation !== dataGeneration) return false
+      if (generation !== dataGeneration || scope !== workbenchApps.scope) return false
 
-      const sessions = list.map((item) => mapSession(item, authStore.state.user?.id ?? null))
+      const sessions = list.map((item) => {
+        const session = mapSession(item, authStore.state.user?.id ?? null)
+        session.appId ??= workbenchApps.sessionAppId(session.id)
+        return session
+      })
       const preferred = preferredSessionId
         ? sessions.find((session) => session.id === preferredSessionId)?.id
         : undefined
@@ -1601,24 +1608,37 @@ export const useConsoleStore = defineStore('console', () => {
     }
   }
 
-  /** 批量删除会话:后端会话批量物理删除,本地会话仅从内存移除。
-   *  删除后若命中当前会话,回退到剩余第一条或清空对话。 */
-  async function deleteSessionsAction(ids: string[]) {
-    if (!ids.length || ids.some((id) => !canWriteSession(id))) return
-    const generation = dataGeneration
-    const backendIds = ids.filter((id) => isBackendSession(id)).map(Number)
-    if (backendIds.length) {
-      try {
-        if (backendIds.length === 1) await deleteSession(backendIds[0])
-        else await deleteSessionList(backendIds)
-      } catch {
-        // 后端删除失败则中止,不动前端列表,避免前后端不一致
-        return
-      }
-    }
-    if (generation !== dataGeneration) return
+  /** 后端会话删除成功后再移除列表项，本地草稿仅从内存移除。 */
+  async function deleteSessionsAction(ids: string[], appIds: string[] = []): Promise<boolean> {
     const removing = new Set(ids)
-    const hitActive = removing.has(state.activeSessionId)
+    if (!removing.size && !appIds.length) return false
+    if (ids.some((id) => !canWriteSession(id))) return false
+    const generation = dataGeneration
+    const scope = workbenchApps.scope
+    const stillCurrent = () => generation === dataGeneration && scope === workbenchApps.scope
+    const promotesWhileDeleting = () => state.busy && removing.has(state.activeSessionId) && !isBackendSession(state.activeSessionId)
+    if (promotesWhileDeleting()) return false
+    try {
+      if (appIds.length) {
+        // 检查确认框打开前未同步的关联会话，避免超出确认范围删除。
+        const latest = await getSessionList()
+        if (!stillCurrent() || promotesWhileDeleting()) return false
+        if (state.sessions.some((session) => session.appId && appIds.includes(session.appId) && !removing.has(session.id))) return false
+        for (const response of latest) {
+          const session = mapSession(response, authStore.state.user?.id ?? null)
+          const appId = session.appId ?? workbenchApps.sessionAppId(session.id)
+          if (appId && appIds.includes(appId) && (!removing.has(session.id) || session.readOnly)) return false
+        }
+      }
+      const backendIds = [...removing].filter(isBackendSession).map(Number)
+      if (backendIds.length === 1) await deleteSession(backendIds[0])
+      else if (backendIds.length > 1) await deleteSessionList(backendIds)
+    } catch {
+      return false
+    }
+    if (!stillCurrent()) return false
+    workbenchApps.forgetSessionApps(ids)
+    const hitActive = removing.has(state.activeSessionId) || appIds.includes(state.activeAppId ?? '')
     state.sessions = state.sessions.filter((s) => !removing.has(s.id))
     if (hitActive) {
       const nextId = state.sessions[0]?.id
@@ -1626,7 +1646,10 @@ export const useConsoleStore = defineStore('console', () => {
         selectSession(nextId)
       } else {
         invalidateStream()
+        teamRuntime.close()
         state.activeSessionId = ''
+        state.activeAppId = null
+        state.workbenchMode = 'chat'
         state.messages = []
         state.agents = []
         state.tasks = []
@@ -1637,6 +1660,7 @@ export const useConsoleStore = defineStore('console', () => {
         state.workflowProgress = emptyWorkflowProgress()
       }
     }
+    return true
   }
 
   /** 归档后端会话并从当前列表移除。 */
@@ -1763,6 +1787,10 @@ export const useConsoleStore = defineStore('console', () => {
           const draft = state.sessions.find(
             (s) => s.id === state.activeSessionId && !isBackendSession(s.id),
           )
+          const appId = draft?.appId ?? state.activeAppId
+          if (follow.kind === 'send' && appId && !state.sessions.some((session) => session.id === idStr)) {
+            workbenchApps.rememberSessionApp(idStr, appId)
+          }
           if (draft) {
             draft.id = idStr
           } else if (!state.sessions.some((s) => s.id === idStr)) {

@@ -34,6 +34,8 @@ export interface MarketBrowseFilters {
 export interface MarketInstalledFilters {
   /** true 为「版本更新」，只看有新版本的条目；false 为「已安装」。 */
   onlyUpdates: boolean
+  /** 当前资源类型；未传时兼容旧的全量列表行为。 */
+  kind?: MarketListingKind
   page: number
   pageSize: number
 }
@@ -84,6 +86,7 @@ export function buildInstalledQuery(filters: MarketInstalledFilters): GetMarketL
     limit: filters.pageSize,
     offset: (Math.max(1, filters.page) - 1) * filters.pageSize,
   }
+  if (filters.kind) params.kind = filters.kind
   if (filters.onlyUpdates) params.has_update = true
   else params.installed = true
   return params

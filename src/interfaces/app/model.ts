@@ -34,3 +34,13 @@ export interface WorkbenchApp {
   measures: RuntimeMeasure[]
   events: string[]
 }
+
+/** 当前浏览器中的应用配置，绑定创建时选定的发布版本。 */
+export interface CustomWorkbenchApp {
+  id: string
+  name: string
+  ontologyId: number
+  ontologyName: string
+  releaseId: number
+  releaseVersion: string
+}

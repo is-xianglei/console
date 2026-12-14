@@ -4,6 +4,7 @@ import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useToast } from '@nuxt/ui/composables'
 import { RelativeTime } from '@/components'
 import { MARKET_KIND_LABELS, MARKET_LISTING_STATUS_META } from '@/constants/market'
+import { resolveMarketResource, type MarketSectionKey } from '../sections'
 import type { MarketInstallOutcome } from '@/stores/market'
 import type { MarketInstallResult } from '@/interfaces/market/model'
 import { useAuthStore } from '@/stores/auth'
@@ -165,13 +166,31 @@ async function onRemoveSubmit(reason: string) {
   void load()
 }
 
-/** 从市场内跳转过来时返回上一页（保留筛选和分页）；直接打开链接时回到「发现」。 */
+function queryString(value: unknown): string | undefined {
+  if (Array.isArray(value)) return value[0]
+  return typeof value === 'string' ? value : undefined
+}
+
+const fallbackSection = computed<MarketSectionKey>(() => {
+  const section = queryString(route.query.returnSection)
+  if (section === 'discover' || section === 'installed' || section === 'updates' || section === 'mine' || section === 'review') return section
+  return 'discover'
+})
+
+const fallbackKind = computed(() => {
+  const queryKind = queryString(route.query.returnKind)
+  if (queryKind === 'agent' || queryKind === 'skill') return queryKind
+  return detail.value?.listing.kind ?? resolveMarketResource(undefined).key
+})
+
+/** 从市场内跳转过来时返回上一页（保留筛选和分页）；直接打开链接时回到对应资源模块。 */
 function goBack() {
-  if (window.history.state?.back) {
+  const previous = window.history.state?.back
+  if (typeof previous === 'string' && previous.startsWith('/apps')) {
     router.back()
     return
   }
-  void router.push({ name: 'apps', params: { section: 'discover' } })
+  void router.push({ name: 'apps', params: { section: fallbackSection.value }, query: { kind: fallbackKind.value } })
 }
 </script>
 

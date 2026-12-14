@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { AiOrb } from '@/components'
-import type { Session, WorkbenchApp, WorkbenchMode } from '@/interfaces'
+import type { CustomWorkbenchApp, Session, WorkbenchApp, WorkbenchMode } from '@/interfaces'
 
 defineOptions({ name: 'WorkbenchHeader' })
 
 const props = defineProps<{
   activeApp?: WorkbenchApp
+  customApp?: CustomWorkbenchApp
   activeSession?: Session
   agentLabel: string
   /** Team 会话的 Team 名；不是 Team 会话时为 null。 */
@@ -49,12 +50,18 @@ function selectMode(value: string | number) {
     <div :class="$style['conv-context']">
       <span v-if="activeApp" :class="[$style['conv-path'], 'mono']">默认工作区 / {{ activeApp.name }}</span>
       <div :class="$style['conv-title-line']">
-        <h1 :class="$style['conv-title']">{{ activeApp?.name ?? activeSession?.title ?? '新会话' }}</h1>
+        <h1 :class="$style['conv-title']">{{ activeApp?.name ?? customApp?.name ?? activeSession?.title ?? '新会话' }}</h1>
         <span v-if="activeApp" :class="[$style['scope-badge'], 'mono']">APP RUNTIME</span>
-        <span v-if="activeApp" :class="[$style['status-badge'], 'mono']"><UChip as="span" standalone size="xs" :ui="{ base: 'dot nominal' }" />AGENT 在线</span>
-        <span v-else :class="[$style['conv-id'], 'mono']">#{{ activeSession?.id ?? '—' }}</span>
+        <span v-if="activeApp" :class="[$style['status-badge'], 'mono']">
+          <span class="dot nominal" aria-hidden="true"></span>
+          AGENT 在线
+        </span>
+        <span v-else-if="!customApp" :class="[$style['conv-id'], 'mono']">#{{ activeSession?.id ?? '—' }}</span>
       </div>
       <span v-if="activeApp && activeSession" :class="$style['session-context']">{{ activeSession.title }} · #{{ activeSession.id }}</span>
+      <span v-if="customApp" :class="$style['session-context']">
+        {{ customApp.ontologyName }} · {{ customApp.releaseVersion }}<template v-if="activeSession"> · {{ activeSession.title }}</template>
+      </span>
     </div>
 
     <UTabs
