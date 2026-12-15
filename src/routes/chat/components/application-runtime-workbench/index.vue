@@ -17,6 +17,8 @@ const runtime = ref<ApplicationRuntimeResponse | null>(null)
 const loading = ref(true)
 const error = ref('')
 const previewUrl = ref<string | null>(null)
+const previewBuildId = ref<string | null>(null)
+const previewExpiresAt = ref<number | null>(null)
 const consoleOpen = ref(true)
 const followLogs = ref(true)
 const logView = useTemplateRef<HTMLElement>('log-view')
@@ -53,8 +55,6 @@ const phaseLabel = computed(() => {
   return phase ? phaseLabels[phase] : '准备构建'
 })
 const isBuilding = computed(() => runtime.value?.status === 'queued' || runtime.value?.status === 'building')
-const candidateBuildId = computed(() => runtime.value?.candidate_build_id ?? runtime.value?.active_build_id ?? runtime.value?.latest_build_id)
-
 function appendLog(event: ApplicationBuildLogEvent, eventId: string | null) {
   if (eventId) lastEventId.value = eventId
   if (event.type === 'command_output' && event.text) {
@@ -87,11 +87,11 @@ function stopLogStream() {
   subscribedBuildId.value = null
 }
 
-function schedulePoll(generation: number) {
+function schedulePoll(generation: number, delay = 1500) {
   stopPolling()
   pollTimer = setTimeout(() => {
     if (generation === loadGeneration) void loadRuntime(generation)
-  }, 1500)
+  }, delay)
 }
 
 async function loadRuntime(generation = loadGeneration) {
@@ -102,8 +102,10 @@ async function loadRuntime(generation = loadGeneration) {
     runtime.value = next
     error.value = next.error_message ?? ''
     const buildId = next.latest_build_id
-    if (buildId != null && subscribedBuildId.value !== buildId && next.status !== 'candidate_ready' && next.status !== 'ready' && next.status !== 'failed') {
+    if (buildId != null && subscribedBuildId.value !== buildId) {
+      if (subscribedBuildId.value != null) logs.value = []
       stopLogStream()
+      lastEventId.value = null
       subscribedBuildId.value = buildId
       stopLogs = streamApplicationBuildLogs(props.app.applicationId, buildId, {
         onEvent: appendLog,
@@ -112,16 +114,25 @@ async function loadRuntime(generation = loadGeneration) {
         },
       }, lastEventId.value)
     }
-    if ((next.status === 'candidate_ready' || next.status === 'ready') && candidateBuildId.value != null && previewUrl.value == null) {
+    const availablePreviewBuildId = next.status === 'candidate_ready' || next.status === 'ready'
+      ? next.candidate_build_id ?? next.active_build_id
+      : null
+    const previewNeedsRefresh = previewExpiresAt.value == null
+      || previewExpiresAt.value <= Date.now() + 30_000
+    if (availablePreviewBuildId != null && (previewBuildId.value !== availablePreviewBuildId || previewNeedsRefresh)) {
       try {
-        const preview = await createApplicationPreviewUrl(props.app.applicationId, candidateBuildId.value)
-        if (generation === loadGeneration) previewUrl.value = preview.preview_url
+        const preview = await createApplicationPreviewUrl(props.app.applicationId, availablePreviewBuildId)
+        if (generation === loadGeneration) {
+          previewUrl.value = preview.preview_url
+          previewBuildId.value = availablePreviewBuildId
+          previewExpiresAt.value = Date.parse(preview.expires_at)
+        }
       } catch (previewError) {
         if (generation === loadGeneration) error.value = previewError instanceof Error ? previewError.message : '预览地址获取失败'
       }
     }
-    if (next.status === 'queued' || next.status === 'building') schedulePoll(generation)
-    else stopLogStream()
+    // 终态仍保留低频轮询，主 Agent 后续保存修订后才能发现新构建。
+    schedulePoll(generation, isBuilding.value ? 1500 : 5000)
   } catch (loadError) {
     if (generation !== loadGeneration) return
     error.value = loadError instanceof Error ? loadError.message : '应用运行状态获取失败'
@@ -152,7 +163,6 @@ async function retryBuild() {
     }
     logs.value = []
     lastEventId.value = null
-    previewUrl.value = null
     stopLogStream()
     await loadRuntime()
   } catch (retryErrorValue) {
@@ -172,6 +182,8 @@ function resetForApplication() {
   stopLogStream()
   runtime.value = null
   previewUrl.value = null
+  previewBuildId.value = null
+  previewExpiresAt.value = null
   logs.value = []
   lastEventId.value = null
   error.value = ''
@@ -208,6 +220,19 @@ onBeforeUnmount(() => {
       <strong>正在读取应用运行状态</strong>
       <p>应用创建后会先生成工程、安装依赖并启动预览。</p>
     </div>
+    <div v-else-if="previewUrl" :class="$style.viewport">
+      <div v-if="isBuilding" :class="$style.previewNotice" role="status" aria-live="polite">
+        <UIcon name="i-lucide-refresh-cw" class="size-3.5 animate-spin" aria-hidden="true" />正在准备新的预览
+      </div>
+      <iframe
+        :src="previewUrl"
+        :class="$style.frame"
+        :title="`${app.name}的应用预览`"
+        sandbox="allow-scripts"
+        referrerpolicy="no-referrer"
+        loading="eager"
+      />
+    </div>
     <div v-else-if="isBuilding" :class="$style.building" role="status" aria-live="polite">
       <div :class="$style.buildIcon"><UIcon name="i-lucide-package-check" class="size-6" aria-hidden="true" /></div>
       <h2>正在准备应用预览</h2>
@@ -219,16 +244,6 @@ onBeforeUnmount(() => {
         <span :data-active="runtime?.phase === 'starting_dev_server' || runtime?.phase === 'checking'">启动服务</span>
         <span :data-active="runtime?.phase === 'building_frontend' || runtime?.phase === 'packaging' || runtime?.phase === 'uploading_preview'">生成预览</span>
       </div>
-    </div>
-    <div v-else-if="previewUrl" :class="$style.viewport">
-      <iframe
-        :src="previewUrl"
-        :class="$style.frame"
-        :title="`${app.name}的应用预览`"
-        sandbox="allow-scripts"
-        referrerpolicy="no-referrer"
-        loading="eager"
-      />
     </div>
     <div v-else :class="$style.empty" role="alert">
       <UIcon name="i-lucide-triangle-alert" class="size-5 text-warning" aria-hidden="true" />
@@ -271,6 +286,7 @@ onBeforeUnmount(() => {
 .steps span { color: var(--text-dim); }
 .steps span[data-active="true"] { color: var(--accent-agent); }
 .viewport { position: relative; flex: 1 1 auto; min-height: 0; padding: 10px; background: var(--bg-deep); }
+.previewNotice { position: absolute; top: 18px; right: 18px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); background: color-mix(in srgb, var(--bg-panel) 92%, transparent); font-size: var(--fs-xs); }
 .frame { display: block; width: 100%; height: 100%; min-height: 300px; border: 1px solid var(--border); border-radius: var(--radius-md); background: white; }
 .console { flex: none; border-top: 1px solid var(--border); background: var(--bg-panel); }
 .console summary { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; cursor: pointer; list-style: none; }

@@ -7,6 +7,8 @@ export interface ApplicationResponse {
   description: string
   visibility: 'private' | 'workspace'
   ontology_id: number
+  ontology_release_id: string
+  ontology_release_version: string
   draft_revision_id: string | null
   current_version_id: string | null
   updated_at: string

@@ -61,8 +61,8 @@ export const useWorkbenchAppsStore = defineStore('workbench-apps', () => {
       description: item.description,
       ontologyId: item.ontology_id,
       ontologyName: `本体 #${item.ontology_id}`,
-      releaseId: 0,
-      releaseVersion: '已绑定发布版',
+      releaseId: Number(item.ontology_release_id),
+      releaseVersion: item.ontology_release_version,
     }
   }
 
