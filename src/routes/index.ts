@@ -1,3 +1,4 @@
+import { DEFAULT_GOVERNANCE_RESOURCE, isGovernanceResource } from '@/constants/governance'
 import { createRouter, createWebHistory } from 'vue-router'
 import { AppShell } from '@/components'
 import { useAuthStore } from '@/stores/auth'
@@ -26,6 +27,7 @@ import OntologyListLoader from './ontology/list/Loader.vue'
 import OntologyMappingLoader from './ontology/mapping/Loader.vue'
 import OntologyNetworkLoader from './ontology/network/Loader.vue'
 import PlatformResourceLoader from './platform-resource/Loader.vue'
+import GovernanceLoader from './platform-resource/governance/Loader.vue'
 import AgentCreateLoader from './platform-resource/agents/create/Loader.vue'
 import AgentDetailLoader from './platform-resource/agents/detail/Loader.vue'
 import AgentEditLoader from './platform-resource/agents/edit/Loader.vue'
@@ -173,7 +175,13 @@ const router = createRouter({
           meta: { requiresAuth: true },
         },
         {
-          path: 'platform/:module(build|governance|organization)/:resource?',
+          path: 'platform/governance/:resource?',
+          name: 'governance',
+          component: GovernanceLoader,
+          meta: { requiresAuth: true, platform: true, module: 'governance' },
+        },
+        {
+          path: 'platform/:module(build|organization)/:resource?',
           name: 'platform-resource',
           component: PlatformResourceLoader,
           meta: { requiresAuth: true },
@@ -389,6 +397,10 @@ router.beforeEach(async (to) => {
 
   if ((to.name === 'login' || to.name === 'register') && authStore.isAuthenticated) {
     return safeRedirect(to.query.redirect) ?? { name: 'chat' }
+  }
+
+  if (to.name === 'governance' && !isGovernanceResource(to.params.resource)) {
+    return { name: 'governance', params: { resource: DEFAULT_GOVERNANCE_RESOURCE }, query: to.query, hash: to.hash }
   }
 
   // 设置模块可见性依赖当前工作区角色，模块间切换不会重新进入路由，放在全局守卫里校验

@@ -1,0 +1,118 @@
+.tableRegion {
+  container-type: inline-size;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.table th,
+.table td {
+  padding: 11px 12px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table th {
+  padding-block: 10px;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--bg-surface) 62%, var(--bg-panel));
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.table td {
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.table tbody tr {
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.table tbody tr:hover,
+.table tbody tr:focus-within {
+  background: var(--bg-surface);
+}
+
+.table tbody tr.selected {
+  background: var(--accent-agent-dim);
+}
+
+.table .checkCell {
+  width: 46px;
+  padding-left: 17px;
+  padding-right: 4px;
+}
+
+.titleCell {
+  min-width: 144px;
+}
+
+.dataCell {
+  font-variant-numeric: tabular-nums;
+}
+
+.statusCell {
+  width: 114px;
+  white-space: nowrap;
+}
+
+.table .actionCell {
+  width: 46px;
+  padding-inline: 0 13px;
+  text-align: right;
+}
+
+.recordName {
+  max-width: 100%;
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  border-radius: var(--radius-control);
+  text-align: left;
+  cursor: pointer;
+}
+
+.recordName strong {
+  color: var(--text-primary);
+  font-size: var(--fs-base);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.recordName:hover strong {
+  color: var(--accent-agent);
+}
+
+.recordName small {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  min-height: 236px;
+  margin-inline: auto;
+}
+
+@container (width < 790px) {
+  .table .column2 { display: none; }
+}
+
+@container (width < 570px) {
+  .table .column1 { display: none; }
+  .table .statusCell { width: auto; }
+}
+
+@container (width < 440px) {
+  .table .column0 { display: none; }
+  .table th, .table td { padding-inline: 7px; }
+  .table .checkCell { width: 36px; padding-left: 12px; }
+  .table .actionCell { width: 38px; padding-right: 6px; }
+  .titleCell { min-width: 0; }
+}

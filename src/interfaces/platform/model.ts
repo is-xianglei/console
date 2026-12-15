@@ -46,5 +46,5 @@ export interface ResourcePage {
   rows: ResourceRow[]
   featureTitle: string
   featureHint: string
-  mode: 'orchestration' | 'connection' | 'policy' | 'observe' | 'directory' | 'access'
+  mode: 'orchestration' | 'connection' | 'directory' | 'access'
 }

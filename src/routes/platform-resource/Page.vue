@@ -63,7 +63,7 @@ const governanceScopeOptions = ['当前工作区', '组织全局', '指定部门
 
 const moduleKey = computed<PlatformModuleKey>(() => {
   const value = String(route.params.module ?? '')
-  return value === 'governance' || value === 'organization' ? value : 'build'
+  return value === 'organization' ? 'organization' : 'build'
 })
 const page = computed(() => {
   const resource = String(route.params.resource ?? '')
@@ -132,8 +132,6 @@ const tableMeta = computed(() => ({
 const featureSteps = computed(() => {
   if (page.value.mode === 'orchestration') return ['接收制造任务', '分配上下文', '并行调用能力', '人工审批', '汇总结果']
   if (page.value.mode === 'connection') return ['解析请求', '选择路由', '验证凭证', '调用资源', '健康回报']
-  if (page.value.mode === 'policy') return ['读取主体', '匹配作用域', '计算优先级', '执行处置', '写入审计']
-  if (page.value.mode === 'observe') return ['入口 Agent', '模型推理', 'Skill 调用', 'MCP 访问', '结果返回']
   if (page.value.mode === 'directory') return ['集团', '制造中心', '业务部门', '责任群组', '人员']
   return ['主体身份', '角色继承', '属性规则', '职责分离', '最终决策']
 })
@@ -197,11 +195,7 @@ function onRunFeature() {
     featureRunning.value = false
     featureResult.value = page.value.mode === 'access'
       ? 'ALLOW WITH CONDITIONS · 需要 MFA，授权将在 30 天后自动回收'
-      : page.value.mode === 'policy'
-        ? 'MATCHED · Priority 10 · BLOCK + APPROVE · 已写入模拟审计'
-        : page.value.mode === 'observe'
-          ? 'TRACE COMPLETE · 5 SPANS · P95 2.38 s · 0 ERROR'
-          : 'CHECK PASSED · 配置拓扑完整 · 未发现高风险依赖'
+      : 'CHECK PASSED · 配置拓扑完整 · 未发现高风险依赖'
   }, 900)
 }
 
