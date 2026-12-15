@@ -54,6 +54,7 @@ export const useWorkbenchAppsStore = defineStore('workbench-apps', () => {
   }, { immediate: true, flush: 'sync' })
 
   function mapRemoteApp(item: ApplicationResponse): CustomWorkbenchApp {
+    const releaseId = Number(item.ontology_release_id)
     return {
       id: String(item.id),
       applicationId: item.id,
@@ -61,8 +62,8 @@ export const useWorkbenchAppsStore = defineStore('workbench-apps', () => {
       description: item.description,
       ontologyId: item.ontology_id,
       ontologyName: `本体 #${item.ontology_id}`,
-      releaseId: Number(item.ontology_release_id),
-      releaseVersion: item.ontology_release_version,
+      releaseId: Number.isFinite(releaseId) ? releaseId : 0,
+      releaseVersion: item.ontology_release_version || '已绑定发布版',
     }
   }
 
