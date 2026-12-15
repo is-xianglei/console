@@ -1,0 +1,9 @@
+.wrap { overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.matrix { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.matrix th, .matrix td { padding: 9px 6px; text-align: center; white-space: nowrap; }
+.matrix tr:not(:last-child), .matrix thead { border-bottom: 1px solid var(--border); }
+.matrix thead { background: var(--bg-surface); color: var(--text-muted); }
+.matrix th:first-child { padding-inline-start: 12px; text-align: start; }
+.matrix tbody th { font-weight: 500; }
+.granted { display: inline-block; vertical-align: middle; color: var(--accent-agent); font-size: 16px; }
+.empty { color: var(--text-dim); }

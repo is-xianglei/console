@@ -1,0 +1,54 @@
+.drawer {
+  width: min(100%, 620px);
+  max-width: none;
+  border-inline-start: 1px solid var(--border-visible);
+  background: var(--bg-panel);
+}
+
+.header { padding: 16px 20px; }
+.body { display: flex; flex-direction: column; gap: 16px; padding: 16px 20px 24px; }
+.footer { flex-wrap: wrap; justify-content: flex-end; padding: 12px 20px; }
+.footer > * { min-width: 0; }
+.form { display: grid; gap: 18px; }
+.formGrid, .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.wide { grid-column: 1 / -1; }
+.section { display: grid; gap: 10px; min-width: 0; }
+.sectionTitle { color: var(--text-primary); font-size: var(--fs-sm); font-weight: 650; }
+.help { color: var(--text-muted); font-size: var(--fs-sm); }
+.description { color: var(--text-secondary); font-size: var(--fs-base); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.facts {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.facts > div { min-width: 0; }
+.facts dt { margin-bottom: 3px; color: var(--text-muted); font-size: var(--fs-xs); }
+.facts dd { color: var(--text-primary); font-size: var(--fs-base); overflow-wrap: anywhere; }
+.badges, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.subjectList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.subject {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.subject > span:first-child { flex: none; color: var(--accent-agent); font-size: 15px; }
+.subject strong { display: block; font-size: var(--fs-sm); font-weight: 600; }
+.subject small { color: var(--text-muted); font-size: var(--fs-xs); }
+.timeline { display: grid; gap: 0; }
+.timeline li { display: grid; gap: 3px; padding: 10px 0; border-top: 1px solid var(--border); }
+.eventTitle { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.eventTitle strong { color: var(--text-primary); font-size: var(--fs-sm); }
+.eventTitle time { color: var(--text-dim); font-family: var(--font-data); font-size: var(--fs-xs); }
+.dialog { width: calc(100% - 24px); max-width: 460px; background: var(--bg-panel); }
+.reviewBody { display: grid; gap: 12px; }
+
+@media (max-width: 450px) {
+  .header, .body, .footer { padding-inline: 14px; }
+  .formGrid, .subjectList { grid-template-columns: minmax(0, 1fr); }
+}

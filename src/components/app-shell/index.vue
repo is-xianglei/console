@@ -45,6 +45,7 @@ const commandItems = [
   }))),
   { label: '部门', meta: 'ORGANIZATION', icon: 'building-2', to: '/platform/organization/departments' },
   { label: '角色', meta: 'ACCESS CONTROL', icon: 'badge-check', to: '/platform/organization/roles' },
+  { label: '权限策略', meta: 'ACCESS CONTROL', icon: 'key-round', to: '/platform/organization/permissions' },
   { label: '访问申请', meta: 'ACCESS CONTROL', icon: 'inbox', to: '/platform/organization/requests' },
   { label: '应用市场', meta: 'MARKET', icon: 'store', to: '/apps' },
   { label: '设置', meta: 'SETTINGS', icon: 'settings', to: '/settings' },
