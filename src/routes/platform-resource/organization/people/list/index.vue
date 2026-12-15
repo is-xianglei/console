@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { FilterPanel, ListCard, ResourcePagination, ResourceTable } from '@/components'
 import PeopleDirectory from '../components/people-directory/index.vue'
 import PersonFormModal from '../components/person-form-modal/index.vue'
-import { usePeopleManager, USER_LIST_LIMIT, type PeopleScope, type PersonRow } from '@/hooks/usePeopleManager'
+import { usePeopleManager, type PeopleScope, type PersonRow } from '@/hooks/usePeopleManager'
 import { useHighlightFromQuery } from '@/hooks/useSaveFeedback'
 import { useAuthStore } from '@/stores/auth'
 import { SELECT_NONE_VALUE } from '@/hooks/useOrganizationSupport'
@@ -126,7 +126,8 @@ async function onRefresh() {
 }
 
 function onApplyFilters() {
-  void manager.loadAll(workspaceId.value)
+  manager.page.value = 1
+  void manager.loadPage()
 }
 
 function onResetFilters() {
@@ -135,7 +136,13 @@ function onResetFilters() {
 
 function onScopeSelect(scope: PeopleScope | null) {
   manager.selectScope(scope)
+  void manager.loadPage()
   directoryOpen.value = false
+}
+
+function onDepartmentFilter(value: unknown) {
+  manager.selectDepartment(value === SELECT_NONE_VALUE ? '' : String(value ?? ''))
+  void manager.loadPage()
 }
 
 function toggleDirectory() {
@@ -159,10 +166,13 @@ function onBatchDeleteConfirm() {
 
 function onPage(page: number) {
   manager.page.value = page
+  void manager.loadPage()
 }
 
 function onPageSize(size: number) {
   manager.pageSize.value = size
+  manager.page.value = 1
+  void manager.loadPage()
 }
 
 watch(
@@ -207,16 +217,16 @@ watch(
           @search="onApplyFilters"
           @reset="onResetFilters"
         >
-          <UFormField label="用户名称"><UInput v-model="manager.state.keyword" icon="i-lucide-search" placeholder="搜索用户名 / 邮箱 / 姓名 / 手机号" aria-label="搜索人员" /></UFormField>
+          <UFormField label="用户名称"><UInput v-model="manager.state.keyword" icon="i-lucide-search" placeholder="搜索用户名 / 手机号" aria-label="搜索人员" /></UFormField>
           <UFormField label="部门">
             <USelect
               :model-value="manager.departmentId.value || SELECT_NONE_VALUE"
               :items="departmentFilterOptions"
               aria-label="部门"
-              @update:model-value="(value: unknown) => manager.selectDepartment(value === SELECT_NONE_VALUE ? '' : String(value ?? ''))"
+              @update:model-value="onDepartmentFilter"
             />
           </UFormField>
-          <!-- 原为状态 Tabs：v-model 与选项值不变。与同页「部门」下拉一致，改动即写 state（前端过滤即时生效）。 -->
+          <!-- 状态筛选后端暂无对应参数，当前仅对服务端返回的当前页做本地筛选。 -->
           <UFormField label="状态">
             <USelect v-model="manager.state.membership" :items="membershipOptions" aria-label="工作区归属筛选" />
           </UFormField>
@@ -250,8 +260,6 @@ watch(
           </template>
 
           <UAlert v-if="manager.loadingError.value" :class="styles.alert" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="manager.loadingError.value" :actions="[{ label: '重试', color: 'neutral', variant: 'outline', onClick: onRefresh }]" />
-          <UAlert v-if="!manager.scope.value && manager.userLimitReached.value" :class="styles.limitAlert" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :title="`全部人员当前最多显示 ${USER_LIST_LIMIT} 位用户`" />
-
           <ResourceTable
             v-if="manager.pagedItems.value.length"
             :columns="columns"

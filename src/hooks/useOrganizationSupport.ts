@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { ApiError } from '@/http'
 import { getUserList } from '@/http/user'
 import { getWorkspaceMemberList } from '@/http/workspace'
+import type { GetUserListParams } from '@/interfaces/user/api'
 import type { UserResponse } from '@/interfaces/user/model'
 import type { WorkspaceMemberDetailResponse } from '@/interfaces/workspace/model'
 import { useDepartmentsStore } from '@/stores/departments'
@@ -27,6 +28,7 @@ export function useOrganizationSupport() {
   const workspaceMembers = ref<WorkspaceMemberDetailResponse[]>([])
   const loading = ref(false)
   let loadRequest = 0
+  let userRequest = 0
 
   /** 负责人下拉：全部用户。 */
   const userOptions = computed<SelectOption[]>(() => users.value.map((user) => ({
@@ -103,9 +105,13 @@ export function useOrganizationSupport() {
     return workspaceMembers.value.find((member) => member.user_id === userId) ?? null
   }
 
-  /** 拉取用户目录 + 工作区成员。返回错误文案或 null(失败时数据被清空)。 */
-  async function loadSupportData(workspaceId: number | null): Promise<string | null> {
+  /** 拉取用户目录当前页 + 工作区成员。返回错误文案或 null(失败时数据被清空)。 */
+  async function loadSupportData(
+    workspaceId: number | null,
+    userParams: GetUserListParams = { limit: 200, offset: 0 },
+  ): Promise<string | null> {
     const request = ++loadRequest
+    const usersRequest = ++userRequest
     if (!workspaceId) {
       users.value = []
       workspaceMembers.value = []
@@ -114,25 +120,44 @@ export function useOrganizationSupport() {
     loading.value = true
     try {
       const [nextUsers, nextMembers] = await Promise.all([
-        getUserList({ limit: 200, offset: 0 }),
+        getUserList(userParams),
         getWorkspaceMemberList(workspaceId),
       ])
-      if (request !== loadRequest) return null
+      if (request !== loadRequest || usersRequest !== userRequest) return null
       users.value = nextUsers
       workspaceMembers.value = nextMembers
       return null
     } catch (error) {
-      if (request !== loadRequest) return null
+      if (request !== loadRequest || usersRequest !== userRequest) return null
       users.value = []
       workspaceMembers.value = []
       return error instanceof ApiError ? error.message : '人员目录加载失败'
     } finally {
-      if (request === loadRequest) loading.value = false
+      if (request === loadRequest && usersRequest === userRequest) loading.value = false
+    }
+  }
+
+  /** 只刷新用户列表当前页，保留已加载的工作区成员关系。 */
+  async function loadUsers(userParams: GetUserListParams): Promise<string | null> {
+    const request = ++userRequest
+    loading.value = true
+    try {
+      const nextUsers = await getUserList(userParams)
+      if (request !== userRequest) return null
+      users.value = nextUsers
+      return null
+    } catch (error) {
+      if (request !== userRequest) return null
+      users.value = []
+      return error instanceof ApiError ? error.message : '人员目录加载失败'
+    } finally {
+      if (request === userRequest) loading.value = false
     }
   }
 
   function reset() {
     loadRequest += 1
+    userRequest += 1
     users.value = []
     workspaceMembers.value = []
     loading.value = false
@@ -151,6 +176,7 @@ export function useOrganizationSupport() {
     departmentName,
     membershipOf,
     loadSupportData,
+    loadUsers,
     reset,
   }
 }

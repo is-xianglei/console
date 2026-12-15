@@ -13,6 +13,10 @@ function createListQuery(params?: GetUserListParams): string {
   const query = new URLSearchParams()
   if (params?.limit != null) query.set('limit', String(params.limit))
   if (params?.offset != null) query.set('offset', String(params.offset))
+  if (params?.department_id != null) query.set('department_id', String(params.department_id))
+  if (params?.group_id != null) query.set('group_id', String(params.group_id))
+  if (params?.username) query.set('username', params.username)
+  if (params?.phone) query.set('phone', params.phone)
   const queryString = query.toString()
   return queryString ? `?${queryString}` : ''
 }

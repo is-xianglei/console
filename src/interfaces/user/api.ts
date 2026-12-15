@@ -2,6 +2,10 @@
 export interface GetUserListParams {
   limit?: number
   offset?: number
+  department_id?: number
+  group_id?: number
+  username?: string
+  phone?: string
 }
 
 /** 创建用户请求。 */

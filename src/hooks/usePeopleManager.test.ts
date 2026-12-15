@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { effectScope, nextTick, reactive, type EffectScope } from 'vue'
+import { effectScope, reactive, type EffectScope } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { getGroupList, getGroupMemberList } from '@/http/group'
 import { deleteUser, getUserList } from '@/http/user'
 import { getWorkspaceMemberList } from '@/http/workspace'
-import type { DepartmentTreeResponse } from '@/interfaces/department/model'
-import type { GroupMemberResponse, GroupResponse } from '@/interfaces/group/model'
+import type { GroupResponse } from '@/interfaces/group/model'
 import type { UserResponse } from '@/interfaces/user/model'
 import type { WorkspaceMemberDetailResponse } from '@/interfaces/workspace/model'
 import { useAuthStore } from '@/stores/auth'
@@ -55,21 +54,10 @@ function member(userId: number, role = 'member'): WorkspaceMemberDetailResponse 
   return { id: userId, workspace_id: 3, user_id: userId, username: `u${userId}`, email: `u${userId}@example.com`, role, created_at: '2026-08-01T00:00:00Z' }
 }
 
-function department(id: number, children: DepartmentTreeResponse[] = []): DepartmentTreeResponse {
-  return { id, workspace_id: 3, name: `部门 ${id}`, children, sort_order: 0, is_active: true, created_at: '', updated_at: '' }
-}
-
 function group(id: number): GroupResponse {
   return {
     id, workspace_id: 3, name: `群组 ${id}`, slug: `group-${id}`, group_type: 'team', created_by: 1,
     owner_id: 1, visibility: 'workspace', join_mode: 'invite', is_active: true, created_at: '', updated_at: '',
-  }
-}
-
-function groupMember(groupId: number, userId: number): GroupMemberResponse {
-  return {
-    id: userId, group_id: groupId, user_id: userId, username: `u${userId}`, email: `u${userId}@example.com`,
-    role: 'member', status: 'active', joined_at: '2026-08-01T00:00:00Z', created_at: '2026-08-01T00:00:00Z',
   }
 }
 
@@ -110,79 +98,89 @@ describe('usePeopleManager', () => {
     expect(manager.state.page).toBe(1)
   })
 
-  it('部门范围包含下属部门及未出现在首批用户目录中的人员', async () => {
-    useDepartmentsStore().state.tree = [department(5, [department(6, [department(7)])]), department(8)]
-    vi.mocked(getWorkspaceMemberList).mockResolvedValue([
-      { ...member(2), department_id: 5 },
-      { ...member(3), department_id: 8 },
-      { ...member(40), department_id: 7 },
-    ])
+  it('部门切换后由服务端按 department_id 查询，页码归 1', async () => {
     const manager = createManager()
     await manager.loadAll(3)
+    vi.mocked(getUserList).mockClear()
+    vi.mocked(getUserList).mockResolvedValue([user(2, 'alice')])
+
+    manager.state.page = 4
     manager.selectDepartment('5')
-    expect(manager.filteredPeople.value.map((person) => person.id)).toEqual([2, 40])
-    expect(manager.filteredPeople.value[1]).toMatchObject({ username: 'u40' })
-    manager.selectDepartment('7')
-    expect(manager.filteredPeople.value.map((person) => person.id)).toEqual([40])
+    await manager.loadPage()
+
+    expect(manager.page.value).toBe(1)
+    expect(getUserList).toHaveBeenLastCalledWith({ department_id: 5, limit: 21, offset: 0 })
+    expect(manager.pagedItems.value.map((person) => person.id)).toEqual([2])
   })
 
-  it('群组与同 id 的部门可互相切换，群组使用成员名单并保留关键词筛选', async () => {
-    useDepartmentsStore().state.tree = [department(5)]
-    vi.mocked(getWorkspaceMemberList).mockResolvedValue([{ ...member(2), department_id: 5 }, member(3)])
+  it('群组切换后由服务端按 group_id 查询，不再依赖前端群组成员名单做列表数据源', async () => {
     vi.mocked(getGroupList).mockResolvedValue([group(5)])
-    vi.mocked(getGroupMemberList).mockResolvedValue([groupMember(5, 3), groupMember(5, 40)])
     const manager = createManager({ includeGroups: true })
     await manager.loadAll(3)
-    expect(manager.groups.value.map((item) => item.id)).toEqual([5])
-    expect(getGroupMemberList).not.toHaveBeenCalled()
-    manager.selectDepartment('5')
-    await nextTick()
-    manager.selectedIds.value = ['2']
-    manager.page.value = 2
+    vi.mocked(getUserList).mockClear()
+    vi.mocked(getUserList).mockResolvedValue([user(3, 'bob')])
+
     manager.selectScope({ kind: 'group', id: '5' })
+    await manager.loadPage()
+
     expect(manager.departmentId.value).toBe('')
     expect(manager.page.value).toBe(1)
-    expect(manager.pagedItems.value).toEqual([])
-    await nextTick()
-    expect(getGroupMemberList).toHaveBeenCalledWith(3, 5)
-    expect(manager.selectedIds.value).toEqual([])
-    expect(manager.filteredPeople.value.map((person) => person.id)).toEqual([3, 40])
-    manager.state.keyword = 'u40'
-    expect(manager.filteredPeople.value.map((person) => person.id)).toEqual([40])
-    manager.clearFilters()
-    expect(manager.scope.value).toBeNull()
-    expect(manager.filteredPeople.value.map((person) => person.id)).toEqual([1, 2, 3])
+    expect(getUserList).toHaveBeenLastCalledWith({ group_id: 5, limit: 21, offset: 0 })
+    expect(manager.pagedItems.value.map((person) => person.id)).toEqual([3])
   })
 
-  it('恢复 URL 中的群组，快速切换时丢弃迟到的旧成员响应', async () => {
-    routeState.query = { groupId: '5', page: '2' }
-    let resolveFirst!: (rows: GroupMemberResponse[]) => void
-    vi.mocked(getGroupMemberList)
-      .mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve }))
-      .mockResolvedValueOnce([groupMember(6, 3)])
-    const manager = createManager({ includeGroups: true })
-    const initialLoad = manager.loadAll(3)
-    expect(manager.scope.value).toEqual({ kind: 'group', id: '5' })
-    expect(manager.page.value).toBe(2)
-    expect(manager.loading.value).toBe(true)
-    manager.selectScope({ kind: 'group', id: '6' })
-    await nextTick()
-    expect(manager.filteredPeople.value.map((person) => person.id)).toEqual([3])
-    resolveFirst([groupMember(5, 2)])
-    await initialLoad
-    expect(manager.filteredPeople.value.map((person) => person.id)).toEqual([3])
+  it('分页使用 limit + offset 请求服务端，并多取一条判断是否有下一页', async () => {
+    const manager = createManager()
+    await manager.loadAll(3)
+    vi.mocked(getUserList).mockClear()
+    manager.pageSize.value = 20
+    manager.page.value = 2
+    vi.mocked(getUserList).mockResolvedValue(Array.from({ length: 21 }, (_, index) => user(100 - index, `u${100 - index}`)))
+
+    await manager.loadPage()
+
+    expect(getUserList).toHaveBeenLastCalledWith({ limit: 21, offset: 20 })
+    expect(manager.pagedItems.value).toHaveLength(20)
+    expect(manager.total.value).toBe(41)
   })
 
-  it('群组成员加载失败后可重试，空群组不回退到全部人员', async () => {
-    routeState.query = { groupId: '5' }
-    vi.mocked(getGroupMemberList).mockRejectedValueOnce(new Error('offline'))
+  it('关键词按后端能力映射到 username 或 phone', async () => {
+    const manager = createManager()
+    await manager.loadAll(3)
+    vi.mocked(getUserList).mockClear()
+
+    manager.state.keyword = 'alice'
+    await manager.loadPage()
+    expect(getUserList).toHaveBeenLastCalledWith({ username: 'alice', limit: 21, offset: 0 })
+
+    manager.state.keyword = '+86 138-0013-8000'
+    await manager.loadPage()
+    expect(getUserList).toHaveBeenLastCalledWith({ phone: '+86 138-0013-8000', limit: 21, offset: 0 })
+  })
+
+  it('组织范围与关键词条件一起传给后端；部门和群组在 UI 中互斥', async () => {
     const manager = createManager({ includeGroups: true })
     await manager.loadAll(3)
-    expect(manager.groupMembersError.value).toBe('群组成员加载失败')
-    expect(manager.filteredPeople.value).toEqual([])
-    await manager.loadGroupRoster()
-    expect(manager.groupMembersError.value).toBe('')
-    expect(manager.filteredPeople.value).toEqual([])
+    vi.mocked(getUserList).mockClear()
+
+    manager.state.keyword = 'alice'
+    manager.selectDepartment('12')
+    await manager.loadPage()
+    expect(getUserList).toHaveBeenLastCalledWith({
+      department_id: 12,
+      username: 'alice',
+      limit: 21,
+      offset: 0,
+    })
+
+    manager.selectScope({ kind: 'group', id: '8' })
+    await manager.loadPage()
+    expect(getUserList).toHaveBeenLastCalledWith({
+      group_id: 8,
+      username: 'alice',
+      limit: 21,
+      offset: 0,
+    })
   })
 
   it('canDeletePerson 规则集中走 can()：不能删自己、非管理员不能删管理员（A6）', async () => {
@@ -238,12 +236,17 @@ describe('usePeopleManager', () => {
     expect(manager.selectedTotal.value).toBe(1)
   })
 
-  it('已知词过滤后分页切片（A5）', async () => {
+  it('服务端返回不足一页时 total 使用当前 offset + 实际条数', async () => {
     const manager = createManager()
     await manager.loadAll(3)
-    manager.state.keyword = 'al'
-    manager.state.pageSize = 10
-    expect(manager.total.value).toBe(1)
+    vi.mocked(getUserList).mockResolvedValue([user(2, 'alice')])
+    manager.pageSize.value = 10
+    manager.page.value = 3
+
+    await manager.loadPage()
+
+    expect(getUserList).toHaveBeenLastCalledWith({ limit: 11, offset: 20 })
+    expect(manager.total.value).toBe(21)
     expect(manager.pagedItems.value.map((row) => row.id)).toEqual([2])
   })
 })

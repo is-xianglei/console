@@ -2,6 +2,7 @@ import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { ApiError } from '@/http'
 import { getGroupList, getGroupMemberList } from '@/http/group'
 import { deleteUser } from '@/http/user'
+import type { GetUserListParams } from '@/interfaces/user/api'
 import { updateWorkspaceMemberRole } from '@/http/workspace'
 import type { GroupMemberResponse, GroupResponse } from '@/interfaces/group/model'
 import type { UserResponse } from '@/interfaces/user/model'
@@ -19,9 +20,10 @@ export type PersonRow = Omit<UserResponse, 'created_at' | 'updated_at'> & {
   membership: WorkspaceMemberDetailResponse | null
 }
 
-type PersonMember = Pick<WorkspaceMemberDetailResponse, 'user_id' | 'username' | 'email' | 'full_name' | 'avatar_url'>
-
 export type PeopleScope = { kind: 'department' | 'group'; id: string }
+
+/** 用户目录接口的单页上限，用于保留人员页的兼容提示。 */
+export const USER_LIST_LIMIT = 200
 
 interface GroupRoster {
   workspaceId: number
@@ -31,10 +33,6 @@ interface GroupRoster {
 }
 
 export type PeopleMembershipFilter = 'all' | 'member' | 'admin' | 'non-member'
-
-/** 用户目录单次拉取上限(getUserList limit)。后端仅支持 limit/offset，无 total、无 keyword，
- * 故 people 真分页不可行：仍一次拉全量 + 前端过滤分页（A5，待后端补齐）。 */
-export const USER_LIST_LIMIT = 200
 
 export const WORKSPACE_ROLE_OPTIONS = [
   { value: 'member', label: '成员' },
@@ -62,8 +60,8 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 /**
- * 人员列表页：用户与工作区成员合成行、部门和群组范围导航、前端搜索与归属过滤、
- * 前端分页(后端无 total)、行级权限(can 删除自己不可)、批量删除(剔除自己)；
+ * 人员列表页：用户与工作区成员合成行、部门和群组范围导航、服务端范围筛选与分页、
+ * 前端归属过滤、行级权限(can 删除自己不可)、批量删除(剔除自己)；
  * 以及详情页共用的跨源归属变更(部门走 departmentsStore，角色走 workspace http)。
  * 不含新建/编辑表单(见 usePeopleEditor)。
  */
@@ -99,6 +97,7 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
   const groupRoster = shallowRef<GroupRoster>()
   let toastTimer: ReturnType<typeof setTimeout> | undefined
   let loadRequest = 0
+  let peopleRequest = 0
   let groupMembersRequest = 0
   const boundWorkspaceId = ref<number | null>(null)
 
@@ -136,8 +135,6 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
   const users = computed(() => support.users.value)
   const workspaceMembers = computed(() => support.workspaceMembers.value)
   const loading = computed(() => support.loading.value || groupMembersLoading.value)
-  /** 用户目录达到单次拉取上限时弱化提示（A5，后端无 total 时不阻塞）。 */
-  const userLimitReached = computed(() => users.value.length >= USER_LIST_LIMIT)
 
   /** 操作发起者（当前登录用户）在当前工作区的角色：非管理员不能操作管理员（A6）。 */
   const operatorRole = computed<string | undefined>(() => {
@@ -147,60 +144,37 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
   })
 
   const memberships = computed(() => new Map(workspaceMembers.value.map((item) => [item.user_id, item])))
-  const usersById = computed(() => new Map(users.value.map((user) => [user.id, user])))
-  const people = computed<PersonRow[]>(() => users.value.map((user) => ({
+  /** 请求多取一条用于判断是否存在下一页，表格只展示当前页大小。 */
+  const people = computed<PersonRow[]>(() => users.value.slice(0, state.pageSize).map((user) => ({
     ...user,
     membership: memberships.value.get(user.id) ?? null,
   })))
 
-  function memberToPerson(member: PersonMember): PersonRow {
-    const user = usersById.value.get(member.user_id)
-    return {
-      id: member.user_id,
-      username: member.username,
-      email: member.email,
-      full_name: member.full_name,
-      avatar_url: member.avatar_url,
-      ...user,
-      membership: memberships.value.get(member.user_id) ?? null,
-    }
-  }
-
-  // 使用实际成员名单作为范围数据源，避免漏掉未出现在用户目录首批结果中的成员。
-  const scopedPeople = computed(() => {
-    if (groupId.value != null) return (activeGroupRoster.value?.members ?? []).map(memberToPerson)
-    const id = departmentId.value
-    if (!id) return people.value
-    const departmentIds = new Set([id])
-    collectDescendantIds(departmentsStore.state.tree, id, departmentIds)
-    return workspaceMembers.value
-      .filter((member) => member.department_id != null && departmentIds.has(String(member.department_id)))
-      .map(memberToPerson)
-  })
+  // 部门和群组范围已经作为查询条件交给 /users，当前数组只包含当前服务端页。
+  const scopedPeople = computed(() => people.value)
 
   /** 右侧的关键字与归属筛选应用在当前范围内。 */
   const filteredPeople = computed(() => {
-    const query = state.keyword.trim().toLowerCase()
-    return scopedPeople.value.filter((item) => {
-      const filter = state.membership
-      const membershipMatches = filter === 'all'
-        || (filter === 'member' && item.membership != null)
-        || (filter === 'admin' && item.membership?.role === 'admin')
-        || (filter === 'non-member' && item.membership == null)
-      const searchMatches = !query
-        || [item.username, item.email, item.full_name, item.phone].some((value) => value?.toLowerCase().includes(query))
-      return membershipMatches && searchMatches
-    })
+    const filter = state.membership
+    return scopedPeople.value.filter((item) => filter === 'all'
+      || (filter === 'member' && item.membership != null)
+      || (filter === 'admin' && item.membership?.role === 'admin')
+      || (filter === 'non-member' && item.membership == null))
   })
 
-  const total = computed(() => filteredPeople.value.length)
+  /**
+   * /users 当前只返回数组，没有 total 字段。请求 pageSize + 1 条即可判断下一页，
+   * total 在有下一页时使用一个哨兵值，让分页控件可以继续向后翻页。
+   */
+  const total = computed(() => {
+    const offset = (Math.max(1, state.page) - 1) * Math.max(1, state.pageSize)
+    const currentPageSize = Math.min(users.value.length, Math.max(1, state.pageSize))
+    const hasNextPage = users.value.length > state.pageSize && filteredPeople.value.length > 0
+    return offset + currentPageSize + (hasNextPage ? 1 : 0)
+  })
   const pageCount = computed(() => Math.max(1, Math.ceil(total.value / Math.max(1, state.pageSize))))
   const clampedPage = computed(() => Math.min(Math.max(1, state.page), pageCount.value))
-  /** 当前页切片（后端无 total，前端分页；A5 待后端补齐）。 */
-  const pagedItems = computed(() => {
-    const start = (clampedPage.value - 1) * state.pageSize
-    return filteredPeople.value.slice(start, start + state.pageSize)
-  })
+  const pagedItems = computed(() => filteredPeople.value)
 
   /** 勾选集合剔除当前登录用户与不满足行级规则的记录（A6：批量集合自动剔除）。 */
   const scopedPeopleById = computed(() => new Map(scopedPeople.value.map((person) => [String(person.id), person])))
@@ -216,6 +190,7 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
   const departmentsLoading = computed(() => boundWorkspaceId.value != null && departmentsStore.state.loading)
 
   watch(scope, () => { selectedIds.value = [] })
+  watch(page, () => { selectedIds.value = [] })
   if (includeGroups) watch(groupId, () => { void loadGroupRoster() })
 
   function isSelf(userId: number) {
@@ -264,9 +239,45 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
     if (request === groupMembersRequest) groupRoster.value = { workspaceId, groupId: id, members, error }
   }
 
+  function looksLikePhone(value: string) {
+    return /^[+\d][\d\s().-]*$/.test(value) && /\d/.test(value)
+  }
+
+  function userListParams(): GetUserListParams {
+    const pageSize = Math.max(1, state.pageSize)
+    const keyword = state.keyword.trim()
+    const params: GetUserListParams = {
+      limit: pageSize + 1,
+      offset: (Math.max(1, state.page) - 1) * pageSize,
+    }
+    if (departmentId.value) params.department_id = Number(departmentId.value)
+    if (groupId.value != null) params.group_id = groupId.value
+    if (keyword) {
+      if (looksLikePhone(keyword)) params.phone = keyword
+      else params.username = keyword
+    }
+    return params
+  }
+
+  async function loadPeoplePage(loadMembers: boolean): Promise<string | null> {
+    const request = ++peopleRequest
+    const workspaceId = boundWorkspaceId.value
+    if (!workspaceId) {
+      support.reset()
+      return '当前账号没有可用工作区'
+    }
+
+    const error = loadMembers
+      ? await support.loadSupportData(workspaceId, userListParams())
+      : await support.loadUsers(userListParams())
+    if (request !== peopleRequest) return null
+    loadingError.value = error ?? ''
+    return error
+  }
+
   /**
-   * 拉取用户目录 + 工作区成员(复用 useOrganizationSupport.loadSupportData，一次请求)与部门目录。
-   * loadSupportData 内部吞掉异常并清空数据，这里据此给出加载失败提示。
+   * 拉取用户当前页、工作区成员与部门目录。
+   * /users 用 limit + offset 做服务端分页，响应多取一条判断下一页。
    */
   async function loadAll(workspaceId: number | null) {
     const request = ++loadRequest
@@ -283,7 +294,7 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
       return
     }
     const [supportError, departmentError] = await Promise.all([
-      support.loadSupportData(workspaceId),
+      loadPeoplePage(true),
       ensureDepartments(workspaceId),
       includeGroups ? loadGroups(workspaceId, request) : undefined,
       includeGroups ? loadGroupRoster() : undefined,
@@ -292,17 +303,23 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
     loadingError.value = supportError ?? departmentError ?? ''
   }
 
+  /** 仅按当前筛选条件刷新用户当前页，不重复加载部门树、群组目录等辅助数据。 */
+  async function loadPage(): Promise<string | null> {
+    return await loadPeoplePage(false)
+  }
+
   /** 归属变更或删除后更新用户目录、工作区成员和当前群组成员。 */
   async function refresh() {
     if (!boundWorkspaceId.value) return
     await Promise.all([
-      support.loadSupportData(boundWorkspaceId.value),
+      loadPeoplePage(true),
       includeGroups && groupId.value != null ? loadGroupRoster() : undefined,
     ])
   }
 
   function resetView() {
     loadRequest += 1
+    peopleRequest += 1
     groupMembersRequest += 1
     reset()
     pendingDelete.value = null
@@ -328,6 +345,7 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
   function clearFilters() {
     reset()
     selectedIds.value = []
+    void loadPeoplePage(false)
   }
 
   /** 行级操作规则集中走 usePermissions().can（A6）：不能删自己、非管理员不能操作管理员。 */
@@ -470,6 +488,7 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
 
   onScopeDispose(() => {
     loadRequest += 1
+    peopleRequest += 1
     groupMembersRequest += 1
     if (toastTimer) clearTimeout(toastTimer)
   })
@@ -494,7 +513,6 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
     loadingError,
     toast,
     currentUserId,
-    userLimitReached,
     people,
     filteredPeople,
     total,
@@ -520,6 +538,7 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
     canTogglePerson,
     showToast,
     loadAll,
+    loadPage,
     refresh,
     resetView,
     selectScope,
@@ -531,21 +550,5 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
     deleteSelected,
     updateDepartment,
     updateRole,
-  }
-}
-
-/** 深度优先把选中部门的全部子孙 id 收集进 set，供人员范围过滤。 */
-function collectDescendantIds(tree: DepartmentTreeResponse[], targetId: string, out: Set<string>) {
-  for (const node of tree) {
-    if (String(node.id) !== targetId) {
-      if (node.children?.length) collectDescendantIds(node.children, targetId, out)
-      continue
-    }
-    const stack = [...(node.children ?? [])]
-    while (stack.length) {
-      const current = stack.pop()!
-      if (current.id != null) out.add(String(current.id))
-      if (current.children?.length) stack.push(...current.children)
-    }
   }
 }
