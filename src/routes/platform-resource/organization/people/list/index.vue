@@ -3,10 +3,10 @@ import type { TableColumn } from '@nuxt/ui'
 import { computed, onMounted, ref, useCssModule, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FilterPanel, ListCard, ResourcePagination, ResourceTable } from '@/components'
+import PeopleDirectory from '../components/people-directory/index.vue'
 import PersonFormModal from '../components/person-form-modal/index.vue'
-import { usePeopleManager, USER_LIST_LIMIT, type PersonRow } from '@/hooks/usePeopleManager'
+import { usePeopleManager, USER_LIST_LIMIT, type PeopleScope, type PersonRow } from '@/hooks/usePeopleManager'
 import { useHighlightFromQuery } from '@/hooks/useSaveFeedback'
-import type { DepartmentTreeResponse } from '@/interfaces/department/model'
 import { useAuthStore } from '@/stores/auth'
 import { SELECT_NONE_VALUE } from '@/hooks/useOrganizationSupport'
 
@@ -14,20 +14,21 @@ defineOptions({ name: 'PeopleResourceList' })
 
 const TREE_COLLAPSED_KEY = 'console.list.people.treeCollapsed'
 const styles = useCssModule()
-const manager = usePeopleManager()
+const manager = usePeopleManager({ includeGroups: true })
 const authStore = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+const directoryOpen = ref(false)
+const directoryCollapsed = ref(false)
+const directorySearch = ref('')
 
-// 左树折叠态记入 localStorage（A7）。
 onMounted(() => {
   if (typeof localStorage !== 'undefined') {
-    manager.treeCollapsed.value = localStorage.getItem(TREE_COLLAPSED_KEY) === '1'
+    directoryCollapsed.value = localStorage.getItem(TREE_COLLAPSED_KEY) === '1'
   }
 })
 
 const highlight = useHighlightFromQuery()
-const mobileTreeOpen = ref(false)
 /** 批量删除目标（弹窗打开后的集合快照，避免确认时直接读 selectedIds）。 */
 const batchTargets = ref<PersonRow[]>([])
 
@@ -60,33 +61,35 @@ const deleteTitle = computed(() => {
   const target = manager.pendingDelete.value
   return target ? `删除用户「${target.full_name || target.username}」？` : '删除用户？'
 })
-/**
- * 树选中：state.departmentId 与 store.state.selectedId 不共享（列表页不触发详情请求），
- * 这里维护一个本地树选中 set（UTree modelValue 受控，选中的项来自 departmentId 反查）。
- */
-const treeSelected = computed<TreeItemOption[]>(() => {
-  if (!manager.state.departmentId) return []
-  const selected = manager.departmentTree.value.find((node) => String(node.id) === manager.state.departmentId)
-  return selected ? [toTreeItem(selected)] : []
-})
-/** 左树数据（UTree items）：label / value / children。 */
-const treeItems = computed(() => manager.departmentTree.value.map(toTreeItem))
-
-interface TreeItemOption {
-  label: string
-  value: string
-  icon?: string
-  children?: TreeItemOption[]
-}
-
-function toTreeItem(node: DepartmentTreeResponse): TreeItemOption {
-  return {
-    label: node.name,
-    value: String(node.id),
-    icon: node.children?.length ? 'i-lucide-folder-open' : 'i-lucide-circle',
-    children: (node.children ?? []).map(toTreeItem),
+const directoryProps = computed(() => ({
+  departments: manager.departmentTree.value,
+  departmentsLoading: manager.departmentsLoading.value,
+  groups: manager.groups.value,
+  groupsLoading: manager.groupsLoading.value,
+  groupsError: manager.groupsError.value,
+  scope: manager.scope.value,
+}))
+const listTitle = computed(() => {
+  const scope = manager.scope.value
+  if (!scope) return '人员'
+  if (scope.kind === 'group') {
+    const group = manager.groups.value.find((item) => String(item.id) === scope.id)
+    return `人员 · ${group?.name ?? '群组'}`
   }
-}
+  const department = manager.departmentOptions.value.find((item) => item.value === scope.id)
+  return `人员 · ${department?.label ?? '部门'}`
+})
+const hasFilters = computed(() => Boolean(
+  manager.scope.value || manager.state.keyword.trim() || manager.state.membership !== 'all',
+))
+const emptyState = computed(() => {
+  if (manager.loading.value) return { title: '正在加载人员', description: '正在读取当前范围的人员。' }
+  if (manager.groupMembersError.value) return { title: '无法加载群组成员', description: manager.groupMembersError.value }
+  if (hasFilters.value) {
+    return { title: '没有匹配的人员', description: '请选择其他部门或群组，或调整筛选条件。' }
+  }
+  return { title: '暂无人员', description: '创建用户或邀请成员加入当前工作区。' }
+})
 
 function personName(item: PersonRow) {
   return item.full_name || item.username
@@ -117,7 +120,9 @@ function onSaved(id: number) {
 
 async function onRefresh() {
   await manager.loadAll(workspaceId.value)
-  if (!manager.loadingError.value) manager.showToast('人员目录已刷新')
+  if (!manager.loadingError.value && !manager.groupsError.value && !manager.groupMembersError.value) {
+    manager.showToast('人员目录已刷新')
+  }
 }
 
 function onApplyFilters() {
@@ -126,18 +131,17 @@ function onApplyFilters() {
 
 function onResetFilters() {
   manager.clearFilters()
-  void manager.loadAll(workspaceId.value)
 }
 
-/** 左树点击：写 departmentId 且 page 归 1（A2）。 */
-function onTreeSelect(item: TreeItemOption) {
-  manager.selectDepartment(String(item.value ?? ''))
+function onScopeSelect(scope: PeopleScope | null) {
+  manager.selectScope(scope)
+  directoryOpen.value = false
 }
 
-function toggleTree() {
-  manager.treeCollapsed.value = !manager.treeCollapsed.value
+function toggleDirectory() {
+  directoryCollapsed.value = !directoryCollapsed.value
   if (typeof localStorage !== 'undefined') {
-    if (manager.treeCollapsed.value) localStorage.setItem(TREE_COLLAPSED_KEY, '1')
+    if (directoryCollapsed.value) localStorage.setItem(TREE_COLLAPSED_KEY, '1')
     else localStorage.removeItem(TREE_COLLAPSED_KEY)
   }
 }
@@ -163,8 +167,11 @@ function onPageSize(size: number) {
 
 watch(
   workspaceId,
-  (id) => {
-    manager.resetView()
+  (id, previousId) => {
+    if (previousId !== undefined) {
+      manager.resetView()
+      directorySearch.value = ''
+    }
     void manager.loadAll(id)
   },
   { immediate: true },
@@ -174,55 +181,20 @@ watch(
 <template>
   <main :class="styles.page">
     <div :class="styles.layout">
-      <!-- 左部门树：范围导航，独立于右侧筛选。 -->
-      <aside v-if="!manager.treeCollapsed.value" :class="styles.deptPanel" aria-label="部门结构">
+      <aside v-if="!directoryCollapsed" :class="styles.directoryPanel" aria-label="组织目录">
         <header :class="styles.treeHeader">
-          <span :class="styles.treeTitle"><UIcon name="i-lucide-folder-tree" />部门结构</span>
-          <UButton :class="styles.treeToggleBtn" color="neutral" variant="ghost" square icon="i-lucide-panel-left-close" aria-label="收起部门树" @click="toggleTree" />
+          <span :class="styles.treeTitle"><UIcon name="i-lucide-folder-tree" />组织目录</span>
+          <UButton :class="styles.treeToggleBtn" color="neutral" variant="ghost" square icon="i-lucide-panel-left-close" aria-label="收起组织目录" @click="toggleDirectory" />
         </header>
-        <div :class="styles.treeSearch">
-          <UInput v-model="manager.treeSearch.value" icon="i-lucide-search" size="sm" placeholder="搜索部门名称" aria-label="搜索部门">
-            <template v-if="manager.treeSearch.value" #trailing>
-              <UButton icon="i-lucide-x" color="neutral" variant="ghost" square size="xs" aria-label="清空部门搜索" @click="manager.treeSearch.value = ''" />
-            </template>
-          </UInput>
-        </div>
-        <div :class="styles.treeBody">
-          <UTree
-            :items="treeItems"
-            :model-value="treeSelected"
-            label-key="label"
-            :get-key="(item: TreeItemOption) => item.value"
-            :multiple="true"
-            :selection-behavior="'replace'"
-            @select="(_: unknown, item: TreeItemOption) => onTreeSelect(item)"
-          />
-          <UEmpty v-if="!treeItems.length" icon="i-lucide-folder-tree" title="暂无部门" description="创建部门后可按范围筛选人员。" variant="naked" />
-        </div>
+        <PeopleDirectory v-model:search="directorySearch" v-bind="directoryProps" @select="onScopeSelect" @retry="onRefresh" />
       </aside>
 
-      <!-- <1200px 窄屏：左树收进抽屉。 -->
-      <USlideover v-model:open="mobileTreeOpen" :close="{ color: 'neutral', variant: 'ghost' }" close-icon="i-lucide-x" :ui="{ content: 'resource-slideover', header: 'resource-slideover-header', body: 'resource-slideover-body', footer: 'resource-slideover-footer' }">
+      <USlideover v-model:open="directoryOpen" side="left" :close="{ color: 'neutral', variant: 'ghost' }" close-icon="i-lucide-x" :ui="{ content: 'resource-slideover', header: 'resource-slideover-header', body: styles.directoryDrawerBody }">
         <template #title>
-          <div :class="styles.treeTitle"><UIcon name="i-lucide-folder-tree" />部门结构</div>
+          <span :class="styles.treeTitle"><UIcon name="i-lucide-folder-tree" />组织目录</span>
         </template>
         <template #body>
-          <div :class="styles.treeSearch">
-            <UInput v-model="manager.treeSearch.value" icon="i-lucide-search" size="sm" placeholder="搜索部门名称" aria-label="搜索部门">
-              <template v-if="manager.treeSearch.value" #trailing>
-                <UButton icon="i-lucide-x" color="neutral" variant="ghost" square size="xs" aria-label="清空部门搜索" @click="manager.treeSearch.value = ''" />
-              </template>
-            </UInput>
-          </div>
-          <UTree
-            :items="treeItems"
-            :model-value="treeSelected"
-            label-key="label"
-            :get-key="(item: TreeItemOption) => item.value"
-            :multiple="true"
-            :selection-behavior="'replace'"
-            @select="(_: unknown, item: TreeItemOption) => { onTreeSelect(item); mobileTreeOpen = false }"
-          />
+          <PeopleDirectory v-model:search="directorySearch" v-bind="directoryProps" @select="onScopeSelect" @retry="onRefresh" />
         </template>
       </USlideover>
 
@@ -236,10 +208,9 @@ watch(
           @reset="onResetFilters"
         >
           <UFormField label="用户名称"><UInput v-model="manager.state.keyword" icon="i-lucide-search" placeholder="搜索用户名 / 邮箱 / 姓名 / 手机号" aria-label="搜索人员" /></UFormField>
-          <!-- 窄屏替代入口：部门级联（A7）。 -->
           <UFormField label="部门">
             <USelect
-              :model-value="manager.state.departmentId || SELECT_NONE_VALUE"
+              :model-value="manager.departmentId.value || SELECT_NONE_VALUE"
               :items="departmentFilterOptions"
               aria-label="部门"
               @update:model-value="(value: unknown) => manager.selectDepartment(value === SELECT_NONE_VALUE ? '' : String(value ?? ''))"
@@ -251,10 +222,11 @@ watch(
           </UFormField>
         </FilterPanel>
 
-        <ListCard title="人员">
+        <ListCard :title="listTitle">
           <template #toolbar>
+            <UButton label="组织目录" icon="i-lucide-folder-tree" color="neutral" variant="outline" :class="styles.mobileDirectoryBtn" @click="directoryOpen = true" />
+            <UButton v-if="directoryCollapsed" label="组织目录" icon="i-lucide-panel-left-open" color="neutral" variant="outline" :class="styles.desktopDirectoryBtn" @click="toggleDirectory" />
             <UButton label="邀请人员" icon="i-lucide-user-plus" color="primary" @click="goToCreate" />
-            <UButton label="部门" icon="i-lucide-folder-tree" color="neutral" variant="outline" :class="styles.mobileTreeBtn" @click="mobileTreeOpen = true" />
             <UTooltip :text="manager.selectedTotal.value ? '删除选中人员' : '请先勾选人员'">
               <UButton
                 label="批量删除"
@@ -266,7 +238,6 @@ watch(
               />
             </UTooltip>
             <UDropdownMenu :items="[
-              { label: manager.treeCollapsed.value ? '展开部门树' : '收起部门树', icon: 'i-lucide-panel-left', onSelect: toggleTree },
               { label: '刷新目录', icon: 'i-lucide-refresh-cw', onSelect: onRefresh },
             ]">
               <UButton label="更多" icon="i-lucide-ellipsis" color="neutral" variant="outline" aria-label="更多操作" />
@@ -279,9 +250,10 @@ watch(
           </template>
 
           <UAlert v-if="manager.loadingError.value" :class="styles.alert" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="manager.loadingError.value" :actions="[{ label: '重试', color: 'neutral', variant: 'outline', onClick: onRefresh }]" />
-          <UAlert v-if="manager.userLimitReached.value" :class="styles.limitAlert" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :title="`用户目录已达单次拉取上限 ${USER_LIST_LIMIT}`" description="后端暂未提供分页 total，超出部分暂不展示，可用搜索精确定位（待后端补齐）。" />
+          <UAlert v-if="!manager.scope.value && manager.userLimitReached.value" :class="styles.limitAlert" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :title="`全部人员当前最多显示 ${USER_LIST_LIMIT} 位用户`" />
 
           <ResourceTable
+            v-if="manager.pagedItems.value.length"
             :columns="columns"
             :data="manager.pagedItems.value"
             :loading="manager.loading.value"
@@ -290,10 +262,7 @@ watch(
             :selectable="true"
             v-model:selected="manager.selectedIds.value"
             :highlight-id="highlight"
-            :empty-mode="manager.state.keyword || manager.state.departmentId ? 'filtered' : 'never'"
-            :resource-name="'人员'"
             @select="goToDetail"
-            @clear-filters="onResetFilters"
           >
             <template #name-cell="{ row }">
               <div :class="styles['primary-cell']">
@@ -312,7 +281,8 @@ watch(
             <template #phone-cell="{ row }">{{ row.original.phone || '—' }}</template>
             <!-- 状态列：后端无用户级启停接口，退化为只读徽章（A4，待后端补齐）。 -->
             <template #state-cell="{ row }">
-              <StatusBadge :enabled="!row.original.suspended" :label="row.original.suspended ? '停用' : '正常'" />
+              <StatusBadge v-if="row.original.suspended != null" :enabled="!row.original.suspended" :label="row.original.suspended ? '停用' : '正常'" />
+              <span v-else>—</span>
             </template>
             <template #createdAt-cell="{ row }"><RelativeTime :value="row.original.created_at" /></template>
             <template #actions-cell="{ row }">
@@ -328,12 +298,13 @@ watch(
                 </UDropdownMenu>
               </div>
             </template>
-            <template #empty>
-              <UEmpty icon="i-lucide-user-round" :title="manager.loading.value ? '正在加载人员' : (manager.people.value.length ? '没有匹配的人员' : '暂无人员')" :description="manager.loading.value ? '正在读取用户目录与当前工作区成员。' : (manager.state.keyword || manager.state.departmentId ? '调整关键词、部门或归属筛选后再试。' : '创建用户或邀请成员加入当前工作区。')" variant="naked">
-                <template v-if="!manager.loading.value && (manager.people.value.length || manager.state.keyword)" #actions><UButton label="清除筛选" variant="link" @click="onResetFilters" /></template>
-              </UEmpty>
-            </template>
           </ResourceTable>
+          <UEmpty v-else icon="i-lucide-user-round" :title="emptyState.title" :description="emptyState.description" variant="naked">
+            <template v-if="!manager.loading.value && (manager.groupMembersError.value || hasFilters)" #actions>
+              <UButton v-if="manager.groupMembersError.value" label="重试" variant="outline" @click="manager.loadGroupRoster" />
+              <UButton v-if="hasFilters" label="清除筛选" variant="link" @click="onResetFilters" />
+            </template>
+          </UEmpty>
 
           <template #footer>
             <ResourcePagination
