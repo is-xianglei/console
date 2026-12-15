@@ -38,10 +38,13 @@ export const useWorkbenchAppsStore = defineStore('workbench-apps', () => {
   })
   const catalog = shallowRef(emptyCatalog())
   const remoteApps = shallowRef<CustomWorkbenchApp[]>([])
+  let scopeGeneration = 0
+  let remoteAppsGeneration = 0
   const apps = computed(() => [...remoteApps.value, ...catalog.value.apps])
   const hiddenAppIds = computed(() => catalog.value.hiddenAppIds)
 
   watch(scope, (key) => {
+    scopeGeneration += 1
     catalog.value = emptyCatalog()
     remoteApps.value = []
     if (!key) return
@@ -50,7 +53,7 @@ export const useWorkbenchAppsStore = defineStore('workbench-apps', () => {
     } catch {
       // An unreadable browser catalog must not affect the workspace's chat history.
     }
-    void refreshRemoteApps()
+    void refreshRemoteApps(key, scopeGeneration)
   }, { immediate: true, flush: 'sync' })
 
   function mapRemoteApp(item: ApplicationResponse): CustomWorkbenchApp {
@@ -67,9 +70,19 @@ export const useWorkbenchAppsStore = defineStore('workbench-apps', () => {
     }
   }
 
-  async function refreshRemoteApps(): Promise<void> {
+  async function refreshRemoteApps(
+    expectedScope: string | null = scope.value,
+    expectedGeneration: number = scopeGeneration,
+  ): Promise<void> {
+    if (!expectedScope) return
+    const requestGeneration = ++remoteAppsGeneration
     try {
       const result = await listApplications()
+      if (
+        requestGeneration !== remoteAppsGeneration
+        || expectedGeneration !== scopeGeneration
+        || expectedScope !== scope.value
+      ) return
       remoteApps.value = result.items.map(mapRemoteApp)
     } catch {
       // 应用列表不可用时仍然保留本地内置应用和已有会话。
@@ -77,6 +90,7 @@ export const useWorkbenchAppsStore = defineStore('workbench-apps', () => {
   }
 
   function registerRemoteApp(item: ApplicationResponse, release: { id: number; version: string }): CustomWorkbenchApp {
+    remoteAppsGeneration += 1
     const app: CustomWorkbenchApp = {
       ...mapRemoteApp(item),
       releaseId: release.id,
