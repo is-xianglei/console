@@ -5,6 +5,7 @@ import { useToast } from '@nuxt/ui/composables'
 import { useRoute, useRouter } from 'vue-router'
 import WorkspaceSelector from '@/components/workspace-selector/index.vue'
 import { WORKBENCH_APPS } from '@/constants'
+import { createApplicationDevelopmentSession } from '@/http/applications'
 import type { CustomWorkbenchApp, Session } from '@/interfaces'
 import { useConsoleStore } from '@/stores/console'
 import { useTeamsStore } from '@/stores/teams'
@@ -141,11 +142,31 @@ function onNewSession() {
   navigateToChat()
 }
 
-function onNewAppSession(appId: string) {
+async function onNewAppSession(appId: string) {
   exitManage()
   appsOpen.value = true
   expandedApps.value.add(appId)
-  newSession(appId)
+
+  const app = workbenchApps.apps.find((item) => item.id === appId)
+  if (app?.applicationId == null) {
+    newSession(appId)
+    navigateToChat()
+    return
+  }
+
+  try {
+    const session = await createApplicationDevelopmentSession(app.applicationId)
+    const loaded = await consoleStore.reloadConsole(String(session.id))
+    if (!loaded) throw new Error('应用开发会话加载失败')
+  } catch (error) {
+    toast.add({
+      title: '应用开发会话创建失败',
+      description: error instanceof Error ? error.message : '请稍后重试。',
+      color: 'error',
+      icon: 'i-lucide-circle-alert',
+    })
+    return
+  }
   navigateToChat()
 }
 

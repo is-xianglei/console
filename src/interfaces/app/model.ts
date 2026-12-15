@@ -39,6 +39,9 @@ export interface WorkbenchApp {
 export interface CustomWorkbenchApp {
   id: string
   name: string
+  description?: string
+  /** 服务端应用 ID。存在时使用真实构建与预览运行时。 */
+  applicationId?: string
   ontologyId: number
   ontologyName: string
   releaseId: number

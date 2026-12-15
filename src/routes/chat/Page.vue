@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { getWorkbenchApp } from '@/constants'
 import { useRuntimePaneResize } from '@/hooks'
 import type { WorkbenchMode } from '@/interfaces'
-import type { AppPreviewSelection } from '@/interfaces/app/model'
+import type { AppPreviewSelection, CustomWorkbenchApp } from '@/interfaces/app/model'
 import { useAgentsStore } from '@/stores/agents'
 import { useConsoleStore } from '@/stores/console'
 import { useTeamsStore } from '@/stores/teams'
@@ -13,6 +13,7 @@ import CustomAppWorkbench from './components/custom-app-workbench/index.vue'
 import ConversationPane from './components/conversation-pane/index.vue'
 import WorkbenchHeader from './components/workbench-header/index.vue'
 import WorkflowGraph from './components/workflow-graph/index.vue'
+import ApplicationRuntimeWorkbench from './components/application-runtime-workbench/index.vue'
 
 defineOptions({ name: 'ChatPage' })
 
@@ -143,6 +144,7 @@ watch(sideBySide, (enabled) => {
           :inert="effectiveMode === 'chat' || effectiveMode === 'graph'"
         >
           <AppRuntimePanel v-if="activeApp" :app="activeApp" />
+          <ApplicationRuntimeWorkbench v-else-if="customApp?.applicationId" :app="customApp as CustomWorkbenchApp & { applicationId: string }" />
           <CustomAppWorkbench v-else-if="customApp" :app="customApp" @attach="attachPreview" />
         </div>
       </Transition>

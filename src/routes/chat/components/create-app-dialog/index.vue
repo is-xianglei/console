@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
+import { createApplication } from '@/http/applications'
 import { list, listDomains } from '@/http/ontology/ontologies'
 import type { OntologyListItem, VersionNode } from '@/interfaces/ontology/model'
 import { getVersionTree } from '@/http/ontology/versions'
@@ -14,6 +15,7 @@ const apps = useWorkbenchAppsStore()
 const formId = useId()
 const releaseSelectId = useId()
 const name = ref('')
+const description = ref('')
 const search = ref('')
 const domain = ref('')
 const page = ref(1)
@@ -58,6 +60,7 @@ const domainOptions = computed(() => [
 watch(open, (visible, _, onCleanup) => {
   if (!visible) return
   name.value = ''
+  description.value = ''
   search.value = ''
   domain.value = ''
   page.value = 1
@@ -108,32 +111,43 @@ function choose(item: OntologyListItem) {
   saveError.value = ''
 }
 
-function save() {
+async function save() {
   const item = selected.value
   const appName = name.value.trim()
   const release = releases.value.find((version) => version.id === releaseId.value)
   if (!appName || !item || !available(item) || !release) return
+  loading.value = true
+  saveError.value = ''
   try {
-    const app = apps.createApp({
+    const created = await createApplication({
       name: appName,
-      ontologyId: item.id,
-      ontologyName: item.name,
-      releaseId: release.id,
-      releaseVersion: release.id === item.current_release_id ? item.current_release_version ?? release.version_number : release.version_number,
+      description: description.value.trim(),
+      ontology_release_id: release.id,
+    })
+    const app = apps.registerRemoteApp(created, {
+      id: release.id,
+      version: release.id === item.current_release_id
+        ? item.current_release_version ?? release.version_number
+        : release.version_number,
     })
     open.value = false
     emit('created', app)
-  } catch {
-    saveError.value = '无法保存应用，请检查当前工作区和浏览器存储设置后重试。'
+  } catch (error) {
+    saveError.value = error instanceof Error ? error.message : '创建应用失败，请稍后重试。'
+  } finally {
+    loading.value = false
   }
 }
 </script>
 
 <template>
-  <SidebarDialog v-model:open="open" title="创建应用" description="应用配置保存在当前浏览器。">
+  <SidebarDialog v-model:open="open" title="创建应用" description="应用会在服务端创建，并进入应用构建队列。">
     <form :id="formId" :class="$style.form" @submit.prevent="save">
       <UFormField name="name" label="应用名称" required>
         <UInput v-model="name" autofocus required :maxlength="80" placeholder="输入应用名称" class="w-full" />
+      </UFormField>
+      <UFormField name="description" label="应用描述">
+        <UTextarea v-model="description" :rows="2" :maxlength="500" placeholder="描述这个应用要解决的问题（可选）" class="w-full" />
       </UFormField>
       <fieldset :class="$style.ontology">
         <legend>绑定本体 <span :class="$style.required">*</span></legend>
@@ -200,7 +214,7 @@ function save() {
     </form>
     <template #actions>
       <UButton label="取消" color="neutral" variant="outline" @click="open = false" />
-      <UButton label="创建应用" type="submit" :form="formId" :disabled="!name.trim() || !selected || releaseId == null" />
+      <UButton label="创建应用" type="submit" :form="formId" :loading="loading" :disabled="loading || !name.trim() || !selected || releaseId == null" />
     </template>
   </SidebarDialog>
 </template>

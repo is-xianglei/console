@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef, watch } from 'vue'
+import { listApplications } from '@/http/applications'
+import type { ApplicationResponse } from '@/interfaces/application/model'
 import type { AppDraftSnapshot, CustomWorkbenchApp, WorkbenchAppLifecycle } from '../interfaces/app/model'
 import { useAuthStore } from './auth'
 
@@ -35,18 +37,53 @@ export const useWorkbenchAppsStore = defineStore('workbench-apps', () => {
     return userId != null && workspaceId != null ? `console.workbench-apps.v1:${userId}:${workspaceId}` : null
   })
   const catalog = shallowRef(emptyCatalog())
-  const apps = computed(() => catalog.value.apps)
+  const remoteApps = shallowRef<CustomWorkbenchApp[]>([])
+  const apps = computed(() => [...remoteApps.value, ...catalog.value.apps])
   const hiddenAppIds = computed(() => catalog.value.hiddenAppIds)
 
   watch(scope, (key) => {
     catalog.value = emptyCatalog()
+    remoteApps.value = []
     if (!key) return
     try {
       catalog.value = readCatalog(key)
     } catch {
       // An unreadable browser catalog must not affect the workspace's chat history.
     }
+    void refreshRemoteApps()
   }, { immediate: true, flush: 'sync' })
+
+  function mapRemoteApp(item: ApplicationResponse): CustomWorkbenchApp {
+    return {
+      id: String(item.id),
+      applicationId: item.id,
+      name: item.name,
+      description: item.description,
+      ontologyId: item.ontology_id,
+      ontologyName: `本体 #${item.ontology_id}`,
+      releaseId: 0,
+      releaseVersion: '已绑定发布版',
+    }
+  }
+
+  async function refreshRemoteApps(): Promise<void> {
+    try {
+      const result = await listApplications()
+      remoteApps.value = result.items.map(mapRemoteApp)
+    } catch {
+      // 应用列表不可用时仍然保留本地内置应用和已有会话。
+    }
+  }
+
+  function registerRemoteApp(item: ApplicationResponse, release: { id: number; version: string }): CustomWorkbenchApp {
+    const app: CustomWorkbenchApp = {
+      ...mapRemoteApp(item),
+      releaseId: release.id,
+      releaseVersion: release.version,
+    }
+    remoteApps.value = [app, ...remoteApps.value.filter((existing) => existing.id !== app.id)]
+    return app
+  }
 
   function updateCatalog(update: (current: Catalog) => Catalog) {
     const key = scope.value
@@ -111,5 +148,17 @@ export const useWorkbenchAppsStore = defineStore('workbench-apps', () => {
     return catalog.value.sessionApps[sessionId]
   }
 
-  return { scope, apps, hiddenAppIds, createApp, updateLifecycle, removeApps, rememberSessionApp, forgetSessionApps, sessionAppId }
+  return {
+    scope,
+    apps,
+    hiddenAppIds,
+    createApp,
+    registerRemoteApp,
+    refreshRemoteApps,
+    updateLifecycle,
+    removeApps,
+    rememberSessionApp,
+    forgetSessionApps,
+    sessionAppId,
+  }
 })
