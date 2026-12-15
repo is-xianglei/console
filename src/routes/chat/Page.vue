@@ -54,8 +54,17 @@ const activeTeamLabel = computed(() => {
 })
 const activeApp = computed(() => getWorkbenchApp(state.activeAppId))
 const customApp = computed(() => workbenchApps.apps.find((app) => app.id === state.activeAppId))
+const applicationSourceReady = ref(false)
+const customAppReady = computed(() => !customApp.value?.applicationId || applicationSourceReady.value)
 const previewSelection = ref<AppPreviewSelection | null>(null)
-watch(() => [state.activeAppId, state.activeSessionId], () => { previewSelection.value = null }, { flush: 'sync' })
+watch(() => [state.activeAppId, state.activeSessionId], () => {
+  previewSelection.value = null
+  applicationSourceReady.value = false
+}, { flush: 'sync' })
+
+function setApplicationSourceReady(ready: boolean) {
+  applicationSourceReady.value = ready
+}
 
 function attachPreview(selection: AppPreviewSelection) {
   if (effectiveMode.value === 'app') setWorkbenchMode(splitAvailable.value ? 'split' : 'chat')
@@ -110,6 +119,7 @@ watch(sideBySide, (enabled) => {
           v-model:preview-selection="previewSelection"
           :active-app="activeApp"
           :custom-app="customApp"
+          :custom-app-ready="customAppReady"
           :split="sideBySide"
           :aria-hidden="effectiveMode === 'app'"
           :inert="effectiveMode === 'app'"
@@ -144,7 +154,11 @@ watch(sideBySide, (enabled) => {
           :inert="effectiveMode === 'chat' || effectiveMode === 'graph'"
         >
           <AppRuntimePanel v-if="activeApp" :app="activeApp" />
-          <ApplicationRuntimeWorkbench v-else-if="customApp?.applicationId" :app="customApp as CustomWorkbenchApp & { applicationId: string }" />
+          <ApplicationRuntimeWorkbench
+            v-else-if="customApp?.applicationId"
+            :app="customApp as CustomWorkbenchApp & { applicationId: string }"
+            @source-ready="setApplicationSourceReady"
+          />
           <CustomAppWorkbench v-else-if="customApp" :app="customApp" @attach="attachPreview" />
         </div>
       </Transition>

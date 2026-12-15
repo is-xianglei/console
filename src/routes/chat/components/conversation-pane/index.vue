@@ -10,7 +10,12 @@ import TaskBar from '../task-bar/index.vue'
 
 defineOptions({ name: 'ConversationPane' })
 
-defineProps<{ activeApp?: WorkbenchApp; customApp?: CustomWorkbenchApp; split: boolean }>()
+const props = defineProps<{
+  activeApp?: WorkbenchApp
+  customApp?: CustomWorkbenchApp
+  customAppReady?: boolean
+  split: boolean
+}>()
 const previewSelection = defineModel<AppPreviewSelection | null>('previewSelection', { required: true })
 
 const { state, sessionTeamId } = useConsoleStore()
@@ -63,7 +68,11 @@ useStickToBottom(scroller, inner)
       </div>
     </div>
     <TaskBar />
-    <Composer v-model:preview-selection="previewSelection" :custom-app="customApp" />
+    <Composer
+      v-model:preview-selection="previewSelection"
+      :custom-app="props.customApp"
+      :custom-app-ready="props.customAppReady"
+    />
   </section>
 </template>
 

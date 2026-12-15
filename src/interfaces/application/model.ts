@@ -56,6 +56,7 @@ export interface ApplicationRuntimeResponse {
   candidate_build_id: string | null
   error_code: string | null
   error_message: string | null
+  source_ready: boolean
   latest_build: ApplicationBuildResponse | null
 }
 
