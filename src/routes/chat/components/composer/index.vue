@@ -34,7 +34,7 @@ async function mockEnhance(prompt: string, signal?: AbortSignal): Promise<string
 const props = defineProps<{
   onEnhance?: (prompt: string, signal?: AbortSignal) => Promise<string>
   customApp?: CustomWorkbenchApp
-  customAppReady?: boolean
+  applicationSendBlock?: string
 }>()
 
 const escapeHtml = (str: string) =>
@@ -228,8 +228,7 @@ const hasText = computed(() => value.value.trim().length > 0)
 const hasContent = computed(() => hasText.value || attachments.value.length > 0)
 const enhancing = computed(() => phase.value === 'enhancing')
 /** 回合执行中、排队中、等待审批时都能发送：发言注入当前回合，先显示为排队中。 */
-const applicationSourceReady = computed(() => !props.customApp?.applicationId || props.customAppReady === true)
-const sendActive = computed(() => hasContent.value && applicationSourceReady.value && !enhancing.value && !state.chatSelectionSaving && !readOnlySession.value)
+const sendActive = computed(() => hasContent.value && !props.applicationSendBlock && !enhancing.value && !state.chatSelectionSaving && !readOnlySession.value)
 /** 有没结束的回合且输入框为空时按钮是「停止」，有文字时是「发送」。 */
 const showStop = computed(() => consoleStore.hasOpenTurn() && !hasContent.value)
 const showPill = computed(() => hasText.value && !enhancing.value)
@@ -920,10 +919,9 @@ onBeforeUnmount(() => {
         <span v-if="hasText || uploadedAttachmentCount">有附件还未上传完成，再按一次 Enter 可先发送文字和已上传的附件</span>
         <span v-else>附件上传尚未完成，纯附件消息需要至少一个附件上传成功后才能发送</span>
       </div>
-      <div v-if="props.customApp?.applicationId && !applicationSourceReady" :class="$style['upload-confirmation']" role="status">
-        <UIcon name="i-lucide-loader-circle" class="animate-spin" aria-hidden="true" />
-        <span>应用正在准备源码，准备完成后即可发送</span>
-      </div>
+      <p v-if="props.applicationSendBlock" :class="$style['attachments-note']" role="status">
+        {{ props.applicationSendBlock }}
+      </p>
       <div
         ref="frame"
         :class="$style.frame"

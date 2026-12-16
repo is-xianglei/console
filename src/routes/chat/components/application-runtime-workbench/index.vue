@@ -12,7 +12,7 @@ import {
 defineOptions({ name: 'ApplicationRuntimeWorkbench' })
 
 const props = defineProps<{ app: CustomWorkbenchApp & { applicationId: string } }>()
-const emit = defineEmits<{ 'source-ready': [ready: boolean] }>()
+const emit = defineEmits<{ 'runtime-updated': [runtime: ApplicationRuntimeResponse] }>()
 
 const runtime = ref<ApplicationRuntimeResponse | null>(null)
 const loading = ref(true)
@@ -101,7 +101,7 @@ async function loadRuntime(generation = loadGeneration) {
     const next = await getApplicationRuntime(props.app.applicationId)
     if (generation !== loadGeneration) return
     runtime.value = next
-    emit('source-ready', next.source_ready)
+    emit('runtime-updated', next)
     error.value = next.error_message ?? ''
     const buildId = next.latest_build_id
     if (buildId != null && subscribedBuildId.value !== buildId) {
@@ -163,6 +163,7 @@ async function retryBuild() {
       phase: nextBuild.phase,
       latest_build: nextBuild,
     }
+    emit('runtime-updated', runtime.value)
     logs.value = []
     lastEventId.value = null
     stopLogStream()
@@ -189,7 +190,6 @@ function resetForApplication() {
   logs.value = []
   lastEventId.value = null
   error.value = ''
-  emit('source-ready', false)
   void loadRuntime(loadGeneration)
 }
 

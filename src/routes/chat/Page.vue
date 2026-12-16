@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, ref, useTemplateRef, watch, watchPostEffect } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, shallowRef, useTemplateRef, watch, watchPostEffect } from 'vue'
 import { useElementSize, useEventListener, usePreferredReducedMotion } from '@vueuse/core'
 import { getWorkbenchApp } from '@/constants'
 import { useRuntimePaneResize } from '@/hooks'
 import type { WorkbenchMode } from '@/interfaces'
 import type { AppPreviewSelection, CustomWorkbenchApp } from '@/interfaces/app/model'
+import type { ApplicationRuntimeResponse } from '@/interfaces/application/model'
 import { useAgentsStore } from '@/stores/agents'
 import { useConsoleStore } from '@/stores/console'
 import { useTeamsStore } from '@/stores/teams'
@@ -47,16 +48,21 @@ const activeTeamLabel = computed(() => {
 })
 const activeApp = computed(() => getWorkbenchApp(state.activeAppId))
 const customApp = computed(() => workbenchApps.apps.find((app) => app.id === state.activeAppId))
-const applicationSourceReady = ref(false)
-const customAppReady = computed(() => !customApp.value?.applicationId || applicationSourceReady.value)
+const applicationRuntime = shallowRef<ApplicationRuntimeResponse | null>(null)
+const applicationId = computed(() => customApp.value?.applicationId)
+const applicationSendBlock = computed(() => {
+  if (!applicationId.value) return undefined
+  const runtime = applicationRuntime.value
+  if (runtime?.source_ready === true) return undefined
+  if (runtime?.status === 'failed') return '应用源码准备失败，请在右侧重试构建。'
+  return '应用源码就绪后即可发送。'
+})
+watch(applicationId, () => { applicationRuntime.value = null }, { flush: 'sync' })
 const previewSelection = ref<AppPreviewSelection | null>(null)
-watch(() => [state.activeAppId, state.activeSessionId], () => {
-  previewSelection.value = null
-  applicationSourceReady.value = false
-}, { flush: 'sync' })
+watch(() => [state.activeAppId, state.activeSessionId], () => { previewSelection.value = null }, { flush: 'sync' })
 
-function setApplicationSourceReady(ready: boolean) {
-  applicationSourceReady.value = ready
+function setApplicationRuntime(runtime: ApplicationRuntimeResponse) {
+  if (runtime.application_id === applicationId.value) applicationRuntime.value = runtime
 }
 
 function attachPreview(selection: AppPreviewSelection) {
@@ -156,7 +162,7 @@ function saveKeyboardWidth(event: KeyboardEvent) {
           v-model:preview-selection="previewSelection"
           :active-app="activeApp"
           :custom-app="customApp"
-          :custom-app-ready="customAppReady"
+          :application-send-block="applicationSendBlock"
           :split="sideBySide"
           :aria-hidden="effectiveMode === 'app'"
           :inert="effectiveMode === 'app'"
@@ -185,7 +191,7 @@ function saveKeyboardWidth(event: KeyboardEvent) {
           <ApplicationRuntimeWorkbench
             v-else-if="customApp?.applicationId"
             :app="customApp as CustomWorkbenchApp & { applicationId: string }"
-            @source-ready="setApplicationSourceReady"
+            @runtime-updated="setApplicationRuntime"
           />
           <CustomAppWorkbench v-else-if="customApp" :app="customApp" @attach="attachPreview" />
         </div>

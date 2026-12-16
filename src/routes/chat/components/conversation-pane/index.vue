@@ -13,7 +13,7 @@ defineOptions({ name: 'ConversationPane' })
 const props = defineProps<{
   activeApp?: WorkbenchApp
   customApp?: CustomWorkbenchApp
-  customAppReady?: boolean
+  applicationSendBlock?: string
   split: boolean
 }>()
 const previewSelection = defineModel<AppPreviewSelection | null>('previewSelection', { required: true })
@@ -71,7 +71,7 @@ useStickToBottom(scroller, inner)
     <Composer
       v-model:preview-selection="previewSelection"
       :custom-app="props.customApp"
-      :custom-app-ready="props.customAppReady"
+      :application-send-block="props.applicationSendBlock"
     />
   </section>
 </template>
