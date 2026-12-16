@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, useTemplateRef, watch, watchPostEffect } from 'vue'
+import { useElementSize, useEventListener, usePreferredReducedMotion } from '@vueuse/core'
 import { getWorkbenchApp } from '@/constants'
 import { useRuntimePaneResize } from '@/hooks'
 import type { WorkbenchMode } from '@/interfaces'
@@ -21,19 +22,11 @@ const { state, setWorkbenchMode, sessionTeamId } = useConsoleStore()
 const agentsStore = useAgentsStore()
 const teamsStore = useTeamsStore()
 const workbenchApps = useWorkbenchAppsStore()
-const {
-  workArea,
-  resizing,
-  splitAvailable,
-  runtimeMinWidth,
-  runtimeMaxWidth,
-  runtimePaneWidth,
-  splitStyle,
-  startResize,
-  stopResize,
-  resetWidth,
-  resizeWithKeyboard,
-} = useRuntimePaneResize()
+const { width } = useElementSize(useTemplateRef<HTMLElement>('workArea'))
+const splitter = useTemplateRef('splitter')
+const handle = useTemplateRef<HTMLSpanElement>('handle')
+const { splitAvailable, splitItems, keyboardResizeBy, onDragging, resetWidth, resizeWithKeyboard, saveWidth } =
+  useRuntimePaneResize(width, () => splitter.value?.panelsRef[1])
 
 const activeSession = computed(() =>
   state.sessions.find((session) => session.id === state.activeSessionId),
@@ -83,23 +76,58 @@ const effectiveMode = computed<WorkbenchMode>(() => {
   if (!activeApp.value && !customApp.value) return 'chat'
   return !splitAvailable.value && state.workbenchMode === 'split' ? 'app' : state.workbenchMode
 })
-/** 执行图与应用分屏共用同一条可拖拽侧栏,宽度变量也共用。 */
+const reducedMotion = usePreferredReducedMotion()
+let pendingMode: WorkbenchMode | undefined
+onScopeDispose(() => { pendingMode = undefined })
+
+function selectMode(mode: WorkbenchMode) {
+  // 自动激活的标签在按下和聚焦时可能连续发出同一个选择。
+  if (mode === (pendingMode ?? effectiveMode.value)) return
+  if (!document.startViewTransition || reducedMotion.value === 'reduce') {
+    pendingMode = undefined
+    setWorkbenchMode(mode)
+    return
+  }
+
+  // 只在新旧布局之间做快照过渡，避免离场的长对话被逐帧挤到零宽。
+  const sessionId = state.activeSessionId
+  pendingMode = mode
+  const transition = document.startViewTransition(async () => {
+    if (pendingMode !== mode) return
+    pendingMode = undefined
+    if (state.activeSessionId !== sessionId) return
+    setWorkbenchMode(mode)
+    await nextTick()
+  })
+  // 快速切换时，新过渡会跳过前一个快照动画。
+  void transition.ready.catch(() => {})
+}
+
 const sideBySide = computed(() =>
   effectiveMode.value === 'split' || effectiveMode.value === 'graph',
 )
-const workAreaStyle = computed(() => sideBySide.value ? splitStyle.value : undefined)
 
-function setWorkArea(element: unknown) {
-  workArea.value = element instanceof HTMLElement ? element : null
-}
+// 从分屏进应用时保留对话栏原有尺寸，返回时无需重新排版整段历史。
+const retainSplit = computed<boolean>((previous) =>
+  effectiveMode.value === 'app' ? Boolean(previous && splitAvailable.value) : sideBySide.value,
+)
 
-watch(sideBySide, (enabled) => {
-  if (!enabled) stopResize()
+// USplitter 只开放了分隔条的内容插槽，名称和方向需要标在实际的 separator 上。
+const separator = computed(() => handle.value?.parentElement)
+watchPostEffect(() => {
+  separator.value?.setAttribute('aria-orientation', 'vertical')
+  separator.value?.setAttribute('aria-label', effectiveMode.value === 'graph' ? '调整执行图宽度' : '调整应用区域宽度')
 })
+
+useEventListener(separator, 'keydown', resizeWithKeyboard, { capture: true })
+function saveKeyboardWidth(event: KeyboardEvent) {
+  // 在冒泡阶段读取 USplitter 处理完方向键之后的宽度。
+  if (event.target === separator.value && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) saveWidth()
+}
 </script>
 
 <template>
-  <main :class="[$style.center, $style[`mode-${effectiveMode}`]]">
+  <main ref="workArea" :class="[$style.center, $style[`mode-${effectiveMode}`]]">
     <WorkbenchHeader
       :active-app="activeApp"
       :custom-app="customApp"
@@ -109,13 +137,22 @@ watch(sideBySide, (enabled) => {
       :mode="effectiveMode"
       :split-available="splitAvailable"
       :plan-bound="activeWorkflowId != null"
-      @select-mode="setWorkbenchMode"
+      @select-mode="selectMode"
     />
 
-    <div :ref="setWorkArea" :class="$style['work-area']" :style="workAreaStyle">
-      <Transition name="workbench-pane">
+    <USplitter
+      ref="splitter"
+      :class="[$style['work-area'], { [$style.split]: retainSplit }]"
+      :items="splitItems"
+      :disabled="!sideBySide"
+      :keyboard-resize-by="keyboardResizeBy"
+      :ui="{ handle: $style.handle }"
+      @dragging="onDragging"
+      @keydown="saveKeyboardWidth"
+    >
+      <template #panel-0>
         <ConversationPane
-          v-show="effectiveMode !== 'app'"
+          :class="$style.conversation"
           v-model:preview-selection="previewSelection"
           :active-app="activeApp"
           :custom-app="customApp"
@@ -124,27 +161,18 @@ watch(sideBySide, (enabled) => {
           :aria-hidden="effectiveMode === 'app'"
           :inert="effectiveMode === 'app'"
         />
-      </Transition>
+      </template>
 
-      <Transition name="split-divider">
-        <div
-          v-if="sideBySide"
-          :class="[$style['split-resizer'], { [$style.resizing]: resizing }]"
-          role="separator"
-          aria-orientation="vertical"
-          :aria-label="effectiveMode === 'graph' ? '调整执行图宽度' : '调整应用区域宽度'"
-          :aria-valuemin="runtimeMinWidth"
-          :aria-valuemax="runtimeMaxWidth"
-          :aria-valuenow="Math.round(runtimePaneWidth)"
-          tabindex="0"
+      <template #resize-handle>
+        <span
+          ref="handle"
+          :class="$style.divider"
           title="拖动调整侧栏宽度，双击恢复默认"
-          @pointerdown="startResize"
-          @keydown="resizeWithKeyboard"
           @dblclick="resetWidth"
-        ></div>
-      </Transition>
+        />
+      </template>
 
-      <Transition name="workbench-pane">
+      <template #panel-1>
         <div
           v-if="activeApp || customApp"
           v-show="effectiveMode !== 'chat' && effectiveMode !== 'graph'"
@@ -161,15 +189,9 @@ watch(sideBySide, (enabled) => {
           />
           <CustomAppWorkbench v-else-if="customApp" :app="customApp" @attach="attachPreview" />
         </div>
-      </Transition>
-
-      <!-- 执行图占右侧栏,对话区留在左边:编排跑起来时两边要能同时看。 -->
-      <Transition name="workbench-pane">
-        <div v-if="effectiveMode === 'graph'" :class="$style['graph-pane']">
-          <WorkflowGraph :workflow-id="activeWorkflowId" />
-        </div>
-      </Transition>
-    </div>
+        <WorkflowGraph v-if="effectiveMode === 'graph'" :workflow-id="activeWorkflowId" />
+      </template>
+    </USplitter>
   </main>
 </template>
 

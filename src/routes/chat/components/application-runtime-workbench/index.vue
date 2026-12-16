@@ -271,7 +271,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style module>
-.panel { display: flex; min-width: 0; min-height: 0; height: 100%; flex-direction: column; background: var(--bg-deep); }
+.panel { display: flex; flex: 1; min-width: 0; min-height: 0; height: 100%; flex-direction: column; background: var(--bg-deep); }
 .statusbar, .toolbar { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border-bottom: 1px solid var(--border); }
 .statusbar { background: var(--bg-panel); }
 .toolbar { min-height: 42px; background: var(--bg-surface); font-size: var(--fs-xs); }
@@ -279,18 +279,18 @@ onBeforeUnmount(() => {
 .dot { width: 7px; height: 7px; border-radius: 999px; background: var(--accent-agent); box-shadow: 0 0 0 3px var(--accent-agent-dim); }
 .dot.success { background: var(--status-success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-success) 18%, transparent); }
 .dot.error { background: var(--status-error); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-error) 18%, transparent); }
-.empty, .building { display: grid; place-items: center; align-content: center; gap: 10px; min-height: 280px; padding: 32px; text-align: center; color: var(--text-muted); }
+.empty, .building, .viewport { flex: 1; min-height: 0; }
+.empty, .building { display: grid; place-items: center; align-content: safe center; gap: 10px; overflow: auto; overflow-wrap: anywhere; padding: 32px; text-align: center; color: var(--text-muted); }
 .empty strong, .building h2 { margin: 0; color: var(--text-primary); font-size: var(--fs-md); }
 .empty p, .building p { max-width: 460px; margin: 0; font-size: var(--fs-sm); }
 .buildIcon { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--border); border-radius: 16px; color: var(--accent-agent); background: var(--accent-agent-dim); }
-.building { min-height: 320px; }
 .building > :global(.w-full) { max-width: 420px; }
 .steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; margin-top: 8px; font-size: var(--fs-xs); }
 .steps span { color: var(--text-dim); }
 .steps span[data-active="true"] { color: var(--accent-agent); }
-.viewport { position: relative; flex: 1 1 auto; min-height: 0; padding: 10px; background: var(--bg-deep); }
+.viewport { position: relative; padding: 10px; background: var(--bg-deep); }
 .previewNotice { position: absolute; top: 18px; right: 18px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); background: color-mix(in srgb, var(--bg-panel) 92%, transparent); font-size: var(--fs-xs); }
-.frame { display: block; width: 100%; height: 100%; min-height: 300px; border: 1px solid var(--border); border-radius: var(--radius-md); background: white; }
+.frame { display: block; width: 100%; height: 100%; border: 1px solid var(--border); border-radius: var(--radius-md); background: white; }
 .console { flex: none; border-top: 1px solid var(--border); background: var(--bg-panel); }
 .console summary { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; cursor: pointer; list-style: none; }
 .console summary::-webkit-details-marker { display: none; }

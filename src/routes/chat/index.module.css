@@ -6,112 +6,64 @@
   flex-direction: column;
 }
 .work-area {
+  position: relative;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
-  display: flex;
 }
-.runtime-pane {
-  width: 0;
-  flex: 0 0 0;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  transition: width var(--dur-med) var(--ease-out), flex-basis var(--dur-med) var(--ease-out);
+:root:has(.work-area)::view-transition-group(root) {
+  animation-duration: var(--dur-fast);
 }
-.mode-split .runtime-pane {
-  width: var(--runtime-pane-width);
-  flex-basis: var(--runtime-pane-width);
+
+/* 单栏保留原始对话宽度。即使右栏的最小宽度已占满工作区，也不把对话挤到零宽。 */
+.work-area:not(.split) > [data-slot='panel']:first-child {
+  min-width: 100%;
+}
+.mode-chat .work-area > [data-slot='panel']:last-child,
+.mode-app .handle,
+.mode-chat .handle {
+  display: none;
+}
+/* 应用铺满整个工作区，对话保留布局但不可见且不可交互。 */
+.mode-app .work-area > [data-slot='panel']:first-child {
+  visibility: hidden;
 }
 .mode-app .runtime-pane {
-  width: 100%;
-  flex-basis: 100%;
+  position: absolute;
+  inset: 0;
 }
-/* 执行图与应用运行时共用同一条侧栏轨道,宽度由 --runtime-pane-width 统一驱动 */
-.graph-pane {
-  width: var(--runtime-pane-width);
-  flex: 0 0 var(--runtime-pane-width);
+.runtime-pane {
+  display: flex;
+  flex: 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  display: flex;
-  transition: width var(--dur-med) var(--ease-out), flex-basis var(--dur-med) var(--ease-out);
 }
-.graph-pane:global(.workbench-pane-enter-active),
-.graph-pane:global(.workbench-pane-leave-active) {
-  transition: width var(--dur-med) var(--ease-out), flex-basis var(--dur-med) var(--ease-out), opacity var(--dur-med) var(--ease-out);
+
+/* USplitter 以整个工作区计算像素宽度；分隔条的热区从对话栏内留出。 */
+.split .conversation {
+  margin-inline-end: 10px;
 }
-.graph-pane:global(.workbench-pane-enter-from),
-.graph-pane:global(.workbench-pane-leave-to) {
-  width: 0;
-  flex-basis: 0;
-  opacity: 0;
-}
-.split-resizer {
-  position: relative;
+.work-area > .handle {
   width: 10px;
-  flex: 0 0 10px;
-  align-self: stretch;
-  border: 0;
-  outline: 0;
+  margin-inline-start: -10px;
   background: var(--bg-deep);
-  cursor: col-resize;
-  touch-action: none;
 }
-.split-resizer::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
+.divider {
+  display: block;
+  height: 100%;
+}
+.divider::before {
+  display: block;
   width: 1px;
-  background: var(--border-visible);
+  height: 100%;
+  margin: auto;
   content: '';
-  transform: translateX(-50%);
+  background: var(--border-visible);
   transition: background var(--dur-fast), box-shadow var(--dur-fast);
 }
-.split-resizer:hover::before,
-.split-resizer:focus-visible::before,
-.split-resizer.resizing::before {
+.handle:hover .divider::before,
+.handle:focus-visible .divider::before,
+.handle[data-state='drag'] .divider::before {
   background: var(--accent-agent);
   box-shadow: 0 0 10px var(--accent-agent-glow);
-}
-.split-resizer:focus-visible { box-shadow: none; }
-:global(.workbench-pane-enter-active),
-:global(.workbench-pane-leave-active) {
-  transition: opacity var(--dur-med) var(--ease-out);
-}
-:global(.workbench-pane-enter-from),
-:global(.workbench-pane-leave-to) {
-  opacity: 0;
-}
-.runtime-pane:global(.workbench-pane-enter-active),
-.runtime-pane:global(.workbench-pane-leave-active) {
-  transition: width var(--dur-med) var(--ease-out), flex-basis var(--dur-med) var(--ease-out), opacity var(--dur-med) var(--ease-out);
-}
-.runtime-pane:global(.workbench-pane-enter-from),
-.runtime-pane:global(.workbench-pane-leave-to) {
-  width: 0;
-  flex-basis: 0;
-  opacity: 0;
-}
-:global(.split-divider-enter-active),
-:global(.split-divider-leave-active) {
-  transition: width var(--dur-med) var(--ease-out), flex-basis var(--dur-med) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
-}
-:global(.split-divider-enter-from),
-:global(.split-divider-leave-to) {
-  width: 0;
-  flex-basis: 0;
-  opacity: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .runtime-pane,
-  .graph-pane,
-  :global(.workbench-pane-enter-active),
-  :global(.workbench-pane-leave-active),
-  :global(.split-divider-enter-active),
-  :global(.split-divider-leave-active) {
-    transition-duration: 1ms;
-  }
 }
