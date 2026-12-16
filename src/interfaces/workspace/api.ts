@@ -1,4 +1,4 @@
-import type { WorkspaceMemberRole, WorkspaceType } from './model'
+import type { WorkspaceType } from './model'
 
 /** 工作区列表查询参数。 */
 export interface GetWorkspaceListParams {
@@ -31,12 +31,11 @@ export interface WorkspaceUpdateRequest {
 /** 邀请工作区成员请求。 */
 export interface WorkspaceMemberInviteRequest {
   email: string
-  role?: WorkspaceMemberRole
 }
 
 /** 更新工作区成员角色请求。 */
 export interface WorkspaceMemberRoleUpdateRequest {
-  role: WorkspaceMemberRole
+  role_ids: number[]
 }
 
 /** OpenAPI 将删除响应声明为通用字典。 */

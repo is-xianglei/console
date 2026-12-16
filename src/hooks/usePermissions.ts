@@ -12,23 +12,12 @@ export interface UsePermissionsReturn {
   can: (action: PermissionAction, resource: PermissionResource, target?: PermissionTarget) => PermissionDecision
 }
 
-/**
- * 权限可见性（R7）。
- *
- * 兜底「默认允许」：后端尚无权限模型时 `can` 默认 true，只集中已知目标级硬规则
- * （「不能删自己」迁自 usePeopleManager，owner 不可移除迁自 workspace-member-panel）。
- * 后端补齐后只改 `src/constants/permissions.ts`，按钮层消费 `can()` 不再各写判断。
- */
 export function usePermissions(): UsePermissionsReturn {
   const authStore = useAuthStore()
 
   function currentTarget(target?: PermissionTarget): PermissionTarget | undefined {
     const userId = authStore.state.user?.id
     const enriched = userId == null ? target : { ...target, currentUserId: userId }
-    if (!enriched) return undefined
-    // 操作发起者角色：留给 person 行级规则（A6：非管理员不能操作管理员），由按钮层用 workspace 成员角色传入。
-    const operator = authStore.state.user as { workspace_role?: string } | null
-    if (operator?.workspace_role) return { ...enriched, operatorRole: String(operator.workspace_role) }
     return enriched
   }
 
@@ -41,7 +30,15 @@ export function usePermissions(): UsePermissionsReturn {
       const decision = rule(resource, action, enriched)
       if (!decision.allowed) return decision
     }
-    return { allowed: true }
+    if (resource === 'person' || resource === 'people') {
+      return authStore.isPlatformAdmin ? { allowed: true } : { allowed: false, reason: '需要平台管理员权限' }
+    }
+    const codes = authStore.currentWorkspace?.permission_codes ?? []
+    let permission = resource + '.write'
+    if (resource === 'workspaceMember') permission = action === 'remove' ? 'member.remove' : 'role.manage'
+    if (resource === 'workspace') permission = action === 'delete' ? 'workspace.delete' : 'workspace.update'
+    if (resource === 'department' && ['create', 'delete'].includes(action)) permission = 'department.manage'
+    return codes.includes(permission) ? { allowed: true } : { allowed: false, reason: '没有操作权限' }
   }
 
   return { can }

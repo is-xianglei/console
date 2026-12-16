@@ -24,7 +24,7 @@ const toastAdd = vi.fn()
 vi.mock('@nuxt/ui/composables', () => ({
   useToast: () => ({ add: toastAdd }),
 }))
-const auth = { currentWorkspaceId: 1, currentWorkspace: { membership_role: 'owner' as string } }
+const auth = { currentWorkspaceId: 1, currentWorkspace: { permission_codes: ['team_definition.write'] } }
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('@/http/team-definition', () => ({
   createTeamDefinition: vi.fn(),
@@ -159,12 +159,12 @@ describe('useTeamEditor', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     setActivePinia(createPinia())
-    auth.currentWorkspace.membership_role = 'owner'
+    auth.currentWorkspace.permission_codes = ['team_definition.write']
   })
 
-  it('只有 owner / admin 能写', () => {
+  it('团队定义写权限', () => {
     expect(useTeamEditor().canManage.value).toBe(true)
-    auth.currentWorkspace.membership_role = 'member'
+    auth.currentWorkspace.permission_codes = []
     expect(useTeamEditor().canManage.value).toBe(false)
   })
 

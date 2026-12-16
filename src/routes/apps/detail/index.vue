@@ -49,7 +49,7 @@ const detail = computed(() => {
   return null
 })
 
-const canWrite = computed(() => isMarketWriter(authStore.currentWorkspace?.membership_role))
+const canWrite = computed(() => isMarketWriter(authStore.currentWorkspace?.permission_codes))
 
 /** 条目名称；条目的 name 为空时用当前版本的名称。 */
 const displayName = computed(() => {

@@ -51,7 +51,7 @@ function user(id: number, name: string): UserResponse {
 }
 
 function member(userId: number, role = 'member'): WorkspaceMemberDetailResponse {
-  return { id: userId, workspace_id: 3, user_id: userId, username: `u${userId}`, email: `u${userId}@example.com`, role, created_at: '2026-08-01T00:00:00Z' }
+  return { id: userId, workspace_id: 3, user_id: userId, username: `u${userId}`, email: `u${userId}@example.com`, roles: role === 'admin' ? [{ id: 1, code: 'admin', name: 'Admin', is_system: true }] : [], created_at: '2026-08-01T00:00:00Z' }
 }
 
 function group(id: number): GroupResponse {
@@ -67,7 +67,7 @@ beforeEach(() => {
   routeState.query = {}
   vi.stubGlobal('localStorage', { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() })
   setActivePinia(createPinia())
-  useAuthStore().state.user = user(1, 'me')
+  useAuthStore().state.user = { ...user(1, 'me'), is_platform_admin: true }
   vi.mocked(getUserList).mockResolvedValue([user(1, 'me'), user(2, 'alice'), user(3, 'bob')])
   // 当前登录用户默认也是管理员：可删除 admin（否则会被「非管理员不能操作管理员」拦截）。
   vi.mocked(getWorkspaceMemberList).mockResolvedValue([member(1, 'admin'), member(2, 'admin'), member(3)])

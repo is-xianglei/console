@@ -3,10 +3,9 @@ import { ApiError } from '@/http'
 import { getGroupList, getGroupMemberList } from '@/http/group'
 import { deleteUser } from '@/http/user'
 import type { GetUserListParams } from '@/interfaces/user/api'
-import { updateWorkspaceMemberRole } from '@/http/workspace'
 import type { GroupMemberResponse, GroupResponse } from '@/interfaces/group/model'
 import type { UserResponse } from '@/interfaces/user/model'
-import type { WorkspaceMemberDetailResponse, WorkspaceMemberRole } from '@/interfaces/workspace/model'
+import type { WorkspaceMemberDetailResponse } from '@/interfaces/workspace/model'
 import type { DepartmentTreeResponse } from '@/interfaces/department/model'
 import { useAuthStore } from '@/stores/auth'
 import { useDepartmentsStore } from '@/stores/departments'
@@ -34,11 +33,6 @@ interface GroupRoster {
 
 export type PeopleMembershipFilter = 'all' | 'member' | 'admin' | 'non-member'
 
-export const WORKSPACE_ROLE_OPTIONS = [
-  { value: 'member', label: '成员' },
-  { value: 'admin', label: '管理员' },
-]
-
 /** 左树本地搜索的过滤结果：命中节点保留祖先链（与部门搜索一致的交互）。 */
 export function filterPeopleTree(nodes: DepartmentTreeResponse[], predicate: (node: DepartmentTreeResponse) => boolean): DepartmentTreeResponse[] {
   const out: DepartmentTreeResponse[] = []
@@ -48,11 +42,6 @@ export function filterPeopleTree(nodes: DepartmentTreeResponse[], predicate: (no
     out.push({ ...node, children })
   }
   return out
-}
-
-export function workspaceRoleLabel(value?: string | null) {
-  if (!value) return '非成员'
-  return WORKSPACE_ROLE_OPTIONS.find((item) => item.value === value)?.label ?? value
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -140,7 +129,7 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
   const operatorRole = computed<string | undefined>(() => {
     const id = currentUserId.value
     if (id == null) return undefined
-    return workspaceMembers.value.find((item) => item.user_id === id)?.role
+    return workspaceMembers.value.find((item) => item.user_id === id)?.roles.find(role => role.is_system)?.code
   })
 
   const memberships = computed(() => new Map(workspaceMembers.value.map((item) => [item.user_id, item])))
@@ -158,7 +147,7 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
     const filter = state.membership
     return scopedPeople.value.filter((item) => filter === 'all'
       || (filter === 'member' && item.membership != null)
-      || (filter === 'admin' && item.membership?.role === 'admin')
+      || (filter === 'admin' && item.membership?.roles.some(role => role.is_system))
       || (filter === 'non-member' && item.membership == null))
   })
 
@@ -352,7 +341,7 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
   function canDeletePerson(row: PersonRow) {
     return can('delete', 'person', {
       id: row.id,
-      role: row.membership?.role,
+      role: row.membership?.roles.find(role => role.is_system)?.code,
       operatorRole: operatorRole.value,
     }).allowed
   }
@@ -361,7 +350,7 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
   function canTogglePerson(row: PersonRow) {
     return can('toggle', 'person', {
       id: row.id,
-      role: row.membership?.role,
+      role: row.membership?.roles.find(role => role.is_system)?.code,
       operatorRole: operatorRole.value,
     }).allowed
   }
@@ -465,27 +454,6 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
     }
   }
 
-  /**
-   * 变更工作区归属·角色：走 workspace http updateWorkspaceMemberRole(依赖 workspaceId)；
-   * 禁止把当前登录用户自己从管理员降级，成功后重拉 workspaceMembers。返回错误文案或 null。
-   */
-  async function updateRole(userId: number, role: string): Promise<string | null> {
-    if (assigning.value) return null
-    const workspaceId = boundWorkspaceId.value
-    if (!workspaceId) return '当前账号没有可用工作区'
-    if (isSelf(userId) && role !== 'admin') return '不能取消自己的管理员角色'
-    assigning.value = true
-    try {
-      await updateWorkspaceMemberRole(workspaceId, userId, { role: role as WorkspaceMemberRole })
-      await refresh()
-      return null
-    } catch (error) {
-      return errorMessage(error, '角色更新失败')
-    } finally {
-      assigning.value = false
-    }
-  }
-
   onScopeDispose(() => {
     loadRequest += 1
     peopleRequest += 1
@@ -549,6 +517,5 @@ export function usePeopleManager({ includeGroups = false }: { includeGroups?: bo
     confirmDelete,
     deleteSelected,
     updateDepartment,
-    updateRole,
   }
 }

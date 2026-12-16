@@ -3,7 +3,6 @@ import { computed, onMounted, ref, useCssModule, watch } from 'vue'
 import * as governanceApi from '@/http/ontology/governance'
 import type { ActionExecutionLog, SentinelNotification } from '@/interfaces/ontology/model'
 import { RelativeTime } from '@/components'
-import { isWorkspaceManager } from '@/routes/settings/sections'
 import { useAuthStore } from '@/stores/auth'
 import { firingFromApi, firingKeyPreview, firingNoChangeExplanation, sentinelFiringStatusLabel, type SentinelFiringView } from '../../sentinel-firings'
 import type { GraphWorkspaceStore } from '../../store'
@@ -56,7 +55,7 @@ const runtimeAccessible = computed(() => props.store.isRuntime.value)
 const trialRun = computed(() => (!runtimeAccessible.value && props.store.mode.value === 'trial' ? props.store.workspace.value?.trial_run ?? null : null))
 const counters = computed(() => trialCounters(trialRun.value))
 /** 只有工作区 owner / admin 能批准和拒绝。 */
-const canDecide = computed(() => isWorkspaceManager(authStore.currentWorkspace?.membership_role))
+const canDecide = computed(() => !!authStore.currentWorkspace?.permission_codes?.includes('ontology.manage'))
 
 const FILTERS = [
   { label: '全部', value: 'all' },

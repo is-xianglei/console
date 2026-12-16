@@ -21,7 +21,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 const access = computed<MarketAccess>(() => ({
-  role: authStore.currentWorkspace?.membership_role,
+  role: authStore.currentWorkspace?.permission_codes,
   isPlatformAdmin: authStore.isPlatformAdmin,
 }))
 const sections = computed(() => getVisibleMarketSections(access.value))

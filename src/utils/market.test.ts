@@ -108,9 +108,9 @@ function detail(installPreview: MarketInstallPreview | null): MarketListingDetai
 
 describe('isMarketWriter', () => {
   it('只有工作区所有者和管理员能上架、安装', () => {
-    expect(isMarketWriter('owner')).toBe(true)
-    expect(isMarketWriter('admin')).toBe(true)
-    expect(isMarketWriter('member')).toBe(false)
+    expect(isMarketWriter(['market.write'])).toBe(true)
+    expect(isMarketWriter(['market.write'])).toBe(true)
+    expect(isMarketWriter([])).toBe(false)
     expect(isMarketWriter(undefined)).toBe(false)
   })
 })
@@ -258,7 +258,7 @@ describe('getInstallActionState', () => {
     const blocked = preview({ can_proceed: false, blockers: ['本工作区已有同名 Agent: 助手'] })
     const state = getInstallActionState(detail(blocked), false)
     expect(state?.disabled).toBe(true)
-    expect(state?.reason).toBe('仅工作区所有者或管理员可以安装或升级')
+    expect(state?.reason).toBe('仅有市场写权限的成员可以安装或升级')
   })
 
   it('已是最新版本时按钮直接说明状态', () => {

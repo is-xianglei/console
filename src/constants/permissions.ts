@@ -1,14 +1,3 @@
-/**
- * 权限能力表（R7）。
- *
- * 当前无后端权限模型，`can` 默认放开（兜底「默认允许」），只集中登记**目标级**硬规则——
- * 例如「不能删除当前登录用户」（迁自 usePeopleManager）。
- * 后端接入权限后只改本文件：在 `targetRules` 里注册规则，或对 `can` 增加后端校验。
- *
- * TODO(权限)：后端字段来源待定。预计从用户角色 / 工作区角色 / 资源 owner 判断，
- * 在此处集中收敛，按钮层统一消费 `can()`，不再各写判断。
- */
-
 export type PermissionAction =
   | 'create'
   | 'edit'
@@ -110,18 +99,7 @@ export const targetRules: Record<string, TargetRule> = {
     }
     return { allowed: true }
   },
-  // skill：写操作（新建/编辑/启停/上传/删除）只有工作区 owner / admin 可调，member 只读。
-  // 角色未知（工作区列表未加载）按无权限处理，后端同样会返回 403。
-  skill: (_resource, _action, target) => {
-    const role = operatorRole(target)
-    if (role === 'owner' || role === 'admin') return { allowed: true }
-    return { allowed: false, reason: '仅工作区所有者或管理员可修改技能' }
-  },
-  // workspace member：owner 不可移除；非 admin 不可改角色。
-  workspaceMember: (_resource, _action, target) => {
-    if (target?.role === 'owner') return { allowed: false, reason: '工作区所有者不可移除' }
-    return { allowed: true }
-  },
+
 }
 
 export const ALL_PERMISSION_ACTIONS: PermissionAction[] = [

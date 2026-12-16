@@ -17,7 +17,6 @@ import type {
   ObjectRow,
   OntologyOverview,
 } from '@/interfaces/ontology/model'
-import { isWorkspaceManager } from '@/routes/settings/sections'
 import { useAuthStore } from '@/stores/auth'
 import type { OntologyTabProps } from '../../types'
 import { emptyCatalog, emptyOverview, isReleaseMissing } from '../../empty-release'
@@ -62,7 +61,7 @@ const router = useRouter()
 const toast = useToast()
 const authStore = useAuthStore()
 /** 照参考只有管理员能归属历史实例；后端 adopt-legacy 同样校验，非管理员 403。 */
-const canManage = computed(() => isWorkspaceManager(authStore.currentWorkspace?.membership_role))
+const canManage = computed(() => !!authStore.currentWorkspace?.permission_codes?.includes('ontology.manage'))
 
 const ontologyId = computed(() => props.ontology.id)
 

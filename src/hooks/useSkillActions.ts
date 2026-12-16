@@ -3,15 +3,10 @@ import { useToast } from '@nuxt/ui/composables'
 import type { SkillResponse } from '@/interfaces/skill/model'
 import { useAuthStore } from '@/stores/auth'
 import { useSkillsStore } from '@/stores/skills'
-import { usePermissions } from './usePermissions'
 
-/** skill 写权限：按当前工作区角色判断（规则在 constants/permissions.ts 的 skill）。 */
 export function useSkillWritePermission() {
   const authStore = useAuthStore()
-  const { can } = usePermissions()
-  return computed(() => can('edit', 'skill', {
-    operatorRole: authStore.currentWorkspace?.membership_role ?? undefined,
-  }).allowed)
+  return computed(() => !!authStore.currentWorkspace?.permission_codes?.includes('skill.write'))
 }
 
 /** skills 列表页与详情页共用的单项操作：写权限、启停开关、导出、删除确认。 */

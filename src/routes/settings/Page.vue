@@ -11,7 +11,7 @@ defineOptions({ name: 'SettingsPage' })
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-const role = computed(() => authStore.currentWorkspace?.membership_role)
+const role = computed(() => authStore.currentWorkspace?.permission_codes)
 const sections = computed(() => getVisibleSettingsSections(role.value))
 // 离开设置页时旧页面还在淡出，保持当前模块不变，避免内容闪回个人信息。
 const active = computed<SettingsSection>((previous) => (

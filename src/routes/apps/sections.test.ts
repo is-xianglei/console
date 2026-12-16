@@ -7,11 +7,11 @@ import {
   resolveMarketSection,
 } from './sections'
 
-const MEMBER = { role: 'member', isPlatformAdmin: false }
-const WORKSPACE_ADMIN = { role: 'admin', isPlatformAdmin: false }
-const PLATFORM_ADMIN = { role: 'member', isPlatformAdmin: true }
+const MEMBER = { role: [], isPlatformAdmin: false }
+const WORKSPACE_ADMIN = { role: ['market.write'], isPlatformAdmin: false }
+const PLATFORM_ADMIN = { role: [], isPlatformAdmin: true }
 
-function visibleKeys(access: { role: string; isPlatformAdmin: boolean }) {
+function visibleKeys(access: { role: string[]; isPlatformAdmin: boolean }) {
   return getVisibleMarketSections(access).map((section) => section.key)
 }
 
@@ -20,14 +20,14 @@ describe('市场模块可见性', () => {
     expect(visibleKeys(MEMBER)).toEqual(['discover', 'installed', 'updates'])
   })
 
-  it('工作区所有者或管理员能看到我的上架', () => {
+  it('有市场写权限的成员能看到我的上架', () => {
     expect(visibleKeys(WORKSPACE_ADMIN)).toEqual(['discover', 'installed', 'updates', 'mine'])
-    expect(visibleKeys({ role: 'owner', isPlatformAdmin: false })).toContain('mine')
+    expect(visibleKeys({ role: ['market.write'], isPlatformAdmin: false })).toContain('mine')
   })
 
   it('审核队列只看平台管理员标记，不看工作区角色', () => {
     expect(visibleKeys(PLATFORM_ADMIN)).toEqual(['discover', 'installed', 'updates', 'review'])
-    expect(visibleKeys({ role: 'owner', isPlatformAdmin: true })).toContain('review')
+    expect(visibleKeys({ role: ['market.write'], isPlatformAdmin: true })).toContain('review')
   })
 })
 

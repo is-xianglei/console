@@ -4,7 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import PersonFormModal from '../components/person-form-modal/index.vue'
 import { ApiError } from '@/http'
 import { getUserDetail } from '@/http/user'
-import { WORKSPACE_ROLE_OPTIONS, usePeopleManager, workspaceRoleLabel } from '@/hooks/usePeopleManager'
+import MemberRoles from '@/components/member-roles/index.vue'
+import { usePeopleManager } from '@/hooks/usePeopleManager'
 import { SELECT_NONE_VALUE } from '@/hooks/useOrganizationSupport'
 import type { UserResponse } from '@/interfaces/user/model'
 import { useAuthStore } from '@/stores/auth'
@@ -99,20 +100,6 @@ async function onDepartmentChange(value: unknown) {
   manager.showToast(`${personName.value} 的部门已更新为「${manager.departmentName(departmentId ? Number(departmentId) : null)}」`)
 }
 
-/** 角色变更：updateWorkspaceMemberRole → 重拉 workspaceMembers；自己不可降级。 */
-async function onRoleChange(value: unknown) {
-  if (!membership.value) return
-  const role = String(value ?? '')
-  if (!role || role === membership.value.role) return
-  const error = await manager.updateRole(userId.value, role)
-  if (error) {
-    loadingError.value = error
-    return
-  }
-  loadingError.value = ''
-  manager.showToast(`${personName.value} 的工作区角色已更新为「${workspaceRoleLabel(role)}」`)
-}
-
 async function confirmDelete() {
   if (!person.value || manager.deleting.value) return
   if (isSelf.value) {
@@ -145,7 +132,7 @@ watch(
         <div :class="styles.titleRow">
           <span :class="styles.titleIcon"><UIcon name="i-lucide-user-round" /></span>
           <div><h1>{{ personName || '人员详情' }}</h1><p v-if="person">USER-{{ person.id }} · <span class="mono">@{{ person.username }}</span> · {{ person.email }}</p><p v-else>查看人员身份信息与当前工作区的部门、角色、岗位归属。</p></div>
-          <UBadge v-if="person" :class="styles.roleBadge" :color="membership ? (membership.role === 'admin' ? 'primary' : 'success') : 'neutral'" variant="subtle" size="xs">{{ membership ? `工作区${workspaceRoleLabel(membership.role)}` : '非工作区成员' }}</UBadge>
+          <UBadge v-if="person" :class="styles.roleBadge" :color="membership ? (membership.roles.some(role => role.is_system) ? 'primary' : 'success') : 'neutral'" variant="subtle" size="xs">{{ membership ? (membership.roles.map(role => role.name).join('、') || '未分配角色') : '非工作区成员' }}</UBadge>
           <UBadge v-if="person && isSelf" color="primary" variant="subtle" size="xs">我</UBadge>
         </div>
       </div>
@@ -184,7 +171,7 @@ watch(
         <template v-if="membership">
           <div :class="styles.assignmentForm">
             <UFormField label="部门" :description="`归属于 ${workspaceName} 的部门；选择「未分配部门」即移出当前部门。`"><USelect :model-value="String(membership.department_id ?? SELECT_NONE_VALUE)" :items="manager.departmentOptions.value" :loading="manager.assigning.value" :disabled="manager.assigning.value" aria-label="部门" @update:model-value="onDepartmentChange" /></UFormField>
-            <UFormField label="工作区角色" :description="isSelf ? '不能修改自己的工作区角色。' : undefined"><USelect :model-value="membership.role" :items="WORKSPACE_ROLE_OPTIONS" :loading="manager.assigning.value" :disabled="manager.assigning.value || isSelf" aria-label="工作区角色" @update:model-value="onRoleChange" /></UFormField>
+            <UFormField label="工作区角色"><MemberRoles :member="membership" @saved="manager.refresh()" /></UFormField>
             <UFormField label="岗位" description="岗位随部门成员关系维护，可在部门详情页调整。"><UInput :model-value="membership.job_title || ''" placeholder="未填写" disabled aria-label="岗位" /></UFormField>
           </div>
           <dl :class="styles.meta">

@@ -87,7 +87,8 @@ describe('usePeopleEditor', () => {
       removeItem: vi.fn(),
     })
     setActivePinia(createPinia())
-    // 无 token 时 currentWorkspaceId 为 null，编辑器回退到 currentWorkspace(workspaces[0]).id。
+    // 测试只模拟 Pinia 中的工作区选择。
+    vi.spyOn(useAuthStore(), 'currentWorkspaceId', 'get').mockReturnValue(3)
     useAuthStore().state.workspaces = [workspace()]
   })
 
@@ -164,7 +165,7 @@ describe('usePeopleEditor', () => {
     const ok = await editor.saveDraft({ onSaved })
     expect(ok).toBe(true)
     expect(createUser).toHaveBeenCalledWith({ username: 'lisi', email: 'lisi@example.com', password: 'secret123', full_name: '李四' })
-    expect(inviteWorkspaceMember).toHaveBeenCalledWith(3, { email: 'lisi@example.com', role: 'member' })
+    expect(inviteWorkspaceMember).toHaveBeenCalledWith(3, { email: 'lisi@example.com' })
     expect(editor.error.value).toBe('')
     expect(editor.createdUserId.value).toBeNull()
     expect(toastAdd).toHaveBeenCalledWith({ title: '人员「李四」已创建', color: 'success' })
