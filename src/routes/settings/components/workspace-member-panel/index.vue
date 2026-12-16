@@ -3,7 +3,7 @@ import type { FormError } from '@nuxt/ui'
 import { useToast } from '@nuxt/ui/composables'
 import { computed, reactive, ref } from 'vue'
 import type { WorkspaceMemberDetailResponse } from '@/interfaces/workspace/model'
-import type { WorkspaceMemberRole } from '@/interfaces/workspace/model'
+import MemberRoles from '@/components/member-roles/index.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspacesStore } from '@/stores/workspaces'
 
@@ -17,33 +17,14 @@ const workspacesStore = useWorkspacesStore()
 const toast = useToast()
 const inviteOpen = ref(false)
 const inviting = ref(false)
-const roleUpdatingId = ref<number | null>(null)
 const pendingRemove = ref<WorkspaceMemberDetailResponse | null>(null)
 const removing = ref(false)
 const error = ref('')
-const inviteForm = reactive({
-  email: '',
-  role: 'member' as WorkspaceMemberRole,
-})
-const allRoleItems: Array<{ label: string; value: WorkspaceMemberRole }> = [
-  { label: '管理员', value: 'admin' },
-  { label: '成员', value: 'member' },
-]
-const roleLabel: Record<string, string> = {
-  owner: '所有者',
-  admin: '管理员',
-  member: '成员',
-}
+const inviteForm = reactive({ email: '' })
 const currentUserId = computed(() => authStore.state.user?.id ?? null)
-const currentMembership = computed(() => workspacesStore.state.members.find(
-  (member) => member.user_id === currentUserId.value,
-))
-const currentRole = computed(() => currentMembership.value?.role ?? 'member')
 const actionDisabled = computed(() => props.disabled || workspacesStore.state.mutating)
-const canInvite = computed(() => ['owner', 'admin'].includes(currentRole.value))
-const inviteRoleItems = computed(() => (
-  currentRole.value === 'owner' ? allRoleItems : allRoleItems.filter((item) => item.value === 'member')
-))
+const permissions = computed(() => authStore.currentWorkspace?.permission_codes ?? [])
+const canInvite = computed(() => permissions.value.includes('member.invite'))
 const removeDescription = computed(() => (
   pendingRemove.value
     ? `将「${pendingRemove.value.full_name || pendingRemove.value.username}」从当前工作区移除，该成员将立即失去当前工作区访问权限。`
@@ -69,7 +50,6 @@ function validateInvite(values: Partial<typeof inviteForm>): FormError[] {
 function openInvite() {
   if (actionDisabled.value) return
   inviteForm.email = ''
-  inviteForm.role = 'member'
   error.value = ''
   inviteOpen.value = true
 }
@@ -84,7 +64,6 @@ async function onInvite() {
   error.value = ''
   const message = await workspacesStore.inviteMember({
     email: inviteForm.email.trim(),
-    role: inviteForm.role,
   })
   if (!message) await refreshAuthWorkspaces()
   inviting.value = false
@@ -96,36 +75,9 @@ async function onInvite() {
   toast.add({ title: '邀请已发送', color: 'success', icon: 'i-lucide-mail-check' })
 }
 
-function canChangeRole(member: WorkspaceMemberDetailResponse) {
-  return currentRole.value === 'owner' && member.role !== 'owner'
-}
-
-function editableRole(member: WorkspaceMemberDetailResponse): WorkspaceMemberRole {
-  return member.role === 'admin' ? 'admin' : 'member'
-}
-
 function canRemove(member: WorkspaceMemberDetailResponse) {
-  if (member.user_id === currentUserId.value || member.role === 'owner') return false
-  if (currentRole.value === 'owner') return true
-  return currentRole.value === 'admin' && member.role === 'member'
-}
-
-async function onRoleChange(member: WorkspaceMemberDetailResponse, role: string) {
-  if (
-    actionDisabled.value
-    || roleUpdatingId.value !== null
-    || (role !== 'admin' && role !== 'member')
-  ) return
-  roleUpdatingId.value = member.user_id
-  error.value = ''
-  const message = await workspacesStore.changeMemberRole(member.user_id, { role })
-  if (!message) await refreshAuthWorkspaces()
-  roleUpdatingId.value = null
-  if (message) {
-    error.value = message
-    return
-  }
-  toast.add({ title: '成员角色已更新', color: 'success', icon: 'i-lucide-user-cog' })
+  if (member.user_id === currentUserId.value || !permissions.value.includes('member.remove')) return false
+  return !member.roles.some(role => role.is_system) || permissions.value.includes('role.manage')
 }
 
 async function onRemove() {
@@ -170,7 +122,7 @@ async function onRemove() {
       :description="error"
     />
 
-    <UCard :ui="{ body: 'py-0 sm:py-0' }">
+    <UCard v-if="permissions.includes('member.read')" :ui="{ body: 'py-0 sm:py-0' }">
       <ul v-if="workspacesStore.state.loading" :class="$style.rows" aria-busy="true">
         <li v-for="index in 3" :key="index" :class="$style.row">
           <USkeleton class="size-8 rounded-full" />
@@ -206,21 +158,9 @@ async function onRemove() {
             </span>
             <span :class="$style.rowMeta">{{ member.email }}</span>
           </div>
-          <div :class="[$style.rowActions, canChangeRole(member) && $style.editableActions]">
-            <USelect
-              v-if="canChangeRole(member)"
-              :class="$style.control"
-              :model-value="editableRole(member)"
-              :items="allRoleItems"
-              value-key="value"
-              :disabled="actionDisabled || roleUpdatingId !== null"
-              :loading="roleUpdatingId === member.user_id"
-              :aria-label="`更新 ${member.username} 的角色`"
-              @update:model-value="onRoleChange(member, String($event))"
-            />
-            <span v-else :class="$style.roleText">{{ roleLabel[member.role] ?? member.role }}</span>
-            <!-- 有移除权限的人看到的列表里，为不可移除的行占位，让角色列右对齐 -->
-            <span v-if="canInvite" :class="$style.removeSlot">
+          <div :class="[$style.rowActions, $style.editableActions]">
+            <MemberRoles :member="member" :disabled="actionDisabled" @saved="workspacesStore.reloadMembers()" />
+            <span v-if="permissions.includes('member.remove')" :class="$style.removeSlot">
               <UButton
                 v-if="canRemove(member)"
                 color="neutral"
@@ -239,7 +179,7 @@ async function onRemove() {
     <UModal
       v-model:open="inviteOpen"
       title="邀请工作区成员"
-      description="被邀请用户接受后即可访问当前工作区。"
+      description="请将工作区 ID 告知对方。接受邀请后需另行分配角色。"
       :close="!inviting"
       :dismissible="!inviting"
     >
@@ -254,14 +194,6 @@ async function onRemove() {
         >
           <UFormField label="用户邮箱" name="email" required>
             <UInput v-model="inviteForm.email" class="w-full" type="email" autocomplete="email" />
-          </UFormField>
-          <UFormField label="成员角色" name="role" required>
-            <USelect
-              v-model="inviteForm.role"
-              class="w-full"
-              :items="inviteRoleItems"
-              value-key="value"
-            />
           </UFormField>
         </UForm>
       </template>

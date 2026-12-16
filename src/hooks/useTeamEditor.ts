@@ -179,8 +179,7 @@ export function teamSaveErrorRows(error: TeamSaveError | null, form: TeamFormMod
 export function useTeamWriteAccess() {
   const authStore = useAuthStore()
   return computed(() => {
-    const role = authStore.currentWorkspace?.membership_role
-    return role === 'owner' || role === 'admin'
+    return !!authStore.currentWorkspace?.permission_codes?.includes('team_definition.write')
   })
 }
 

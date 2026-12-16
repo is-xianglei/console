@@ -6,21 +6,20 @@ import { useMarketStore } from '@/stores/market'
 import { buildListingQuery } from '@/utils/market'
 import { useListUrlState } from './useListUrlState'
 
-/** 类型筛选：全部 / Agent / Skill。 */
+/** 类型筛选：由应用市场资源导航驱动，保留 all 兼容旧地址。 */
 export type MarketKindFilter = MarketListingKind | 'all'
 
 /**
  * 市场「发现」页：类型、分类、关键词、仅官方、分页都写入 URL（useListUrlState），任一变化都重新拉取。
  * 关键词先写在输入框草稿里，回车或点「查询」才生效，避免每输入一个字就请求一次。
  */
-export function useMarketBrowse() {
+export function useMarketBrowse(defaultKind: MarketKindFilter = 'all') {
   const marketStore = useMarketStore()
   const authStore = useAuthStore()
 
-  // 类型、分类、关键词、仅官方、每页条数变化时页码自动回到第 1 页（useListUrlState 的默认行为）。
+  // 类型由父页面的一级资源导航决定，不纳入筛选 URL 状态，重置筛选时也不会丢失当前资源类型。
   const { state, reset } = useListUrlState({
     defaults: {
-      kind: 'all' as MarketKindFilter,
       category: 'all',
       keyword: '',
       official: false,
@@ -37,7 +36,6 @@ export function useMarketBrowse() {
   const total = computed(() => marketStore.state.browseTotal)
   const loading = computed(() => marketStore.state.browseLoading)
   const hasActiveFilter = computed(() => {
-    if (state.kind !== 'all') return true
     if (state.category !== 'all') return true
     if (state.official) return true
     return state.keyword !== ''
@@ -46,7 +44,7 @@ export function useMarketBrowse() {
   async function load() {
     const request = ++loadRequest
     loadError.value = ''
-    const error = await marketStore.loadBrowsePage(buildListingQuery(state))
+    const error = await marketStore.loadBrowsePage(buildListingQuery({ ...state, kind: defaultKind }))
     // 只认最后一次请求的结果，先发后到的旧请求不覆盖错误提示。
     if (request === loadRequest) loadError.value = error ?? ''
   }
@@ -55,7 +53,6 @@ export function useMarketBrowse() {
   watch(
     () => [
       authStore.currentWorkspaceId,
-      state.kind,
       state.category,
       state.keyword,
       state.official,

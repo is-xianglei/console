@@ -28,7 +28,6 @@ const workspaceBusy = computed(() => (
 const activeWorkspaceId = computed(() => authStore.currentWorkspaceId)
 const currentWorkspace = computed(() =>
   authStore.state.workspaces.find((workspace) => workspace.id === activeWorkspaceId.value)
-  ?? authStore.state.workspaces[0]
   ?? null,
 )
 const workspaceCode = computed(() => currentWorkspace.value?.slug.slice(0, 3).toUpperCase() || 'WS')
@@ -68,6 +67,11 @@ async function switchWorkspace(workspaceId: number) {
     ])
     if (!userLoaded) throw new Error('登录状态已失效，请重新登录')
     if (!workspacesLoaded) throw new Error('工作区列表刷新失败')
+    if (!authStore.currentWorkspace?.permission_codes?.includes('session.read')) {
+      consoleStore.resetConsole()
+      await router.push({ name: 'settings', params: { section: 'workspaces' } })
+      return
+    }
     await consoleStore.reloadConsole()
     await router.push({
       name: 'chat',

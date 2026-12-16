@@ -34,3 +34,41 @@ export interface WorkbenchApp {
   measures: RuntimeMeasure[]
   events: string[]
 }
+
+/** 当前浏览器中的应用配置，绑定创建时选定的发布版本。 */
+export interface CustomWorkbenchApp {
+  id: string
+  name: string
+  description?: string
+  /** 服务端应用 ID。存在时使用真实构建与预览运行时。 */
+  applicationId?: string
+  ontologyId: number
+  ontologyName: string
+  releaseId: number
+  releaseVersion: string
+  lifecycle?: WorkbenchAppLifecycle
+}
+
+export interface AppDraftSnapshot {
+  revision: number
+  summaryVersion: '1.3.0' | '1.2.0' | null
+  summarySource: 'orders' | 'at-risk'
+}
+
+export interface AppVersion {
+  number: string
+  snapshot: AppDraftSnapshot
+}
+
+export interface WorkbenchAppLifecycle {
+  draft: AppDraftSnapshot | null
+  versions: AppVersion[]
+  current: string | null
+}
+
+export interface AppPreviewSelection {
+  path: string
+  label: string
+  version: string
+  orderId?: string
+}

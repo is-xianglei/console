@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, useId, watch } from 'vue'
 import type { DropdownMenuItem, FormError } from '@nuxt/ui'
 import { useToast } from '@nuxt/ui/composables'
 import { useRoute, useRouter } from 'vue-router'
 import WorkspaceSelector from '@/components/workspace-selector/index.vue'
 import { WORKBENCH_APPS } from '@/constants'
-import type { Session, SessionAppId } from '@/interfaces'
+import { createApplicationDevelopmentSession } from '@/http/applications'
+import type { CustomWorkbenchApp, Session } from '@/interfaces'
 import { useConsoleStore } from '@/stores/console'
 import { useTeamsStore } from '@/stores/teams'
+import { useWorkbenchAppsStore } from '@/stores/workbench-apps'
 import { parseShareIdList } from '@/utils/session-share'
+import CreateAppDialog from '../create-app-dialog/index.vue'
+import SidebarDialog from '../sidebar-dialog/index.vue'
+import SidebarSection from '../sidebar-section/index.vue'
+import SidebarSessionRow from '../sidebar-session-row/index.vue'
 
 defineOptions({ name: 'SessionSidebar' })
 
@@ -18,24 +24,26 @@ const route = useRoute()
 const toast = useToast()
 const consoleStore = useConsoleStore()
 const teamsStore = useTeamsStore()
+const workbenchApps = useWorkbenchAppsStore()
 const { state, selectSession, newSession, openApp, renameSession, deleteSessions } = consoleStore
+const panelId = useId()
 
-const selectMode = ref(false)
-const selected = ref<Set<string>>(new Set())
+const appsOpen = ref(true)
+const generalOpen = ref(true)
+const createOpen = ref(false)
+const expandedApps = ref(new Set<string>())
+const managing = ref<'apps' | 'general' | null>(null)
+const selected = ref(new Set<string>())
 const editingId = ref<string | null>(null)
 const editingText = ref('')
-const editInput = ref<{ inputRef?: HTMLInputElement } | null>(null)
-const collapsedApps = ref<Set<string>>(new Set(['quality', 'schedule', 'energy']))
 const deleteConfirmOpen = ref(false)
-const pendingDeleteIds = ref<string[]>([])
+const pendingDelete = ref<{ sessionIds: string[]; appIds: string[]; appName?: string } | null>(null)
 const deleting = ref(false)
 const sharingSession = ref<Session | null>(null)
 const sharing = ref(false)
 const shareForm = reactive({
   visibility: 'private' as 'private' | 'workspace' | 'public',
-  users: '',
-  departments: '',
-  groups: '',
+  users: '', departments: '', groups: '',
 })
 const visibilityItems = [
   { value: 'private', label: '仅自己' },
@@ -44,91 +52,126 @@ const visibilityItems = [
 ]
 
 const generalSessions = computed(() => state.sessions.filter((session) => !session.appId))
+const appGroups = computed(() => {
+  const definitions = [
+    ...workbenchApps.apps.map((app) => ({ id: app.id, name: app.name, icon: 'boxes', status: null })),
+    ...WORKBENCH_APPS.filter((app) => !workbenchApps.hiddenAppIds.includes(app.id))
+      .map((app) => ({ id: app.id, name: app.name, icon: app.icon, status: app.status })),
+  ]
+  const groups = definitions.map((app) => ({
+    ...app, available: true, sessions: state.sessions.filter((session) => session.appId === app.id),
+  }))
+  const known = new Set(groups.map((group) => group.id))
+  const remaining = state.sessions.filter((session) => session.appId && !known.has(session.appId))
+  if (remaining.length) {
+    groups.push({ id: 'other', name: '其他应用会话', icon: 'blocks', status: null, available: false, sessions: remaining })
+  }
+  return groups
+})
 
-/** Team 会话的标识名：取不到列表时单独查详情，后端没有了显示「Team 已删除」。 */
+function canDeleteSession(session: Session) {
+  return !session.readOnly && !(session.id === state.activeSessionId && state.busy && !/^\d+$/.test(session.id))
+}
+const selectableApps = computed(() => workbenchApps.scope
+  ? appGroups.value.filter((app) => app.available && app.sessions.every(canDeleteSession))
+  : [])
+const selectableGeneral = computed(() => generalSessions.value.filter(canDeleteSession))
+const selectable = computed(() => (managing.value === 'apps' ? selectableApps.value : selectableGeneral.value).map((item) => item.id))
+const allSelected = computed(() => selectable.value.length > 0 && selectable.value.every((id) => selected.value.has(id)))
+const selectionCount = computed(() => selectable.value.filter((id) => selected.value.has(id)).length)
+const activeGroupId = computed(() => {
+  if (!state.activeAppId) return null
+  return appGroups.value.some((group) => group.id === state.activeAppId) ? state.activeAppId : 'other'
+})
+
 watch(() => [...new Set(state.sessions.map((session) => session.teamDefinitionId).filter((id): id is number => id != null))], (ids) => {
   for (const id of ids) void teamsStore.resolveTeamName(id)
 }, { immediate: true })
 
-function teamLabel(teamId: number) {
+watch(activeGroupId, (id) => {
+  if (id) expandedApps.value.add(id)
+}, { immediate: true })
+
+watch(() => workbenchApps.scope, () => {
+  expandedApps.value.clear()
+  exitManage()
+  createOpen.value = false
+  deleteConfirmOpen.value = false
+  sharingSession.value = null
+})
+
+function teamLabel(teamId: number | null | undefined) {
+  if (teamId == null) return undefined
   const name = teamsStore.teamName(teamId)
   return name === null ? 'Team 已删除' : `Team · ${name ?? teamId}`
 }
-const knownAppIds = new Set<string>(WORKBENCH_APPS.map((app) => app.id))
-const appGroups = computed(() => {
-  const groups: Array<{
-    id: string
-    name: string
-    icon: string
-    status: 'nominal' | 'warning'
-    sessions: Session[]
-    appId?: SessionAppId
-  }> = WORKBENCH_APPS.map((app) => ({
-    ...app,
-    appId: app.id,
-    sessions: state.sessions.filter((session) => session.appId === app.id),
-  }))
-  const unavailableSessions = state.sessions.filter((session) => session.appId && !knownAppIds.has(session.appId))
-  if (unavailableSessions.length) {
-    groups.push({ id: 'other', name: '其他应用会话', icon: 'blocks', status: 'nominal', sessions: unavailableSessions })
-  }
-  return groups
-})
-const activeAppId = computed<SessionAppId | null>(() => state.activeAppId)
-const activeAppGroupId = computed(() => activeAppId.value && knownAppIds.has(activeAppId.value) ? activeAppId.value : activeAppId.value ? 'other' : null)
-const allSelected = computed(() => state.sessions.length > 0 && state.sessions.every((session) => selected.value.has(session.id)))
-const selectedReadOnly = computed(() => [...selected.value].some((id) => state.sessions.find((session) => session.id === id)?.readOnly))
-
-watch(activeAppGroupId, (id) => {
-  if (!id) return
-  const next = new Set(collapsedApps.value)
-  next.delete(id)
-  collapsedApps.value = next
-}, { immediate: true })
-
-watch(() => state.sessions.map((session) => session.id).join('|'), () => {
-  selected.value = new Set()
-  selectMode.value = false
-  editingId.value = null
-})
 
 function toggleApp(id: string) {
-  const next = new Set(collapsedApps.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  collapsedApps.value = next
+  if (expandedApps.value.has(id)) expandedApps.value.delete(id)
+  else expandedApps.value.add(id)
+}
+
+function navigateToChat() {
+  void router.push({ name: 'chat', params: state.activeSessionId ? { sessionId: state.activeSessionId } : {} })
+  emit('navigate')
 }
 
 function onItemClick(session: Session) {
-  if (editingId.value === session.id) return
-  if (selectMode.value) toggleSelect(session.id)
-  else {
-    selectSession(session.id)
-    void router.push({ name: 'chat', params: { sessionId: session.id } })
-    emit('navigate')
+  if (managing.value === 'general' && !session.appId) {
+    toggleSelect(session.id)
+    return
   }
+  selectSession(session.id)
+  navigateToChat()
 }
 
-function onOpenApp(appId: SessionAppId) {
+function onOpenApp(appId: string) {
+  if (workbenchApps.apps.some((app) => app.id === appId) && !state.sessions.some((session) => session.appId === appId)) {
+    onNewAppSession(appId)
+    return
+  }
+  expandedApps.value.add(appId)
   openApp(appId)
-  const sessionId = state.activeSessionId || undefined
-  void router.push({ name: 'chat', params: sessionId ? { sessionId } : {} })
-  emit('navigate')
+  navigateToChat()
 }
 
 function onNewSession() {
+  exitManage()
+  generalOpen.value = true
   newSession()
-  void router.push({ name: 'chat', params: state.activeSessionId ? { sessionId: state.activeSessionId } : {} })
-  emit('navigate')
+  navigateToChat()
 }
 
-function onNewAppSession(appId: SessionAppId) {
-  newSession(appId)
-  const next = new Set(collapsedApps.value)
-  next.delete(appId)
-  collapsedApps.value = next
-  void router.push({ name: 'chat', params: state.activeSessionId ? { sessionId: state.activeSessionId } : {} })
-  emit('navigate')
+async function onNewAppSession(appId: string) {
+  exitManage()
+  appsOpen.value = true
+  expandedApps.value.add(appId)
+
+  const app = workbenchApps.apps.find((item) => item.id === appId)
+  if (app?.applicationId == null) {
+    newSession(appId)
+    navigateToChat()
+    return
+  }
+
+  try {
+    const session = await createApplicationDevelopmentSession(app.applicationId)
+    const loaded = await consoleStore.reloadConsole(String(session.id))
+    if (!loaded) throw new Error('应用开发会话加载失败')
+  } catch (error) {
+    toast.add({
+      title: '应用开发会话创建失败',
+      description: error instanceof Error ? error.message : '请稍后重试。',
+      color: 'error',
+      icon: 'i-lucide-circle-alert',
+    })
+    return
+  }
+  navigateToChat()
+}
+
+function onAppCreated(app: CustomWorkbenchApp) {
+  onNewAppSession(app.id)
 }
 
 function replaceActiveChatRoute() {
@@ -136,27 +179,108 @@ function replaceActiveChatRoute() {
   void router.replace({ name: 'chat', params: state.activeSessionId ? { sessionId: state.activeSessionId } : {} })
 }
 
-function toggleSelectMode() {
-  selectMode.value = !selectMode.value
-  selected.value = new Set()
+function exitManage() {
+  managing.value = null
+  selected.value.clear()
   editingId.value = null
 }
 
+function toggleManage(section: 'apps' | 'general') {
+  if (managing.value === section) {
+    exitManage()
+    return
+  }
+  exitManage()
+  managing.value = section
+  if (section === 'apps') appsOpen.value = true
+  else generalOpen.value = true
+}
+
 function toggleSelect(id: string) {
-  const next = new Set(selected.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  selected.value = next
+  if (!selectable.value.includes(id)) return
+  if (selected.value.has(id)) selected.value.delete(id)
+  else selected.value.add(id)
 }
 
 function toggleSelectAll() {
-  selected.value = allSelected.value ? new Set() : new Set(state.sessions.map((session) => session.id))
+  selected.value = allSelected.value ? new Set() : new Set(selectable.value)
 }
 
 function requestDelete(ids: string[]) {
-  if (!ids.length || ids.some((id) => state.sessions.find((session) => session.id === id)?.readOnly)) return
-  pendingDeleteIds.value = ids
+  if (!ids.length || state.sessions.some((session) => ids.includes(session.id) && !canDeleteSession(session))) return
+  pendingDelete.value = { sessionIds: ids, appIds: [] }
   deleteConfirmOpen.value = true
+}
+
+function requestBatchDelete() {
+  const ids = selectable.value.filter((id) => selected.value.has(id))
+  if (!ids.length) return
+  if (managing.value === 'general') {
+    requestDelete(ids)
+    return
+  }
+  const groups = selectableApps.value.filter((app) => ids.includes(app.id))
+  pendingDelete.value = {
+    appIds: ids,
+    sessionIds: groups.flatMap((app) => app.sessions.map((session) => session.id)),
+    appName: groups.length === 1 ? groups[0]?.name : undefined,
+  }
+  deleteConfirmOpen.value = true
+}
+
+const deleteTitle = computed(() => {
+  const target = pendingDelete.value
+  if (target?.appName) return `删除「${target.appName}」？`
+  if (target?.appIds.length) return `删除 ${target.appIds.length} 个应用？`
+  return (target?.sessionIds.length ?? 0) > 1 ? `删除 ${target?.sessionIds.length} 条会话？` : '删除会话？'
+})
+const deleteDescription = computed(() => {
+  const target = pendingDelete.value
+  if (target?.appIds.length) {
+    const appImpact = '所选应用将从当前浏览器的工作区侧栏移除。'
+    const sessionImpact = target.sessionIds.length ? `同时删除其下全部 ${target.sessionIds.length} 条会话。删除后无法恢复。` : ''
+    return appImpact + sessionImpact
+  }
+  return '删除后无法恢复。'
+})
+
+function startRename(session: Session) {
+  if (session.readOnly) return
+  editingId.value = session.id
+  editingText.value = session.title
+}
+
+function commitRename() {
+  const id = editingId.value
+  if (!id) return
+  editingId.value = null
+  void renameSession(id, editingText.value)
+}
+
+async function confirmDelete() {
+  const target = pendingDelete.value
+  if (!target || deleting.value) return
+  const scope = workbenchApps.scope
+  const activeBefore = state.activeSessionId
+  deleting.value = true
+  try {
+    const ok = await deleteSessions(target.sessionIds, target.appIds)
+    if (scope !== workbenchApps.scope) return
+    if (!ok) {
+      toast.add({ title: '删除失败', description: target.appIds.length ? '应用会话可能已发生变化，请刷新后重试。' : '请检查会话权限或稍后重试。', color: 'error' })
+      return
+    }
+    if (state.activeSessionId !== activeBefore) replaceActiveChatRoute()
+    if (target.appIds.length) workbenchApps.removeApps(target.appIds, target.sessionIds)
+    deleteConfirmOpen.value = false
+    exitManage()
+    toast.add({ title: target.appIds.length ? '应用已删除' : '会话已删除', color: 'success' })
+  } catch {
+    deleteConfirmOpen.value = false
+    toast.add({ title: '应用未能移除', description: target.sessionIds.length ? '关联会话已删除。请检查浏览器存储设置后重新移除应用。' : '请检查浏览器存储设置后重试。', color: 'error' })
+  } finally {
+    deleting.value = false
+  }
 }
 
 function openShare(session: Session) {
@@ -235,230 +359,99 @@ function sessionMenuItems(session: Session): DropdownMenuItem[] {
   ]
 }
 
-async function startRename(session: Session) {
-  if (session.readOnly) return
-  editingId.value = session.id
-  editingText.value = session.title
-  await nextTick()
-  editInput.value?.inputRef?.focus()
-  editInput.value?.inputRef?.select()
-}
-
-async function commitRename() {
-  if (!editingId.value) return
-  await renameSession(editingId.value, editingText.value)
-  editingId.value = null
-}
-
-function cancelRename() {
-  editingId.value = null
-}
-
-async function confirmDelete() {
-  if (!pendingDeleteIds.value.length || deleting.value) return
-  deleting.value = true
-  const ids = [...pendingDeleteIds.value]
-  const removedActive = ids.includes(state.activeSessionId)
-  await deleteSessions(ids)
-  if (removedActive) replaceActiveChatRoute()
-  deleting.value = false
-  deleteConfirmOpen.value = false
-  pendingDeleteIds.value = []
-  if (selectMode.value) {
-    selected.value = new Set()
-    selectMode.value = false
-  }
-}
 </script>
 
 <template>
   <aside :class="[$style['left-bar'], 'left-bar']">
     <WorkspaceSelector />
 
-    <header :class="$style['sidebar-head']">
-      <h2>应用与会话</h2>
-      <UButton
-        color="neutral"
-        variant="ghost"
-        square
-        :class="[$style['head-action'], { [$style.active]: selectMode }]"
-        :title="selectMode ? '退出批量管理' : '批量管理'"
-        @click="toggleSelectMode"
-      >
-        <i class="icon icon-list-checks"></i>
-      </UButton>
-      <UButton color="neutral" variant="ghost" square :class="$style['head-action']" title="新建会话" @click="onNewSession">
-        <i class="icon icon-square-pen"></i>
-      </UButton>
-    </header>
+    <div :class="$style['quick-actions']">
+      <UButton color="neutral" variant="ghost" icon="i-lucide-square-pen" label="新建对话" :class="$style['quick-action']" @click="onNewSession" />
+      <UButton color="neutral" variant="ghost" icon="i-lucide-plus" label="创建应用" :class="$style['quick-action']" @click="createOpen = true" />
+    </div>
 
     <div :class="$style['sidebar-content']">
-      <div v-if="selectMode" :class="$style['batch-bar']">
-        <UButton color="neutral" variant="ghost" @click="toggleSelectAll"><i :class="`icon icon-${allSelected ? 'square-check-big' : 'square'}`"></i>全选</UButton>
-        <span class="mono">{{ selected.size }}</span>
-        <UButton color="error" variant="ghost" square :disabled="!selected.size || selectedReadOnly" aria-label="删除选中的会话" @click="requestDelete([...selected])"><i class="icon icon-trash-2"></i></UButton>
-      </div>
-
-      <section :class="$style['nav-section']">
-        <div :class="$style['section-label']">运行中的应用</div>
-        <div
-          v-for="app in appGroups"
-          :key="app.id"
-          :class="[$style['app-group'], { [$style.collapsed]: collapsedApps.has(app.id) }]"
-        >
-          <div :class="$style['app-node-wrap']">
-            <UButton
-              color="neutral"
-              variant="ghost"
-              :class="$style['app-toggle']"
-              :title="collapsedApps.has(app.id) ? `展开${app.name}会话` : `收起${app.name}会话`"
-              :aria-label="collapsedApps.has(app.id) ? `展开${app.name}会话` : `收起${app.name}会话`"
-              :aria-expanded="!collapsedApps.has(app.id)"
-              @click="toggleApp(app.id)"
-            >
-              <i :class="[$style['twisty'], 'icon icon-chevron-down']"></i>
-            </UButton>
-            <UButton
-              color="neutral"
-              variant="ghost"
-              :class="[$style['app-node'], { [$style.active]: activeAppGroupId === app.id }]"
-              :disabled="!app.appId"
-              :title="app.appId ? `打开${app.name}` : app.name"
-              @click="app.appId && onOpenApp(app.appId)"
-            >
-              <span :class="$style['app-icon']"><i :class="`icon icon-${app.icon}`"></i></span>
-              <span :class="$style['item-text']">{{ app.name }}</span>
-              <UChip as="span" standalone size="xs" :ui="{ base: `dot ${app.status}` }" :title="app.status === 'warning' ? '存在告警' : '运行正常'" :aria-label="app.status === 'warning' ? '存在告警' : '运行正常'" />
-            </UButton>
-            <UButton v-if="app.appId" color="neutral" variant="ghost" square :class="$style['app-new']" :title="`在${app.name}中新建会话`" @click="onNewAppSession(app.appId)">
-              <i class="icon icon-plus"></i>
-            </UButton>
+      <SidebarSection v-model:open="appsOpen" title="应用" :managing="managing === 'apps'" :can-manage="selectableApps.length > 0" @manage="toggleManage('apps')">
+        <div v-if="managing === 'apps'" :class="$style['batch-bar']">
+          <UButton color="neutral" variant="ghost" size="xs" :label="allSelected ? '取消全选' : '全选'" :disabled="!selectable.length" @click="toggleSelectAll" />
+          <span aria-live="polite">已选 {{ selectionCount }} 个</span>
+          <UButton color="error" variant="ghost" size="xs" icon="i-lucide-trash-2" label="删除" aria-label="删除所选应用" :disabled="!selectionCount" @click="requestBatchDelete" />
+        </div>
+        <p v-if="!appGroups.length" :class="$style.empty">暂无应用</p>
+        <div v-for="app in appGroups" :key="app.id">
+          <div v-if="managing === 'apps' && app.available" :class="$style['app-choice']">
+            <UCheckbox
+              :model-value="selected.has(app.id) && selectable.includes(app.id)"
+              :disabled="!selectable.includes(app.id)"
+              :label="app.name"
+              :ui="{ root: $style['app-check'], wrapper: $style['app-check-label'], label: $style['item-text'] }"
+              :title="!selectable.includes(app.id) ? '包含只读或正在创建的会话' : undefined"
+              @update:model-value="toggleSelect(app.id)"
+            />
+            <span :class="$style['app-count']">{{ app.sessions.length }} 条会话</span>
           </div>
-          <UCollapsible :open="!collapsedApps.has(app.id)" :unmount-on-hide="false">
-            <template #content>
-              <div :class="$style['session-list']">
-                <div v-if="!app.sessions.length" :class="[$style['empty-app'], 'mono']">暂无会话</div>
-                <div
-                  v-for="session in app.sessions"
-                  :key="session.id"
-                  :class="[
-                    $style['session-item'],
-                    {
-                      [$style.active]: session.id === state.activeSessionId && !selectMode,
-                      [$style.selected]: selectMode && selected.has(session.id),
-                    },
-                  ]"
-                >
-                  <UInput
-                    v-if="editingId === session.id"
-                    ref="editInput"
-                    v-model="editingText"
-                    :class="$style['session-edit']"
-                    @click.stop
-                    @keydown.enter="commitRename"
-                    @keydown.esc.prevent="cancelRename"
-                    @blur="commitRename"
-                  />
-                  <UButton
-                    v-else
-                    color="neutral"
-                    variant="ghost"
-                    block
-                    :class="$style['session-main']"
-                    :aria-label="selectMode ? `${selected.has(session.id) ? '取消选择' : '选择'}会话 ${session.title}` : `打开会话 ${session.title}`"
-                    :aria-pressed="selectMode ? selected.has(session.id) : undefined"
-                    @click="onItemClick(session)"
-                  >
-                    <i v-if="selectMode" :class="`icon icon-${selected.has(session.id) ? 'square-check-big' : 'square'}`"></i>
-                    <span :class="$style['item-text']" :title="session.title">{{ session.title }}</span>
-                  </UButton>
-                  <div v-if="!selectMode && editingId !== session.id" :class="$style['session-actions']">
-                    <UDropdownMenu :items="sessionMenuItems(session)">
-                      <UButton color="neutral" variant="ghost" square title="更多操作" @click.stop><i class="icon icon-ellipsis"></i></UButton>
-                    </UDropdownMenu>
-                    <UButton color="neutral" variant="ghost" square title="重命名" :disabled="session.readOnly" @click.stop="startRename(session)"><i class="icon icon-pencil"></i></UButton>
-                    <UButton color="error" variant="ghost" square title="删除" :disabled="session.readOnly" @click.stop="requestDelete([session.id])"><i class="icon icon-trash-2"></i></UButton>
-                  </div>
-                </div>
+          <template v-else-if="managing !== 'apps'">
+            <div :class="[$style['app-row'], { [$style['app-active']]: activeGroupId === app.id }]">
+              <UButton
+                color="neutral" variant="ghost" size="xs" square
+                :icon="expandedApps.has(app.id) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                :class="$style['app-toggle']"
+                :aria-label="`${app.name}会话`" :aria-expanded="expandedApps.has(app.id)" :aria-controls="`${panelId}-${app.id}`"
+                @click="toggleApp(app.id)"
+              />
+              <UButton v-if="app.available" color="neutral" variant="ghost" :class="$style['app-main']" :aria-current="activeGroupId === app.id ? 'true' : undefined" @click="onOpenApp(app.id)">
+                <span :class="$style['app-icon']"><i :class="`icon icon-${app.icon}`" aria-hidden="true" /></span>
+                <span :class="$style['item-text']" :title="app.name">{{ app.name }}</span>
+              </UButton>
+              <span v-else :class="[$style['app-main'], $style['item-text']]">{{ app.name }}</span>
+              <div v-if="app.available" :class="$style['app-trailing']">
+                <span v-if="app.status" role="img" :class="[$style['status-dot'], app.status === 'warning' ? $style.warning : $style.nominal]" :aria-label="app.status === 'warning' ? '存在告警' : '运行正常'" :title="app.status === 'warning' ? '存在告警' : '运行正常'" />
+                <UButton color="neutral" variant="ghost" size="xs" square icon="i-lucide-plus" :class="$style['app-new']" :aria-label="`在${app.name}中新建会话`" :title="`在${app.name}中新建会话`" @click="onNewAppSession(app.id)" />
               </div>
-            </template>
-          </UCollapsible>
+            </div>
+            <div :id="`${panelId}-${app.id}`" :hidden="!expandedApps.has(app.id)" :class="$style['session-list']">
+              <p v-if="!app.sessions.length" :class="$style.empty">暂无会话</p>
+              <SidebarSessionRow
+                v-for="session in app.sessions" :key="session.id" v-model:text="editingText" :session="session"
+                :active="session.id === state.activeSessionId" :editing="editingId === session.id" :team-label="teamLabel(session.teamDefinitionId)" :menu-items="sessionMenuItems(session)" :deletable="canDeleteSession(session)" nested
+                @activate="onItemClick(session)" @rename="startRename(session)" @commit="commitRename" @cancel="editingId = null" @remove="requestDelete([session.id])"
+              />
+            </div>
+          </template>
         </div>
-      </section>
+      </SidebarSection>
 
-      <section :class="$style['nav-section']">
-        <div :class="[$style['section-label'], $style['section-label-row']]">
-          <span>普通对话</span>
-          <span :class="[$style['count'], 'mono']">{{ generalSessions.length }}</span>
+      <SidebarSection v-model:open="generalOpen" title="普通对话" :count="generalSessions.length" :managing="managing === 'general'" :can-manage="selectableGeneral.length > 0" @manage="toggleManage('general')">
+        <div v-if="managing === 'general'" :class="$style['batch-bar']">
+          <UButton color="neutral" variant="ghost" size="xs" :label="allSelected ? '取消全选' : '全选'" :disabled="!selectable.length" @click="toggleSelectAll" />
+          <span aria-live="polite">已选 {{ selectionCount }} 条</span>
+          <UButton color="error" variant="ghost" size="xs" icon="i-lucide-trash-2" label="删除" aria-label="删除所选普通对话" :disabled="!selectionCount" @click="requestBatchDelete" />
         </div>
-        <div v-if="!generalSessions.length" :class="$style['empty-general']">暂无普通对话</div>
-        <div
-          v-for="session in generalSessions"
-          :key="session.id"
-          :class="[
-            $style['session-item'],
-            $style['general-session'],
-            {
-              [$style.active]: session.id === state.activeSessionId && !selectMode,
-              [$style.selected]: selectMode && selected.has(session.id),
-            },
-          ]"
-        >
-          <UInput
-            v-if="editingId === session.id"
-            ref="editInput"
-            v-model="editingText"
-            :class="$style['session-edit']"
-            @click.stop
-            @keydown.enter="commitRename"
-            @keydown.esc.prevent="cancelRename"
-            @blur="commitRename"
-          />
-          <UButton
-            v-else
-            color="neutral"
-            variant="ghost"
-            block
-            :class="$style['session-main']"
-            :aria-label="selectMode ? `${selected.has(session.id) ? '取消选择' : '选择'}会话 ${session.title}` : `打开会话 ${session.title}`"
-            :aria-pressed="selectMode ? selected.has(session.id) : undefined"
-            @click="onItemClick(session)"
-          >
-            <i v-if="selectMode" :class="`icon icon-${selected.has(session.id) ? 'square-check-big' : 'square'}`"></i>
-            <UTooltip v-else-if="session.teamDefinitionId != null" :text="teamLabel(session.teamDefinitionId)">
-              <i class="icon icon-users-round" :aria-label="teamLabel(session.teamDefinitionId)"></i>
-            </UTooltip>
-            <i v-else class="icon icon-message-square"></i>
-            <span :class="$style['item-text']" :title="session.title">{{ session.title }}</span>
-          </UButton>
-          <div v-if="!selectMode && editingId !== session.id" :class="$style['session-actions']">
-            <UDropdownMenu :items="sessionMenuItems(session)">
-              <UButton color="neutral" variant="ghost" square title="更多操作" @click.stop><i class="icon icon-ellipsis"></i></UButton>
-            </UDropdownMenu>
-            <UButton color="neutral" variant="ghost" square title="重命名" :disabled="session.readOnly" @click.stop="startRename(session)"><i class="icon icon-pencil"></i></UButton>
-            <UButton color="error" variant="ghost" square title="删除" :disabled="session.readOnly" @click.stop="requestDelete([session.id])"><i class="icon icon-trash-2"></i></UButton>
-          </div>
-        </div>
-      </section>
+        <p v-if="!generalSessions.length" :class="$style.empty">暂无普通对话</p>
+        <SidebarSessionRow
+          v-for="session in generalSessions" :key="session.id" v-model:text="editingText" :session="session"
+          :active="session.id === state.activeSessionId" :editing="editingId === session.id"
+          :selecting="managing === 'general'" :selectable="canDeleteSession(session)" :selected="managing === 'general' && selected.has(session.id) && canDeleteSession(session)"
+          :team-label="teamLabel(session.teamDefinitionId)" :menu-items="sessionMenuItems(session)" :deletable="canDeleteSession(session)"
+          @activate="onItemClick(session)" @rename="startRename(session)" @commit="commitRename" @cancel="editingId = null" @remove="requestDelete([session.id])"
+        />
+      </SidebarSection>
     </div>
 
     <footer :class="$style['sidebar-foot']">
-      <div :class="$style['capacity']">
+      <div :class="$style.capacity">
         <div :class="[$style['capacity-line'], 'mono']"><span>本月 Agent 用量</span><span>68%</span></div>
-        <div :class="$style['capacity-track']"><div :class="$style['capacity-fill']"></div></div>
+        <div :class="$style['capacity-track']"><div :class="$style['capacity-fill']" /></div>
       </div>
     </footer>
 
-    <UModal
-      v-model:open="deleteConfirmOpen"
-      :title="pendingDeleteIds.length > 1 ? '删除选中的会话' : '删除会话'"
-      description="删除后无法恢复。"
-    >
-      <template #footer>
-        <UButton color="neutral" variant="outline" @click="deleteConfirmOpen = false">取消</UButton>
-        <UButton color="error" :loading="deleting" @click="confirmDelete">确认删除</UButton>
+    <CreateAppDialog v-model:open="createOpen" @created="onAppCreated" />
+    <SidebarDialog v-model:open="deleteConfirmOpen" :title="deleteTitle" :description="deleteDescription" :busy="deleting" compact>
+      <template #actions>
+        <UButton color="neutral" variant="outline" label="取消" autofocus :disabled="deleting" @click="deleteConfirmOpen = false" />
+        <UButton color="error" label="确认删除" :loading="deleting" @click="confirmDelete" />
       </template>
-    </UModal>
+    </SidebarDialog>
 
     <UModal
       :open="Boolean(sharingSession)"

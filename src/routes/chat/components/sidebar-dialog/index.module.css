@@ -1,0 +1,31 @@
+.dialog {
+  inline-size: min(560px, calc(100% - 32px));
+  max-block-size: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-visible);
+  border-radius: var(--radius-lg);
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  background: var(--overlay-scrim);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.compact { inline-size: min(420px, calc(100% - 32px)); }
+.head { padding: 18px 20px 12px; }
+.head h2 { font-size: var(--fs-lg); font-weight: 650; }
+.body { padding: 0 20px 16px; }
+.body > p { color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.6; }
+.body > p:not(:last-child) { margin-bottom: 12px; }
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}

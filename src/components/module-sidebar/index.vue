@@ -45,6 +45,7 @@ function openItem(key: string, routePath?: string) {
           variant="ghost"
           block
           :class="[$style['module-item'], { [$style.active]: activeResource === item.key }]"
+          :aria-current="activeResource === item.key ? 'page' : undefined"
           @click="openItem(item.key, item.route)"
         >
           <i :class="`icon icon-${item.icon}`"></i>
@@ -53,7 +54,11 @@ function openItem(key: string, routePath?: string) {
         </UButton>
       </section>
     </div>
-    <footer :class="$style['module-foot']">
+    <footer v-if="module === 'governance'" :class="$style['module-foot']">
+      <i class="icon icon-flask-conical" aria-hidden="true"></i>
+      <span>示例数据 · 本地预览</span>
+    </footer>
+    <footer v-else :class="$style['module-foot']">
       <UChip as="span" standalone size="xs" :ui="{ base: 'dot nominal' }" />
       <span>配置目录已同步</span>
       <span class="mono">14:32</span>

@@ -1,23 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ResourcePagination } from '@/components'
 import { MARKET_PAGE_SIZES } from '@/constants/market'
 import { useMarketBrowse, type MarketKindFilter } from '@/hooks/useMarketBrowse'
 import { useMarketStore } from '@/stores/market'
 import { getCategoryLabel } from '@/utils/market'
+import { resolveMarketResource } from '../../sections'
 import ListingCard from '../../components/listing-card/index.vue'
 
-/** 「发现」：按类型、分类、关键词、是否官方浏览已上架的 Agent 和 Skill，服务端分页。 */
+/** 「发现」：按当前资源类型、分类、关键词、是否官方浏览已上架条目。 */
 defineOptions({ name: 'MarketDiscoverSection' })
 
+const route = useRoute()
 const marketStore = useMarketStore()
-const { state, keywordInput, items, total, loading, loadError, hasActiveFilter, load, onSearch, onReset } = useMarketBrowse()
-
-const kindItems = [
-  { label: '全部', value: 'all' },
-  { label: 'Agent', value: 'agent' },
-  { label: 'Skill', value: 'skill' },
-]
+const resource = resolveMarketResource(route.query.kind)
+const kind = resource.key as Extract<MarketKindFilter, 'agent' | 'skill'>
+const { state, keywordInput, items, total, loading, loadError, hasActiveFilter, load, onSearch, onReset } = useMarketBrowse(kind)
 
 const categoryItems = computed(() => {
   const options = [{ label: '全部分类', value: 'all' }]
@@ -27,13 +26,11 @@ const categoryItems = computed(() => {
   return options
 })
 
+const resultLabel = computed(() => `${resource.label}资源`)
+
 onMounted(() => {
   void marketStore.loadCategories()
 })
-
-function onKindChange(value: string | number) {
-  state.kind = String(value) as MarketKindFilter
-}
 
 function onCategoryChange(value: unknown) {
   state.category = String(value ?? 'all')
@@ -46,16 +43,18 @@ function onOfficialChange(value: boolean | 'indeterminate') {
 
 <template>
   <div :class="$style.discover">
+    <div :class="$style.scopeRow">
+      <div :class="$style.scope">
+        <span :class="$style.scopeIcon"><UIcon :name="resource.icon" /></span>
+        <div>
+          <strong>{{ resultLabel }}</strong>
+          <span>按资源类型独立浏览，安装后可在对应模块管理</span>
+        </div>
+      </div>
+      <span :class="[$style.total, 'mono']">共 {{ total }} 个</span>
+    </div>
+
     <div :class="$style.toolbar">
-      <UTabs
-        :model-value="state.kind"
-        :items="kindItems"
-        :content="false"
-        variant="pill"
-        size="sm"
-        :class="$style.kindTabs"
-        @update:model-value="onKindChange"
-      />
       <div :class="$style.filters">
         <UCheckbox :model-value="state.official" label="仅官方" @update:model-value="onOfficialChange" />
         <USelect
@@ -69,7 +68,7 @@ function onOfficialChange(value: boolean | 'indeterminate') {
           v-model="keywordInput"
           :class="$style.search"
           icon="i-lucide-search"
-          placeholder="搜索名称或简介，回车查询"
+          :placeholder="`搜索${resource.label}名称或简介，回车查询`"
           aria-label="搜索市场条目"
           @keydown.enter="onSearch"
         />
@@ -95,7 +94,7 @@ function onOfficialChange(value: boolean | 'indeterminate') {
       v-else-if="!items.length && !loadError"
       variant="naked"
       :icon="hasActiveFilter ? 'i-lucide-search-x' : 'i-lucide-store'"
-      :title="hasActiveFilter ? '没有匹配的条目' : '市场里还没有上架的条目'"
+      :title="hasActiveFilter ? '没有匹配的条目' : `${resource.label}市场还没有上架的条目`"
     >
       <template v-if="hasActiveFilter" #actions>
         <UButton icon="i-lucide-rotate-ccw" label="清除筛选" color="neutral" variant="outline" @click="onReset" />

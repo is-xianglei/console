@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { RouteLocationRaw } from 'vue-router'
+import { useRoute, type RouteLocationRaw } from 'vue-router'
 import type { TableColumn } from '@nuxt/ui'
 import { useToast } from '@nuxt/ui/composables'
 import { RelativeTime } from '@/components'
 import { MARKET_KIND_LABELS, MARKET_LISTING_STATUS_META, MARKET_VERSION_STATUS_META } from '@/constants/market'
-import type { MarketListing, MarketMyListingItem, MarketVersion } from '@/interfaces/market/model'
+import type { MarketListing, MarketListingKind, MarketMyListingItem, MarketVersion } from '@/interfaces/market/model'
 import { useAuthStore } from '@/stores/auth'
 import { useMarketStore } from '@/stores/market'
 import { getCategoryLabel, getListingDisplayName } from '@/utils/market'
+import { resolveMarketResource } from '../../sections'
 
 /**
  * 「我的上架」：当前工作区发布的全部条目，以及每个条目的全部版本（状态、审核意见、驳回理由）。
@@ -25,6 +26,11 @@ interface PendingAction {
 }
 
 const toast = useToast()
+const route = useRoute()
+const activeResource = computed(() => resolveMarketResource(route.query.kind))
+const activeKind = computed<MarketListingKind>(() => activeResource.value.key === 'skill' ? 'skill' : 'agent')
+const filteredListings = computed(() => marketStore.state.myListings.filter((item) => item.listing.kind === activeKind.value))
+const initialized = ref(false)
 const authStore = useAuthStore()
 const marketStore = useMarketStore()
 
@@ -64,7 +70,10 @@ async function load() {
   loadError.value = ''
   const error = await marketStore.loadMyListings()
   // 只认最后一次请求的结果，先发后到的旧请求不覆盖错误提示。
-  if (request === loadRequest) loadError.value = error ?? ''
+  if (request === loadRequest) {
+    loadError.value = error ?? ''
+    initialized.value = true
+  }
 }
 
 // 条目按工作区区分，首次进入和切换工作区都重新拉取。
@@ -148,7 +157,7 @@ async function onRelist(item: MarketMyListingItem) {
 <template>
   <div :class="$style.mine">
     <div :class="$style.toolbar">
-      <span :class="[$style.total, 'mono']">共 {{ marketStore.state.myListings.length }} 个条目</span>
+      <span :class="[$style.total, 'mono']">共 {{ filteredListings.length }} 个{{ activeResource.label }}条目</span>
       <UButton
         icon="i-lucide-refresh-cw"
         color="neutral"
@@ -169,20 +178,20 @@ async function onRelist(item: MarketMyListingItem) {
       :actions="[{ label: '重试', color: 'neutral', variant: 'outline', onClick: load }]"
     />
 
-    <div v-if="marketStore.state.myListingsLoading && !marketStore.state.myListings.length" :class="$style.list" aria-busy="true">
+    <div v-if="marketStore.state.myListingsLoading && !initialized" :class="$style.list" aria-busy="true">
       <USkeleton v-for="n in 2" :key="n" :class="$style.skeleton" />
     </div>
 
     <UEmpty
-      v-else-if="!marketStore.state.myListings.length && !loadError"
+      v-else-if="!filteredListings.length && !loadError"
       variant="naked"
       icon="i-lucide-upload-cloud"
-      title="当前工作区还没有上架过 Agent 或 Skill"
-      description="在 Agent 或 Skill 的详情页点「申请上架」提交审核。"
+      :title="`当前工作区还没有上架过${activeResource.label}`"
+      description="在对应资源的详情页点「申请上架」提交审核。"
     />
 
     <div v-else :class="$style.list">
-      <article v-for="item in marketStore.state.myListings" :key="item.listing.id" :class="$style.listing">
+      <article v-for="item in filteredListings" :key="item.listing.id" :class="$style.listing">
         <header :class="$style.listingHead">
           <div :class="$style.listingTitle">
             <UIcon :name="item.listing.kind === 'agent' ? 'i-lucide-bot' : 'i-lucide-wrench'" :class="$style.kindIcon" />
@@ -204,7 +213,7 @@ async function onRelist(item: MarketMyListingItem) {
               color="neutral"
               variant="ghost"
               size="sm"
-              :to="{ name: 'market-detail', params: { id: String(item.listing.id) } }"
+              :to="{ name: 'market-detail', params: { id: String(item.listing.id) }, query: { returnSection: 'mine', returnKind: activeKind } }"
             />
             <UButton
               v-if="getSourceRoute(item.listing)"

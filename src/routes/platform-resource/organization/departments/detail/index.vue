@@ -222,7 +222,7 @@ watch(
           <div v-for="member in members" :key="member.user_id" :class="styles.memberRow" role="row">
             <UAvatar :alt="member.full_name || member.username" :src="member.avatar_url || undefined" size="sm" />
             <span role="cell"><strong>{{ member.full_name || member.username }}</strong><small>{{ member.job_title || member.email }}</small></span>
-            <UBadge :class="styles.memberRole" :color="member.role === 'admin' ? 'primary' : 'neutral'" variant="subtle" size="xs">{{ member.role }}</UBadge>
+            <UBadge :class="styles.memberRole" :color="member.roles.some(role => role.is_system) ? 'primary' : 'neutral'" variant="subtle" size="xs">{{ member.roles.map(role => role.name).join('、') || '未分配角色' }}</UBadge>
             <div :class="styles.memberActions" role="cell"><UTooltip text="移出部门"><UButton icon="i-lucide-user-minus" color="error" variant="ghost" square :aria-label="`将 ${member.full_name || member.username} 移出部门`" :loading="removingUserId === member.user_id" :disabled="removingUserId != null" @click="removeMember(member)" /></UTooltip></div>
           </div>
           <UEmpty v-if="!members.length" icon="i-lucide-users" title="暂无直属成员" description="从上方选择工作区成员加入本部门。" variant="naked" />

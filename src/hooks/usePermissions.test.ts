@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 
 // 注入一个 auth store，暴露可控制的 state.user。
-const mockAuth = { state: { user: null as { id: number } | null } }
+const mockAuth = { isPlatformAdmin: true, currentWorkspace: { permission_codes: ['member.remove'] }, state: { user: null as { id: number } | null } }
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => mockAuth,
 }))
@@ -14,9 +14,9 @@ beforeEach(() => {
 })
 
 describe('usePermissions.can', () => {
-  it('无规则组合默认允许', () => {
+  it('未授权默认拒绝', () => {
     const { can } = usePermissions()
-    expect(can('edit', 'group', { id: 7 })).toEqual({ allowed: true })
+    expect(can('edit', 'group', { id: 7 }).allowed).toBe(false)
   })
 
   it('不能删除当前登录用户；停用自己同样禁止', () => {
@@ -41,10 +41,10 @@ describe('usePermissions.can', () => {
     expect(can('delete', 'person', { id: 7, role: 'admin', operatorRole: 'admin' }).allowed).toBe(true)
   })
 
-  it('workspace owner 不可移除', () => {
+  it('移除成员权限独立于角色管理', () => {
     const { can } = usePermissions()
-    expect(can('remove', 'workspaceMember', { role: 'owner' }).allowed).toBe(false)
-    expect(can('remove', 'workspaceMember', { role: 'admin' }).allowed).toBe(true)
+    expect(can('remove', 'workspaceMember').allowed).toBe(true)
+    expect(can('assignRole', 'workspaceMember').allowed).toBe(false)
   })
 
   it('未登录时（currentUserId 为空）不误判', () => {

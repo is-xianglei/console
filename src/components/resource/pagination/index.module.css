@@ -1,20 +1,32 @@
 .resource-pagination {
   min-height: 48px;
-  padding: 0 12px;
+  padding: 8px 12px;
   border-top: 1px solid var(--border);
   color: var(--text-dim);
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-sm);
+  flex-wrap: wrap;
+  gap: 6px var(--space-sm);
   font-size: var(--fs-xs);
+}
+
+.resource-pagination > span {
+  white-space: nowrap;
 }
 
 .controls {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.pageList {
+  flex-wrap: wrap;
 }
 
 .jump {

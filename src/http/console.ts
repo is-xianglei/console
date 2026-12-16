@@ -4,6 +4,7 @@ import type {
   InteractionResolutionRequest,
   PendingInputResponse,
   PendingInteractionResponse,
+  SessionCompactResponse,
   SessionDeleteResult,
   SessionTurnResponse,
   ShareSessionRequest,
@@ -148,6 +149,11 @@ export function updateSessionChatSelection(
 /** POST /api/sessions/{id}/archive — 归档会话。 */
 export function archiveSession(sessionId: number | string): Promise<SessionResponse> {
   return request<SessionResponse>(`/sessions/${sessionId}/archive`, { method: 'POST' })
+}
+
+/** 压缩当前会话的历史，摘要处理完成后返回。 */
+export function compactSession(sessionId: number | string): Promise<SessionCompactResponse> {
+  return request<SessionCompactResponse>(`/sessions/${sessionId}/compact`, { method: 'POST' })
 }
 
 /** POST /api/sessions/{id}/share — 覆盖会话的完整共享范围。 */

@@ -27,8 +27,7 @@ export function useMcpEditor() {
 
   /** 工作区 owner / admin 才能建共享 server，其余成员只能建私有 server。 */
   const canManageShared = computed(() => {
-    const role = authStore.currentWorkspace?.membership_role
-    return role === 'owner' || role === 'admin'
+    return !!authStore.currentWorkspace?.permission_codes?.includes('mcp.manage')
   })
 
   const draft = ref<McpFormModel>(emptyMcpForm(canManageShared.value))

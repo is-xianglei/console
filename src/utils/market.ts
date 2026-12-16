@@ -34,6 +34,8 @@ export interface MarketBrowseFilters {
 export interface MarketInstalledFilters {
   /** true 为「版本更新」，只看有新版本的条目；false 为「已安装」。 */
   onlyUpdates: boolean
+  /** 当前资源类型；未传时兼容旧的全量列表行为。 */
+  kind?: MarketListingKind
   page: number
   pageSize: number
 }
@@ -56,9 +58,9 @@ export interface MarketReportGroupVisibility {
   changedSkills: boolean
 }
 
-/** 上架、下架、安装、升级都要求当前工作区的所有者或管理员，口径与后端一致。 */
-export function isMarketWriter(role: string | null | undefined): boolean {
-  return role === 'owner' || role === 'admin'
+/** 上架、下架、安装、升级都要求市场写权限，口径与后端一致。 */
+export function isMarketWriter(role: string[] | null | undefined): boolean {
+  return !!role?.includes('market.write')
 }
 
 /** 把浏览页筛选条件转成列表接口参数：页码换算成 offset，「不限」的条件不传。 */
@@ -84,6 +86,7 @@ export function buildInstalledQuery(filters: MarketInstalledFilters): GetMarketL
     limit: filters.pageSize,
     offset: (Math.max(1, filters.page) - 1) * filters.pageSize,
   }
+  if (filters.kind) params.kind = filters.kind
   if (filters.onlyUpdates) params.has_update = true
   else params.installed = true
   return params
@@ -173,7 +176,7 @@ export function getInstallActionState(
   }
 
   if (!canWrite) {
-    return { label, disabled: true, reason: '仅工作区所有者或管理员可以安装或升级' }
+    return { label, disabled: true, reason: '仅有市场写权限的成员可以安装或升级' }
   }
   if (!preview.can_proceed) {
     return { label, disabled: true, reason: preview.blockers.join('；') }

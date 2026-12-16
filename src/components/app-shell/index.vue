@@ -3,6 +3,7 @@ import type { CommandPaletteGroup, CommandPaletteItem, DropdownMenuItem } from '
 import { defineShortcuts } from '@nuxt/ui/composables'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { GOVERNANCE_SECTIONS } from '@/constants/governance'
 import type { PlatformModuleKey } from '@/interfaces/platform/model'
 import AgentSidebar from '@/routes/chat/components/agent-sidebar/index.vue'
 import SessionSidebar from '@/routes/chat/components/session-sidebar/index.vue'
@@ -39,11 +40,12 @@ const commandItems = [
   { label: '数据流水线', meta: 'DATA INTEGRATION', icon: 'git-branch', to: '/data/pipelines' },
   { label: '数据任务池', meta: 'DATA INTEGRATION', icon: 'repeat', to: '/data/pipelines/sync-tasks' },
   { label: '数据资产湖', meta: 'DATA INTEGRATION', icon: 'table-2', to: '/data/structured' },
-  { label: '策略与护栏', meta: 'GOVERNANCE', icon: 'shield', to: '/platform/governance/policies' },
-  { label: '运行追踪', meta: 'OBSERVABILITY', icon: 'route', to: '/platform/governance/traces' },
-  { label: '审计日志', meta: 'OBSERVABILITY', icon: 'scroll-text', to: '/platform/governance/audits' },
+  ...GOVERNANCE_SECTIONS.flatMap((section) => section.items.map((item) => ({
+    label: item.label, meta: `治理控制台 · ${section.label}`, icon: item.icon, to: `/platform/governance/${item.key}`,
+  }))),
   { label: '部门', meta: 'ORGANIZATION', icon: 'building-2', to: '/platform/organization/departments' },
   { label: '角色', meta: 'ACCESS CONTROL', icon: 'badge-check', to: '/platform/organization/roles' },
+  { label: '权限策略', meta: 'ACCESS CONTROL', icon: 'key-round', to: '/platform/organization/permissions' },
   { label: '访问申请', meta: 'ACCESS CONTROL', icon: 'inbox', to: '/platform/organization/requests' },
   { label: '应用市场', meta: 'MARKET', icon: 'store', to: '/apps' },
   { label: '设置', meta: 'SETTINGS', icon: 'settings', to: '/settings' },
@@ -70,7 +72,7 @@ const moduleContext = computed<PlatformModuleKey | null>(() => {
   }
   if (route.name !== 'platform-resource') return null
   const module = String(route.params.module)
-  return module === 'build' || module === 'governance' || module === 'organization' ? module : null
+  return module === 'build' || module === 'organization' ? module : null
 })
 const healthDot = computed(() => state.health === 'ok' ? 'nominal' : state.health === 'degraded' ? 'warning' : state.health === 'unknown' ? 'idle' : 'error')
 const healthText = computed(() => state.health === 'ok' ? 'SYSTEM NOMINAL' : state.health === 'degraded' ? 'PARTIAL SERVICE' : state.health === 'unknown' ? 'CONNECTING…' : 'BACKEND OFFLINE')
@@ -173,11 +175,16 @@ onBeforeUnmount(() => {
       >
         <i class="icon icon-panel-left"></i>
       </UButton>
-      <UButton color="neutral" variant="ghost" :class="$style['command-search']" @click="paletteOpen = true">
-        <i class="icon icon-search"></i><span>搜索资源、应用和人员</span><span :class="$style.kbds"><UKbd value="meta" /><UKbd value="K" /></span>
+      <UButton color="neutral" variant="ghost" :class="$style['command-search']" aria-label="搜索资源、应用和人员" @click="paletteOpen = true">
+        <i class="icon icon-search" aria-hidden="true"></i>
+        <span :class="$style['command-search-label']">搜索资源、应用和人员</span>
+        <span :class="$style.kbds"><UKbd value="meta" /><UKbd value="K" /></span>
       </UButton>
       <div :class="$style['cmd-spacer']"></div>
-      <div :class="[$style['cmd-stat'], 'mono']"><UChip as="span" standalone size="xs" :ui="{ base: `dot ${healthDot}` }" />{{ healthText }}</div>
+      <div :class="[$style['cmd-stat'], 'mono']">
+        <span :class="['dot', healthDot]" aria-hidden="true"></span>
+        {{ healthText }}
+      </div>
       <div :class="[$style['cmd-stat'], 'mono']">◇ {{ agentCount }} RUNNING</div>
       <UDropdownMenu v-if="authStore.state.user" :items="userMenuItems" :content="{ align: 'end', sideOffset: 6 }">
         <UButton color="neutral" variant="ghost" :class="$style['cmd-user']" aria-label="用户菜单">

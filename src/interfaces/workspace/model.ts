@@ -1,8 +1,25 @@
 /** 创建工作区时允许的工作区类型。 */
 export type WorkspaceType = 'personal' | 'team' | 'enterprise'
 
-/** 工作区成员可配置的角色。 */
-export type WorkspaceMemberRole = 'admin' | 'member'
+export interface WorkspaceRole {
+  id: number
+  code: string
+  name: string
+  is_system: boolean
+}
+
+export interface RoleDetail extends WorkspaceRole {
+  workspace_id: number
+  description: string
+  permission_codes: string[]
+}
+
+export interface PermissionPoint {
+  code: string
+  name: string
+  category: string
+  delegable: boolean
+}
 
 /** 工作区信息。 */
 export interface WorkspaceResponse {
@@ -19,8 +36,8 @@ export interface WorkspaceResponse {
   plan: string
   quotas?: Record<string, unknown>
   settings?: Record<string, unknown>
-  /** 仅用户工作区列表返回的当前用户角色。 */
-  membership_role?: 'owner' | 'admin' | 'member' | null
+  roles?: WorkspaceRole[]
+  permission_codes?: string[]
   created_at: string
   updated_at: string
 }
@@ -30,7 +47,7 @@ export interface WorkspaceMemberResponse {
   id: number
   workspace_id: number
   user_id: number
-  role: string
+  roles: WorkspaceRole[]
   department_id?: number | null
   job_title?: string | null
   invited_by?: number | null
@@ -49,7 +66,7 @@ export interface WorkspaceMemberDetailResponse {
   email: string
   full_name?: string | null
   avatar_url?: string | null
-  role: string
+  roles: WorkspaceRole[]
   department_id?: number | null
   job_title?: string | null
   invited_by?: number | null

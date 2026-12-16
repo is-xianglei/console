@@ -27,6 +27,10 @@ const router = useRouter()
 let lifecycleStarted = false
 
 async function loadConsoleForCurrentRoute() {
+  if (!authStore.currentWorkspace?.permission_codes?.includes('session.read')) {
+    consoleStore.resetConsole()
+    return
+  }
   const route = router.currentRoute.value
   const preferredSessionId =
     route.name === 'chat' && typeof route.params.sessionId === 'string'
@@ -50,7 +54,7 @@ async function loadConsoleForCurrentRoute() {
 }
 
 watch(
-  () => authStore.isAuthenticated,
+  () => authStore.isAuthenticated && !!authStore.currentWorkspace?.permission_codes?.includes('session.read'),
   async (authenticated, previous) => {
     if (!lifecycleStarted || authenticated === previous) return
     if (authenticated) await loadConsoleForCurrentRoute()

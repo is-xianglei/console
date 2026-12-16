@@ -10,6 +10,7 @@
   width: 100%;
   max-width: var(--composer-max);
   margin: 0 auto;
+  container: chat-composer / inline-size;
 }
 
 /* ===== AICSS 输入框体：替换原 composer-box ===== */
@@ -334,24 +335,27 @@
 
 /* ===== 底部工具栏：+ 菜单 / Agent 下拉 / 增强 / 发送 ===== */
 .row {
+  --composer-control-size: 30px;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
-  min-height: 30px;
+  min-block-size: var(--composer-control-size);
 }
-/* 提交按钮的独立表单不占布局位，按钮仍按 row 的 flex 排 */
 .submit {
-  display: contents;
+  display: flex;
+  flex: none;
+}
+.submit > button {
+  min-inline-size: var(--composer-control-size);
+  min-block-size: var(--composer-control-size);
 }
 .right {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
-  margin-left: auto;
-  max-width: 100%;
+  margin-inline-start: auto;
+  min-inline-size: 0;
 }
 
 .icon-btn {
@@ -359,8 +363,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  inline-size: var(--composer-control-size);
+  block-size: var(--composer-control-size);
   flex: none;
   padding: 0;
   border: 0;
@@ -407,7 +411,8 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 26px;
+  flex: none;
+  min-block-size: var(--composer-control-size);
   padding: 0 10px;
   border: 0;
   background: transparent;
@@ -518,8 +523,10 @@
 
 /* ===== Agent/Workflow 下拉（融入工具栏）===== */
 .agent-select {
-  width: min(240px, 48vw);
-  min-height: 30px;
+  flex: 1 1 0;
+  min-inline-size: 96px;
+  max-inline-size: 240px;
+  min-block-size: var(--composer-control-size);
   border-color: var(--border);
   border-radius: var(--radius-control);
   background: var(--bg-surface);
@@ -557,6 +564,22 @@
   }
 }
 
+/* 空间不足时按操作分组换行，避免右侧按钮逐个掉到下一行。 */
+@container chat-composer (width < 400px) {
+  .row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .agent-select {
+    min-inline-size: 0;
+    max-inline-size: none;
+  }
+  .right {
+    grid-column: 1 / -1;
+    margin-inline-start: 0;
+  }
+}
+
 /* ===== 移动端 ===== */
 @media (max-width: 720px) {
   .composer {
@@ -569,13 +592,8 @@
     min-height: 40px;
     font-size: 16px;
   }
-  .agent-select {
-    width: min(180px, 52vw);
-    min-height: 36px;
-  }
-  .icon-btn {
-    width: 36px;
-    height: 36px;
+  .row {
+    --composer-control-size: 36px;
   }
 }
 

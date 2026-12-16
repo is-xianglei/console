@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useCssModule } from 'vue'
+import { computed, ref, useCssModule, watch } from 'vue'
 import { clampPage, isPaged } from './pagination-core'
 
 defineOptions({ name: 'ResourcePagination' })
@@ -42,18 +42,15 @@ const pageCount = computed(() => Math.max(1, Math.ceil(props.total / Math.max(1,
 const clampedPage = computed(() => clampPage(props.page ?? 1, props.total, props.itemsPerPage ?? 1))
 
 /** 跳转输入框的内联值（回车/失焦生效前不直接改 page）。 */
-const jumpValue = ref(props.page ?? 1)
+const jumpValue = ref(clampedPage.value)
+watch(clampedPage, (next) => { jumpValue.value = next })
 
-function syncJump() {
-  if (!isPagedRef.value) return
-  jumpValue.value = clampedPage.value
-}
 function onPageChange(page: number) {
   if (!isPagedRef.value) return
   const next = clampPage(page, props.total, props.itemsPerPage)
+  jumpValue.value = next
   emit('update:page', next)
   props.onPage?.(next)
-  syncJump()
 }
 
 function onItemsPerPageChange(size: number) {
@@ -64,11 +61,10 @@ function onItemsPerPageChange(size: number) {
 
 function onJump() {
   if (!isPagedRef.value) return
-  let next = Number(jumpValue.value)
-  if (!Number.isFinite(next)) next = clampedPage.value
-  next = clampPage(next, props.total, props.itemsPerPage)
-  onPageChange(next)
-  syncJump()
+  const entered = Number(jumpValue.value)
+  const next = clampPage(Number.isFinite(entered) ? Math.trunc(entered) : clampedPage.value, props.total, props.itemsPerPage)
+  jumpValue.value = next
+  if (next !== clampedPage.value) onPageChange(next)
 }
 </script>
 
@@ -90,7 +86,7 @@ function onJump() {
           :items="props.pageSizes.map((size) => ({ value: size, label: `${size}条/页` }))"
           :aria-label="'每页条数'"
           size="sm"
-          class="w-20"
+          class="w-24"
           @update:model-value="onItemsPerPageChange"
         />
         <UPagination
@@ -98,6 +94,7 @@ function onJump() {
           :items-per-page="props.itemsPerPage"
           :total="props.total"
           size="sm"
+          :ui="{ list: styles.pageList }"
           @update:page="onPageChange"
         />
         <div :class="styles.jump">
@@ -107,7 +104,9 @@ function onJump() {
             :min="1"
             :max="pageCount"
             size="sm"
-            class="w-16"
+            class="w-14"
+            :increment="false"
+            :decrement="false"
             aria-label="跳转页码"
             @update:model-value="(value: number | null) => { jumpValue = value ?? 1 }"
             @keyup.enter="onJump"

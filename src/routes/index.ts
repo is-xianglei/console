@@ -1,3 +1,4 @@
+import { DEFAULT_GOVERNANCE_RESOURCE, isGovernanceResource } from '@/constants/governance'
 import { createRouter, createWebHistory } from 'vue-router'
 import { AppShell } from '@/components'
 import { useAuthStore } from '@/stores/auth'
@@ -26,6 +27,7 @@ import OntologyListLoader from './ontology/list/Loader.vue'
 import OntologyMappingLoader from './ontology/mapping/Loader.vue'
 import OntologyNetworkLoader from './ontology/network/Loader.vue'
 import PlatformResourceLoader from './platform-resource/Loader.vue'
+import GovernanceLoader from './platform-resource/governance/Loader.vue'
 import AgentCreateLoader from './platform-resource/agents/create/Loader.vue'
 import AgentDetailLoader from './platform-resource/agents/detail/Loader.vue'
 import AgentEditLoader from './platform-resource/agents/edit/Loader.vue'
@@ -173,7 +175,13 @@ const router = createRouter({
           meta: { requiresAuth: true },
         },
         {
-          path: 'platform/:module(build|governance|organization)/:resource?',
+          path: 'platform/governance/:resource?',
+          name: 'governance',
+          component: GovernanceLoader,
+          meta: { requiresAuth: true, platform: true, module: 'governance' },
+        },
+        {
+          path: 'platform/:module(build|organization)/:resource?',
           name: 'platform-resource',
           component: PlatformResourceLoader,
           meta: { requiresAuth: true },
@@ -391,18 +399,29 @@ router.beforeEach(async (to) => {
     return safeRedirect(to.query.redirect) ?? { name: 'chat' }
   }
 
-  // 设置模块可见性依赖当前工作区角色，模块间切换不会重新进入路由，放在全局守卫里校验
+  const codes = authStore.currentWorkspace?.permission_codes ?? []
+  const platformReview = to.name === 'apps' && to.params.section === 'review' && authStore.isPlatformAdmin
+  if (to.meta.requiresAuth && to.name !== 'settings' && !platformReview &&
+    (!codes.length || (to.name === 'chat' && !codes.includes('session.read')))) {
+    return { name: 'settings', params: { section: 'workspaces' }, replace: true }
+  }
+
+  if (to.name === 'governance' && !isGovernanceResource(to.params.resource)) {
+    return { name: 'governance', params: { resource: DEFAULT_GOVERNANCE_RESOURCE }, query: to.query, hash: to.hash }
+  }
+
+  // 设置模块可见性依赖当前工作区权限，模块间切换不会重新进入路由，放在全局守卫里校验
   if (to.name === 'settings') {
-    const section = resolveSettingsSection(to.params.section, authStore.currentWorkspace?.membership_role).key
+    const section = resolveSettingsSection(to.params.section, authStore.currentWorkspace?.permission_codes).key
     if (to.params.section !== section) return { name: 'settings', params: { section }, query: to.query, hash: to.hash, replace: true }
   }
 
-  // 市场模块可见性：「我的上架」看当前工作区角色，「审核队列」只对平台管理员开放。
+  // 市场模块可见性：「我的上架」看当前工作区权限，「审核队列」只对平台管理员开放。
   // 重定向不写 replace，沿用原导航的 push / replace：守卫里显式 replace 会顶掉来源页的历史记录，
   // 从带分页参数的列表点「应用市场」后就退不回原来的页码。
   if (to.name === 'apps') {
     const section = resolveMarketSection(to.params.section, {
-      role: authStore.currentWorkspace?.membership_role,
+      role: authStore.currentWorkspace?.permission_codes,
       isPlatformAdmin: authStore.isPlatformAdmin,
     }).key
     if (to.params.section !== section) return { name: 'apps', params: { section }, query: to.query, hash: to.hash }

@@ -8,6 +8,9 @@ import type {
   WorkspaceUpdateRequest,
 } from '@/interfaces/workspace/api'
 import type {
+  PermissionPoint,
+  RoleDetail,
+  WorkspaceRole,
   WorkspaceMemberDetailResponse,
   WorkspaceMemberResponse,
   WorkspaceResponse,
@@ -88,10 +91,10 @@ export function updateWorkspaceMemberRole(
   workspaceId: number,
   userId: number,
   payload: WorkspaceMemberRoleUpdateRequest,
-): Promise<WorkspaceMemberResponse> {
-  return request<WorkspaceMemberResponse>(
-    `/workspaces/${workspaceId}/members/${userId}/role`,
-    { method: 'PATCH', body: JSON.stringify(payload) },
+): Promise<WorkspaceRole[]> {
+  return request<WorkspaceRole[]>(
+    `/workspaces/${workspaceId}/members/${userId}/roles`,
+    { method: 'PUT', body: JSON.stringify(payload) },
   )
 }
 
@@ -103,4 +106,21 @@ export function deleteWorkspaceMember(
   return request<WorkspaceMemberDeleteResult>(`/workspaces/${workspaceId}/members/${userId}`, {
     method: 'DELETE',
   })
+}
+
+export function listRoles(id: number) {
+  return request<RoleDetail[]>('/workspaces/' + id + '/roles')
+}
+
+export function listPermissions(id: number) {
+  return request<PermissionPoint[]>('/workspaces/' + id + '/permissions')
+}
+
+export function saveRole(id: number, roleId: number | undefined, data: Pick<RoleDetail, 'name' | 'description' | 'permission_codes'>) {
+  const path = '/workspaces/' + id + '/roles' + (roleId ? '/' + roleId : '')
+  return request<RoleDetail>(path, { method: roleId ? 'PUT' : 'POST', body: JSON.stringify(data) })
+}
+
+export function deleteRole(id: number, roleId: number) {
+  return request<{ deleted: boolean }>('/workspaces/' + id + '/roles/' + roleId, { method: 'DELETE' })
 }

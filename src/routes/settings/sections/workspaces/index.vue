@@ -27,17 +27,8 @@ const currentWorkspaceId = computed(() => authStore.currentWorkspaceId)
 const currentWorkspace = computed(() => (
   workspacesStore.state.detail ?? authStore.currentWorkspace ?? null
 ))
-const currentUserId = computed(() => authStore.state.user?.id ?? null)
-const currentMembership = computed(() => workspacesStore.state.members.find(
-  (member) => member.user_id === currentUserId.value,
-))
-const listedCurrentWorkspace = computed(() => workspaces.value.find(
-  (workspace) => workspace.id === currentWorkspaceId.value,
-))
-const currentRole = computed(() => (
-  currentMembership.value?.role ?? listedCurrentWorkspace.value?.membership_role ?? 'member'
-))
-const canEditCurrent = computed(() => ['owner', 'admin'].includes(currentRole.value))
+const permissions = computed(() => authStore.currentWorkspace?.permission_codes ?? [])
+const canEditCurrent = computed(() => permissions.value.includes('workspace.update'))
 const switchingId = ref<number | null>(null)
 const editorMode = ref<'create' | 'edit'>('create')
 const editorOpen = ref(false)
@@ -75,7 +66,7 @@ async function loadCurrentWorkspace(workspaceId: number | null) {
     workspacesStore.resetWorkspaces()
     return
   }
-  const message = await workspacesStore.loadWorkspace(workspaceId)
+  const message = await workspacesStore.loadWorkspace(workspaceId, permissions.value)
   if (message) error.value = message
 }
 
@@ -92,6 +83,11 @@ async function onWorkspaceSwitch(workspaceId: number) {
     if (!userLoaded) throw new Error('登录状态已失效，请重新登录')
     if (!workspacesLoaded) throw new Error('工作区列表刷新失败')
 
+    if (!authStore.currentWorkspace?.permission_codes?.includes('session.read')) {
+      consoleStore.resetConsole()
+      await router.push({ name: 'settings', params: { section: 'workspaces' } })
+      return
+    }
     await consoleStore.reloadConsole()
     await router.push({
       name: 'chat',
@@ -155,7 +151,7 @@ async function restoreWorkspace(workspaceId: number) {
   const [userLoaded, workspacesLoaded, workspaceMessage] = await Promise.all([
     authStore.loadUser(),
     authStore.loadWorkspaces(),
-    workspacesStore.loadWorkspace(workspaceId),
+    workspacesStore.loadWorkspace(workspaceId, permissions.value),
   ])
   if (!userLoaded) throw new Error('登录状态已失效，请重新登录')
   if (!workspacesLoaded) throw new Error('原工作区列表恢复失败')
@@ -163,7 +159,7 @@ async function restoreWorkspace(workspaceId: number) {
 }
 
 function canDeleteWorkspace(workspace: WorkspaceResponse) {
-  return workspace.id !== currentWorkspaceId.value && workspace.membership_role === 'owner'
+  return workspace.id !== currentWorkspaceId.value && workspace.permission_codes?.includes('workspace.delete')
 }
 
 function openDelete(workspace: WorkspaceResponse) {
@@ -175,8 +171,8 @@ async function onDeleteWorkspace() {
   const workspace = pendingDelete.value
   const originalWorkspaceId = currentWorkspaceId.value
   if (!workspace || !originalWorkspaceId || workspaceBusy.value) return
-  if (workspace.membership_role !== 'owner') {
-    showBlockingError('只有工作区所有者可以删除工作区')
+  if (!workspace.permission_codes?.includes('workspace.delete')) {
+    showBlockingError('只有工作区管理员可以删除工作区')
     return
   }
   if (workspace.id === originalWorkspaceId) {
@@ -261,7 +257,7 @@ onMounted(() => {
                 />
                 <UBadge size="xs" :label="currentWorkspace.plan" color="primary" variant="soft" />
               </span>
-              <span :class="[$style.rowMeta, 'mono']">{{ currentWorkspace.slug }}</span>
+              <span :class="$style.rowMeta">ID {{ currentWorkspace.id }} · {{ authStore.currentWorkspace?.roles?.map(role => role.name).join('、') || '未分配角色' }}</span>
             </div>
           </li>
         </ul>
@@ -283,7 +279,9 @@ onMounted(() => {
       </UCard>
     </section>
 
-    <WorkspaceMemberPanel v-if="currentWorkspaceId" :disabled="workspaceBusy" />
+    <UAlert v-if="!permissions.length" color="warning" variant="soft" icon="i-lucide-lock-keyhole"
+      title="暂无业务权限" description="请先接受邀请或切换工作区。加入后，请联系管理员分配角色。" />
+    <WorkspaceMemberPanel v-if="currentWorkspaceId && (permissions.includes('member.read') || permissions.includes('member.invite'))" :key="currentWorkspaceId" :disabled="workspaceBusy" />
 
     <section :class="$style.group" aria-labelledby="workspace-list-title">
       <header :class="$style.groupHeader">
@@ -300,6 +298,7 @@ onMounted(() => {
           <UButton
             color="neutral"
             variant="outline"
+            v-if="authStore.isPlatformAdmin"
             icon="i-lucide-plus"
             label="创建工作区"
             :disabled="workspaceBusy"

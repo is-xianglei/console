@@ -34,6 +34,7 @@ const activeModule = computed(() => {
   if (route.path.startsWith('/skills')) return 'build'
   if (route.meta.module === 'ontology') return 'ontology'
   if (route.meta.module === 'data') return 'data'
+  if (route.meta.module === 'governance') return 'governance'
   if (route.name === 'platform-resource') return route.params.module
   return ''
 })

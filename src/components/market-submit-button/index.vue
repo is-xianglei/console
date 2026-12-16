@@ -32,7 +32,7 @@ const releaseNote = ref('')
 const submitted = ref(false)
 const submitting = ref(false)
 
-const canWrite = computed(() => isMarketWriter(authStore.currentWorkspace?.membership_role))
+const canWrite = computed(() => isMarketWriter(authStore.currentWorkspace?.permission_codes))
 const installedFrom = computed(() => marketStore.state.installedFrom)
 const installedFromRoute = computed<RouteLocationRaw | null>(() => {
   if (!installedFrom.value) return null

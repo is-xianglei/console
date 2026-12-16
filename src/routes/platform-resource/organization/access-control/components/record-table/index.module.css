@@ -1,0 +1,29 @@
+@import '@/assets/styles/table-baseline.module.css';
+
+.table { --table-min-width: 0px; }
+.table :global([data-slot='th']).wideCell { width: 14%; }
+.table :global([data-slot='th']).detailCell { width: 19%; }
+.table :global([data-slot='th']).statusCell { width: 154px; }
+.table :global([data-slot='th']).actionCell { width: 64px; }
+.table .actionCell { text-align: center; }
+.table :global([data-slot='td']) { white-space: nowrap; }
+.identity { display: flex; align-items: center; gap: 9px; min-width: 0; max-width: 100%; border-radius: var(--radius-sm); text-align: start; cursor: pointer; }
+.identityIcon { display: grid; flex: none; width: 30px; height: 30px; place-items: center; border-radius: var(--radius-control); background: var(--accent-agent-dim); color: var(--accent-agent); font-size: 15px; }
+.identityText { display: grid; min-width: 0; gap: 2px; }
+.identityText strong, .identityText small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.identityText strong { color: var(--text-primary); font-size: var(--fs-base); font-weight: 650; }
+.identityText small { color: var(--text-dim); font-size: var(--fs-xs); }
+.identity:hover strong { color: var(--accent-agent); }
+.status, .rowActions { display: flex; align-items: center; gap: 5px; }
+.rowActions { justify-content: center; }
+
+@container access (width < 720px) {
+  .table .wideCell { display: none; }
+  .table :global([data-slot='th']).statusCell { width: 94px; }
+  .table :global([data-slot='th']).actionCell { width: 54px; }
+  .risk { display: none; }
+}
+
+@container access (width < 390px) {
+  .identityIcon { display: none; }
+}

@@ -5,7 +5,6 @@ import { ApiError } from '@/http'
 import * as instancesApi from '@/http/ontology/instances'
 import * as governanceApi from '@/http/ontology/governance'
 import type { ActionExecutionLog, InstanceFact } from '@/interfaces/ontology/model'
-import { isWorkspaceManager } from '@/routes/settings/sections'
 import { useAuthStore } from '@/stores/auth'
 import type { OntologyTabProps } from '../../types'
 import type { GovernanceChain } from './chain-model'
@@ -43,7 +42,7 @@ const emit = defineEmits<{ openVersions: []; refresh: []; pendingCount: [count: 
 const toast = useToast()
 const authStore = useAuthStore()
 /** 只有工作区 owner / admin 能批准或拒绝；其他人仍可打开详情看前因后果（后端暂不校验角色）。 */
-const canDecide = computed(() => isWorkspaceManager(authStore.currentWorkspace?.membership_role))
+const canDecide = computed(() => !!authStore.currentWorkspace?.permission_codes?.includes('ontology.manage'))
 const ontologyId = computed(() => props.ontology.id)
 const releaseId = computed(() => props.ontology.current_release_id)
 const releaseVersion = computed(() => props.ontology.current_release_version ?? '—')

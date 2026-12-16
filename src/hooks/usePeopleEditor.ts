@@ -163,7 +163,7 @@ export function usePeopleEditor() {
         return false
       }
       try {
-        await inviteWorkspaceMember(id, { email: user.email, role: 'member' })
+        await inviteWorkspaceMember(id, { email: user.email })
       } catch (caught) {
         error.value = `用户已创建但邀请失败：${errorMessage(caught, '工作区邀请发送失败')}`
         return false

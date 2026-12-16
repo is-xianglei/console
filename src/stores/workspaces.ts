@@ -10,12 +10,10 @@ import {
   getWorkspaceMemberList,
   inviteWorkspaceMember,
   updateWorkspace,
-  updateWorkspaceMemberRole,
 } from '@/http/workspace'
 import type {
   WorkspaceCreateRequest,
   WorkspaceMemberInviteRequest,
-  WorkspaceMemberRoleUpdateRequest,
   WorkspaceUpdateRequest,
 } from '@/interfaces/workspace/api'
 import type {
@@ -79,14 +77,14 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     state.loading = false
   }
 
-  async function loadWorkspace(workspaceId: number): Promise<string | null> {
+  async function loadWorkspace(workspaceId: number, permissions: string[] = []): Promise<string | null> {
     if (state.workspaceId !== workspaceId) resetWorkspaces(workspaceId)
     const generation = dataGeneration
     state.loading = true
     try {
       const [detail, members] = await Promise.all([
-        getWorkspaceDetail(workspaceId),
-        getWorkspaceMemberList(workspaceId),
+        permissions.includes('workspace.read') ? getWorkspaceDetail(workspaceId) : null,
+        permissions.includes('member.read') ? getWorkspaceMemberList(workspaceId) : [],
       ])
       if (generation !== dataGeneration) return null
       state.detail = detail
@@ -149,7 +147,7 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     beginMutation()
     try {
       await inviteWorkspaceMember(context.workspaceId, payload)
-      return await reloadMembers(context)
+      return state.members.length ? await reloadMembers(context) : null
     } catch (error) {
       if (!isCurrentContext(context)) return null
       return errorMessage(error, '成员邀请失败')
@@ -165,24 +163,6 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
       return null
     } catch (error) {
       return errorMessage(error, '接受邀请失败')
-    } finally {
-      endMutation()
-    }
-  }
-
-  async function changeMemberRole(
-    userId: number,
-    payload: WorkspaceMemberRoleUpdateRequest,
-  ) {
-    const context = currentContext()
-    if (!context) return '请先选择工作区'
-    beginMutation()
-    try {
-      await updateWorkspaceMemberRole(context.workspaceId, userId, payload)
-      return await reloadMembers(context)
-    } catch (error) {
-      if (!isCurrentContext(context)) return null
-      return errorMessage(error, '成员角色更新失败')
     } finally {
       endMutation()
     }
@@ -224,7 +204,6 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     updateWorkspace: updateWorkspaceAction,
     inviteMember,
     acceptInvite,
-    changeMemberRole,
     removeMember,
     removeWorkspace,
   }

@@ -58,7 +58,6 @@ export const useAuthStore = defineStore('auth', () => {
   })
   const currentWorkspace = computed(() => (
     state.workspaces.find((workspace) => workspace.id === currentWorkspaceId.value)
-    ?? state.workspaces[0]
     ?? null
   ))
   /**

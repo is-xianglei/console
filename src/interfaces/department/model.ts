@@ -1,3 +1,4 @@
+import type { WorkspaceRole } from '@/interfaces/workspace/model'
 /** 部门详情。 */
 export interface DepartmentResponse {
   id: number
@@ -27,7 +28,7 @@ export interface DepartmentMemberResponse {
   email: string
   full_name?: string | null
   avatar_url?: string | null
-  role: string
+  roles: WorkspaceRole[]
   department_id?: number | null
   job_title?: string | null
   joined_at?: string | null
